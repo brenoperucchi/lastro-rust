@@ -20,6 +20,7 @@ pub(crate) mod cuda_dense;
 pub mod gpu;
 pub mod gancho_coleta;
 pub mod geracao_regra;
+pub mod gguf;
 pub mod gpu_model;
 pub mod hits;
 pub mod lastro_cli;
