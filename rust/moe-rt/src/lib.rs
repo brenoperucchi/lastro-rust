@@ -31,6 +31,7 @@ pub mod motor;
 pub mod npy;
 pub mod perfil_bloco;
 pub mod pool;
+pub mod q8_gpu;
 pub mod quant;
 pub mod qwen35;
 pub mod qwen35_modelo;

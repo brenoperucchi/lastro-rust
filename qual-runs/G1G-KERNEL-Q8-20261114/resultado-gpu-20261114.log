@@ -1,0 +1,63 @@
+inicio 18:54:54 voxtype inicial=active
+
+running 5 tests
+test gpu_atencao_cabeca_256_gqa_16_2_contra_a_cpu ... ok atenção amp 1 len 1: erro máx |GPU-f64| 0.00e0 (tol 1e-5), |GPU-CPU f32| 0.00e0 (tol 2e-5)
+ok atenção amp 1 len 63: erro máx |GPU-f64| 5.63e-8 (tol 1e-5), |GPU-CPU f32| 1.04e-7 (tol 2e-5)
+ok atenção amp 1 len 64: erro máx |GPU-f64| 6.59e-8 (tol 1e-5), |GPU-CPU f32| 1.19e-7 (tol 2e-5)
+ok atenção amp 1 len 65: erro máx |GPU-f64| 6.74e-8 (tol 1e-5), |GPU-CPU f32| 1.04e-7 (tol 2e-5)
+ok atenção amp 1 len 130: erro máx |GPU-f64| 4.87e-8 (tol 1e-5), |GPU-CPU f32| 8.94e-8 (tol 2e-5)
+ok atenção amp 1 len 192: erro máx |GPU-f64| 4.36e-8 (tol 1e-5), |GPU-CPU f32| 8.94e-8 (tol 2e-5)
+ok atenção amp 16 len 1: erro máx |GPU-f64| 0.00e0 (tol 1e-5), |GPU-CPU f32| 0.00e0 (tol 2e-5)
+ok atenção amp 16 len 63: erro máx |GPU-f64| 8.19e-7 (tol 1e-5), |GPU-CPU f32| 8.72e-7 (tol 2e-5)
+ok atenção amp 16 len 64: erro máx |GPU-f64| 8.17e-7 (tol 1e-5), |GPU-CPU f32| 8.79e-7 (tol 2e-5)
+ok atenção amp 16 len 65: erro máx |GPU-f64| 8.23e-7 (tol 1e-5), |GPU-CPU f32| 8.94e-7 (tol 2e-5)
+ok atenção amp 16 len 130: erro máx |GPU-f64| 6.29e-7 (tol 1e-5), |GPU-CPU f32| 8.49e-7 (tol 2e-5)
+ok atenção amp 16 len 192: erro máx |GPU-f64| 7.73e-7 (tol 1e-5), |GPU-CPU f32| 1.04e-6 (tol 2e-5)
+OK GPU: 12 casos de atenção (head_dim 256, GQA 16/2) passaram
+ok
+test gpu_gemv_q8_em_tensores_reais_do_groot ... ok gpu/real/blk.0.ffn_down_shexp.weight 2048x512: erro máx / soma|termos|: GPU-f64 2.55e-8, GPU-CPU 3.85e-8, CPU-f64 2.48e-8 (limite GPU-f64 1.37e-6)
+ok gpu/real/blk.0.ffn_gate_shexp.weight 512x2048: erro máx / soma|termos|: GPU-f64 1.75e-8, GPU-CPU 2.02e-8, CPU-f64 1.55e-8 (limite GPU-f64 4.23e-6)
+ok gpu/real/blk.3.attn_q.weight 8192x2048: erro máx / soma|termos|: GPU-f64 2.38e-8, GPU-CPU 3.04e-8, CPU-f64 1.64e-8 (limite GPU-f64 4.23e-6)
+ok gpu/real/blk.3.attn_k.weight 512x2048: erro máx / soma|termos|: GPU-f64 1.46e-8, GPU-CPU 1.98e-8, CPU-f64 1.33e-8 (limite GPU-f64 4.23e-6)
+ok gpu/real/blk.3.attn_v.weight 512x2048: erro máx / soma|termos|: GPU-f64 1.93e-8, GPU-CPU 2.03e-8, CPU-f64 1.75e-8 (limite GPU-f64 4.23e-6)
+ok gpu/real/blk.3.attn_output.weight 2048x4096: erro máx / soma|termos|: GPU-f64 2.32e-8, GPU-CPU 2.58e-8, CPU-f64 1.70e-8 (limite GPU-f64 8.05e-6)
+ok gpu/real/expert5/Gate 512x2048: erro máx / soma|termos|: GPU-f64 1.64e-8, GPU-CPU 2.15e-8, CPU-f64 2.05e-8 (limite GPU-f64 4.23e-6)
+ok gpu/real/expert5/Up 512x2048: erro máx / soma|termos|: GPU-f64 1.63e-8, GPU-CPU 2.04e-8, CPU-f64 1.40e-8 (limite GPU-f64 4.23e-6)
+ok gpu/real/expert5/Down 2048x512: erro máx / soma|termos|: GPU-f64 3.04e-8, GPU-CPU 3.65e-8, CPU-f64 2.69e-8 (limite GPU-f64 1.37e-6)
+OK GPU: tensores reais conferidos: ["blk.0.ffn_down_shexp.weight", "blk.0.ffn_gate_shexp.weight", "blk.3.attn_q.weight", "blk.3.attn_k.weight", "blk.3.attn_v.weight", "blk.3.attn_output.weight", "experts gate/up/down (expert 5)"]
+ok
+test gpu_gemv_q8_expert_em_fatia_contigua ... ok gpu/expert0/Gate 512x2048: erro máx / soma|termos|: GPU-f64 1.75e-8, GPU-CPU 2.35e-8, CPU-f64 1.51e-8 (limite GPU-f64 4.23e-6)
+ok gpu/expert0/Up 512x2048: erro máx / soma|termos|: GPU-f64 1.57e-8, GPU-CPU 2.43e-8, CPU-f64 1.25e-8 (limite GPU-f64 4.23e-6)
+ok gpu/expert0/Down 2048x512: erro máx / soma|termos|: GPU-f64 2.23e-8, GPU-CPU 3.70e-8, CPU-f64 2.45e-8 (limite GPU-f64 1.37e-6)
+ok gpu/expert1/Gate 512x2048: erro máx / soma|termos|: GPU-f64 2.06e-8, GPU-CPU 2.56e-8, CPU-f64 1.35e-8 (limite GPU-f64 4.23e-6)
+ok gpu/expert1/Up 512x2048: erro máx / soma|termos|: GPU-f64 1.82e-8, GPU-CPU 2.62e-8, CPU-f64 1.62e-8 (limite GPU-f64 4.23e-6)
+ok gpu/expert1/Down 2048x512: erro máx / soma|termos|: GPU-f64 2.63e-8, GPU-CPU 3.62e-8, CPU-f64 2.15e-8 (limite GPU-f64 1.37e-6)
+OK GPU: experts (3 matrizes x 2 experts) passaram
+ok
+test gpu_gemv_q8_recusa_forma_invalida_antes_de_lancar ... OK GPU: formas inválidas recusadas
+ok
+test gpu_gemv_q8_sintetico_e_fixture_real ... ok gpu/groot-2048x2048 2048x2048: erro máx / soma|termos|: GPU-f64 2.28e-8, GPU-CPU 2.60e-8, CPU-f64 1.80e-8 (limite GPU-f64 4.23e-6)
+ok gpu/groot-512x2048 512x2048: erro máx / soma|termos|: GPU-f64 1.88e-8, GPU-CPU 2.17e-8, CPU-f64 1.28e-8 (limite GPU-f64 4.23e-6)
+ok gpu/groot-2048x512 2048x512: erro máx / soma|termos|: GPU-f64 2.81e-8, GPU-CPU 3.50e-8, CPU-f64 2.26e-8 (limite GPU-f64 1.37e-6)
+ok gpu/groot-8192x2048 8192x2048: erro máx / soma|termos|: GPU-f64 2.08e-8, GPU-CPU 2.76e-8, CPU-f64 1.93e-8 (limite GPU-f64 4.23e-6)
+ok gpu/forma-1x32 1x32: erro máx / soma|termos|: GPU-f64 2.17e-8, GPU-CPU 0.00e0, CPU-f64 2.17e-8 (limite GPU-f64 4.77e-7)
+ok gpu/forma-6x64 6x64: erro máx / soma|termos|: GPU-f64 1.47e-8, GPU-CPU 2.82e-8, CPU-f64 1.37e-8 (limite GPU-f64 5.36e-7)
+ok gpu/forma-12x96 12x96: erro máx / soma|termos|: GPU-f64 2.40e-8, GPU-CPU 2.88e-8, CPU-f64 2.16e-8 (limite GPU-f64 5.96e-7)
+ok gpu/forma-7x4096 7x4096: erro máx / soma|termos|: GPU-f64 1.17e-8, GPU-CPU 1.35e-8, CPU-f64 4.00e-9 (limite GPU-f64 8.05e-6)
+ok gpu/forma-16x32 16x32: erro máx / soma|termos|: GPU-f64 3.02e-8, GPU-CPU 3.77e-8, CPU-f64 3.85e-8 (limite GPU-f64 4.77e-7)
+ok gpu/forma-64x8192 64x8192: erro máx / soma|termos|: GPU-f64 1.72e-8, GPU-CPU 1.40e-8, CPU-f64 8.16e-9 (limite GPU-f64 1.57e-5)
+ok gpu/zeros 16x2048: erro máx / soma|termos|: GPU-f64 0.00e0, GPU-CPU 0.00e0, CPU-f64 0.00e0 (limite GPU-f64 4.23e-6)
+ok gpu/x-zero 16x2048: erro máx / soma|termos|: GPU-f64 0.00e0, GPU-CPU 0.00e0, CPU-f64 0.00e0 (limite GPU-f64 4.23e-6)
+ok gpu/pesos-menos-128 16x2048: erro máx / soma|termos|: GPU-f64 0.00e0, GPU-CPU 0.00e0, CPU-f64 0.00e0 (limite GPU-f64 4.23e-6)
+ok gpu/escalas-f16-extremas 16x2048: erro máx / soma|termos|: GPU-f64 1.22e-8, GPU-CPU 2.00e-8, CPU-f64 7.87e-9 (limite GPU-f64 4.23e-6)
+ok gpu/cancelamento 16x2048: erro máx / soma|termos|: GPU-f64 0.00e0, GPU-CPU 0.00e0, CPU-f64 0.00e0 (limite GPU-f64 4.23e-6)
+ok gpu/fixture-linha-real-x-gauss1 1x2048: erro máx / soma|termos|: GPU-f64 1.14e-8, GPU-CPU 1.24e-8, CPU-f64 1.02e-9 (limite GPU-f64 4.23e-6)
+ok gpu/fixture-linha-real-x-gauss01 1x2048: erro máx / soma|termos|: GPU-f64 2.67e-9, GPU-CPU 7.58e-9, CPU-f64 4.91e-9 (limite GPU-f64 4.23e-6)
+ok gpu/fixture-linha-real-x-picos 1x2048: erro máx / soma|termos|: GPU-f64 1.40e-8, GPU-CPU 2.35e-8, CPU-f64 9.50e-9 (limite GPU-f64 4.23e-6)
+OK GPU: 18 casos de gemv_q8 passaram
+ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 3.68s
+
+teste rc=0 fim 18:54:57
+voxtype religado: active
