@@ -1,0 +1,15 @@
+item	bytes	gib
+vram_total_declarada	12884901888	12.000
+denso_camadas_e_outros_q8_f32	1555540480	1.449
+lm_head_e_output_norm	540352512	0.503
+embedding_na_gpu	540344320	0.503
+kv_f16_ctx4096_10_camadas	83886080	0.078
+estado_gdn_conv_f32_30_camadas	65863680	0.061
+reserva_declarada	1610612736	1.500
+area_de_pouso_bypass_na_vram_igual_ao_staging	268435456	0.250
+residente_total	4665035264	4.345
+sobra_para_cache_com_embedding	8219866624	7.655
+sobra_para_cache_sem_embedding	8760210944	8.159
+experts_total_quantizados	17112760320	15.938
+bytes_de_um_expert_3_tensores	3342336	0.003
+camada_mtp_ignorada	470140928	0.438

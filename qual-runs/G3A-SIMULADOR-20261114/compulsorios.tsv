@@ -1,0 +1,7 @@
+traco	regime	tokens_prefill	tokens_decode	itens_distintos	bytes_compulsorios
+p1	inteiro	5	4	1578	5274206208
+p1	chunk512	5	4	1578	5274206208
+p2	inteiro	53	4	3185	10645340160
+p2	chunk512	53	4	3185	10645340160
+p3	inteiro	2217	4	4921	16447635456
+p3	chunk512	2217	4	4921	16447635456
