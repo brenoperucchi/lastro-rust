@@ -1,0 +1,43 @@
+voxtype parado: inactive (estado inicial: active)
+inicio=2026-11-14T19:51:20-03:00 criterio=v2 uuid=GPU-00000000-0000-0000-0000-000000000000 power.limit=370.00 W voxtype_inicial=active teste=0 teto_janela=1200 teto_run=420
+--- nvidia-smi --query-gpu=name,uuid,power.limit,memory.used (antes da primeira execucao)
+name, uuid, power.limit [W], memory.used [MiB]
+NVIDIA GeForce RTX 3080 Ti, GPU-00000000-0000-0000-0000-000000000000, 370.00 W, 2 MiB
+--- processos de computacao na GPU (antes): nenhum
+42645a79cb964bf8b58c6ae3e63d2ca599ce1935a1729e9b0993db255e7efacc  <caminho>
+cc=/usr/bin/cc
+cc (GCC) 16.2.1 20260810
+cxx=/usr/bin/c++
+c++ (GCC) 16.2.1 20260810
+Cuda compilation tools, release 13.4, V13.4.92
+Build cuda_13.4.r13.4/compiler.38855100_0
+arch=86 commit=0893ec98f5eafad36a43a72cd1c3723d72b0d03a
+[portao] ngl0-p1: ngl=0 prompt=p1 forca=0 teto=420s inicio=19:51:20
+processos de computacao apos ngl0-p1: nenhum (consulta rc=0)
+verificacao imediata ngl0-p1: cobertura rc=0 analisador rc=0
+veredito analise: COMPLETO | ruido zero: False
+digest_portao=4be6cb72f64441025bfa4dd48855f33308afde85d43d685803b06d6d4bee24b6 esperado=4be6cb72f64441025bfa4dd48855f33308afde85d43d685803b06d6d4bee24b6
+ngl0-p1: portao OK (digest igual a p1 da referencia CPU; verificacao imediata aprovada) rc=0 6s pico_memoria_gpu=265MiB
+[medida] ngl16-p1: ngl=16 prompt=p1 forca=1 teto=420s inicio=19:51:27
+processos de computacao apos ngl16-p1: nenhum (consulta rc=0)
+verificacao imediata ngl16-p1: cobertura rc=0 analisador rc=0
+veredito analise: COMPLETO | ruido zero: False
+ngl16-p1: executada e verificada (cobertura, contexto, finitude, camadas CPU, fronteira) rc=0 4s pico_memoria_gpu=11077MiB
+[medida] ngl16-p2: ngl=16 prompt=p2 forca=1 teto=420s inicio=19:51:33
+processos de computacao apos ngl16-p2: nenhum (consulta rc=0)
+verificacao imediata ngl16-p2: cobertura rc=0 analisador rc=0
+veredito analise: COMPLETO | ruido zero: False
+ngl16-p2: executada e verificada (cobertura, contexto, finitude, camadas CPU, fronteira) rc=0 5s pico_memoria_gpu=11083MiB
+[repeticao] ngl16-p1-rep: ngl=16 prompt=p1 forca=1 teto=420s inicio=19:51:40
+processos de computacao apos ngl16-p1-rep: nenhum (consulta rc=0)
+verificacao imediata ngl16-p1-rep: cobertura rc=0 analisador rc=0
+veredito analise: COMPLETO | ruido zero: False
+ngl16-p1-rep: executada e verificada (cobertura, contexto, finitude, camadas CPU, fronteira) rc=0 4s pico_memoria_gpu=11077MiB
+[diag] d1-ngl16-p1: ngl=16 prompt=p1 forca=1 teto=420s inicio=19:51:45
+processos de computacao apos d1-ngl16-p1: nenhum (consulta rc=0)
+d1-ngl16-p1: D1 executada (informativa) rc=0 7s pico_memoria_gpu=11097MiB; stderr em d1-ngl16-p1.err
+voxtype religado: active
+== analise agregada (CPU) ==
+veredito analise: COMPLETO | ruido zero: False
+analisador rc=0
+extrato da D1 (informativo) rc=0

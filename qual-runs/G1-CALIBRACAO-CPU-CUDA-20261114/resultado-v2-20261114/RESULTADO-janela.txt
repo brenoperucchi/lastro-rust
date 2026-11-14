@@ -1,0 +1,8 @@
+janela v2: COMPLETA (codigo 0) fim=2026-11-14T19:51:55-03:00 duracao=35s voxtype_inicial=active erro_voxtype=0 d1_executada=1
+ngl0-p1: portao OK (digest igual a p1 da referencia CPU; verificacao imediata aprovada) rc=0 6s pico_memoria_gpu=265MiB
+ngl16-p1: executada e verificada (cobertura, contexto, finitude, camadas CPU, fronteira) rc=0 4s pico_memoria_gpu=11077MiB
+ngl16-p2: executada e verificada (cobertura, contexto, finitude, camadas CPU, fronteira) rc=0 5s pico_memoria_gpu=11083MiB
+ngl16-p1-rep: executada e verificada (cobertura, contexto, finitude, camadas CPU, fronteira) rc=0 4s pico_memoria_gpu=11077MiB
+d1-ngl16-p1: D1 executada (informativa) rc=0 7s pico_memoria_gpu=11097MiB; stderr em d1-ngl16-p1.err
+analise agregada: rc=0 (ver analise/RESULTADO.md); D1: d1-resumo.txt e d1-extrato.tsv
+sem repeticao automatica: nova tentativa so por novo pedido e aval, em pasta de logs nova

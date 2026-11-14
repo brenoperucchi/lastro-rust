@@ -1,0 +1,33 @@
+voxtype parado: inactive (estado inicial: active)
+inicio=2026-11-14T18:53:57-03:00 uuid=GPU-00000000-0000-0000-0000-000000000000 power.limit=370.00 W voxtype_inicial=active teste=0
+42645a79cb964bf8b58c6ae3e63d2ca599ce1935a1729e9b0993db255e7efacc  <build-cuda>/bin/g1-dump
+cc=/usr/bin/cc
+cc (GCC) 16.2.1 20260810
+cxx=/usr/bin/c++
+c++ (GCC) 16.2.1 20260810
+Cuda compilation tools, release 13.4, V13.4.92
+Build cuda_13.4.r13.4/compiler.38855100_0
+arch=86 commit=0893ec98f5eafad36a43a72cd1c3723d72b0d03a
+NVIDIA GeForce RTX 3080 Ti, 580.178.04, 12288 MiB
+[portao] ngl0-p1: ngl=0 prompt=p1 forca=0 teto=420s inicio=18:53:57
+digest_portao=4be6cb72f64441025bfa4dd48855f33308afde85d43d685803b06d6d4bee24b6 esperado=4be6cb72f64441025bfa4dd48855f33308afde85d43d685803b06d6d4bee24b6
+ngl0-p1: portao OK (digest igual a p1 da referencia CPU) rc=0 6s pico_memoria_gpu=265MiB
+[medida] ngl16-p1: ngl=16 prompt=p1 forca=1 teto=420s inicio=18:54:04
+ngl16-p1: executada rc=0 5s pico_memoria_gpu=11097MiB
+[medida] ngl16-p2: ngl=16 prompt=p2 forca=1 teto=420s inicio=18:54:10
+ngl16-p2: executada rc=0 5s pico_memoria_gpu=11083MiB
+[repeticao] ngl16-p1-rep: ngl=16 prompt=p1 forca=1 teto=420s inicio=18:54:16
+ngl16-p1-rep: executada rc=0 5s pico_memoria_gpu=11077MiB
+voxtype religado: active
+== analise (CPU) ==
+REPROVA: CPU-NAO-IDENTICO ngl16-p1 s0-l_out-25 (camada de CPU diferente da referencia CPU)
+REPROVA: CPU-NAO-IDENTICO ngl16-p2 s0-l_out-25 (camada de CPU diferente da referencia CPU)
+REPROVA: CPU-NAO-IDENTICO ngl16-p2 s2-l_out-25 (camada de CPU diferente da referencia CPU)
+REPROVA: CPU-NAO-IDENTICO ngl16-p2 s4-l_out-25 (camada de CPU diferente da referencia CPU)
+REPROVA: CPU-NAO-IDENTICO ngl16-p1-rep s0-l_out-25 (camada de CPU diferente da referencia CPU)
+veredito analise: REPROVA | ruido zero: False
+analisador rc=3
+cobertura ngl0-p1 rc=0
+cobertura ngl16-p1 rc=0
+cobertura ngl16-p2 rc=0
+cobertura ngl16-p1-rep rc=0

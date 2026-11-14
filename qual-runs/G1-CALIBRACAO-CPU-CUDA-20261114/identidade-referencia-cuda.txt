@@ -1,0 +1,8 @@
+# Identidade do build CUDA da calibracao (14/11/2026)
+llama.cpp commit: 0893ec98f5eafad36a43a72cd1c3723d72b0d03a, arvore limpa (mesma da referencia CPU)
+build CUDA: Release, GGML_CUDA=ON, CMAKE_CUDA_ARCHITECTURES=86, GGML_NATIVE=ON, GGML_LLAMAFILE=ON, GGML_CPU_REPACK=ON, LLAMA_CURL=OFF, sem flags extras;
+  compilador C/C++: GCC 16.2.1 20260810 (igual ao da referencia; tambem compilador de host do nvcc); nvcc 13.4 V13.4.92 (/opt/cuda); sem "-allow-unsupported-compiler"
+lado de CPU: flags de compilacao de ggml-cpu identicas as do build CPU (conferido em flags.make: -O3 -march=native -fopenmp, mesmos defines); libggml-base.so.0.28.0 com o MESMO sha256
+  da referencia (a2c1bd7a...); libggml-cpu.so.0.28.0 tem sha256 diferente do build CPU (82ac42d0... x ca12b8a6...) apesar das mesmas flags e fonte; a equivalencia de comportamento e provada pelo portao -ngl 0 bit a bit.
+g1-dump CUDA: g++ -std=c++17 -O1 (build-dump-cuda.sh), fonte g1-dump.cpp com --g1-forca (opcional); o g1-dump do build CPU (sha 8056724b...) NAO foi recompilado.
+binarios e bibliotecas (sha256, nomes relativos a bin/ do build CUDA): ver BINARIOS-CUDA.sha256 (conferido pelo roteiro; rebuild invalida a calibracao)

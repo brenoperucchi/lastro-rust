@@ -1,0 +1,7 @@
+janela: REPROVA (codigo 3) fim=2026-11-14T18:54:24-03:00 duracao=27s voxtype_inicial=active erro_voxtype=0
+ngl0-p1: portao OK (digest igual a p1 da referencia CPU) rc=0 6s pico_memoria_gpu=265MiB
+ngl16-p1: executada rc=0 5s pico_memoria_gpu=11097MiB
+ngl16-p2: executada rc=0 5s pico_memoria_gpu=11083MiB
+ngl16-p1-rep: executada rc=0 5s pico_memoria_gpu=11077MiB
+analise: rc=3 (ver analise/RESULTADO.md)
+sem repeticao automatica: nova tentativa so por novo pedido, em pasta de logs nova

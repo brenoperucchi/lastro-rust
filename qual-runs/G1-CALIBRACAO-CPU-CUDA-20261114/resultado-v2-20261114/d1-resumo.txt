@@ -1,0 +1,15 @@
+grafos com trecho do shared expert nas camadas pedidas: 9
+--- grafo 0
+camada 25: CPU=2 nos, CUDA0=3 nos
+camada 25 nos em ordem: MUL_MAT ffn_shexp-25=CPU | MUL_MAT shared_expert_gate-2=CPU | SIGMOID shared_expert_gate_s=CUDA0 | MUL ffn_shexp_gated-25=CUDA0 | ADD ffn_out-25=CUDA0
+camada 25 fontes de ffn_shexp_gated: CUDA0#ffn_shexp-25#0=NULL, shared_expert_gate_s=CUDA0
+camada 26: CUDA0=5 nos
+camada 26 nos em ordem: MUL_MAT ffn_shexp-26=CUDA0 | MUL_MAT shared_expert_gate-2=CUDA0 | SIGMOID shared_expert_gate_s=CUDA0 | MUL ffn_shexp_gated-26=CUDA0 | ADD ffn_out-26=CUDA0
+camada 26 fontes de ffn_shexp_gated: ffn_shexp-26=CUDA0, shared_expert_gate_s=CUDA0
+--- grafo 8
+camada 25: CPU=2 nos, CUDA0=3 nos
+camada 25 nos em ordem: MUL_MAT ffn_shexp-25=CPU | MUL_MAT shared_expert_gate-2=CPU | SIGMOID shared_expert_gate_s=CUDA0 | MUL ffn_shexp_gated-25=CUDA0 | ADD ffn_out-25=CUDA0
+camada 25 fontes de ffn_shexp_gated: CUDA0#ffn_shexp-25#0=NULL, shared_expert_gate_s=CUDA0
+camada 26: CUDA0=5 nos
+camada 26 nos em ordem: MUL_MAT ffn_shexp-26=CUDA0 | MUL_MAT shared_expert_gate-2=CUDA0 | SIGMOID shared_expert_gate_s=CUDA0 | MUL ffn_shexp_gated-26=CUDA0 | ADD ffn_out-26=CUDA0
+camada 26 fontes de ffn_shexp_gated: ffn_shexp-26=CUDA0, shared_expert_gate_s=CUDA0

@@ -1,0 +1,80 @@
+CRITERIO CONGELADO ANTES DOS DADOS: calibracao (i), llama.cpp CPU x CUDA parcial (plano da fase, secao 3 item 1)
+Data do congelamento: 14/11/2026. O sha256 deste arquivo, do roteiro, do analisador, do dumper, dos digests da referencia e da lista de
+binarios esta em CRITERIO.sha256; o roteiro confere tudo isso antes de qualquer carga. Mudar qualquer coisa depois dos dados exige novo
+congelamento com data e justificativa, e vale como outra calibracao.
+
+1. O QUE SE MEDE
+Ruido(i) = diferenca entre o llama.cpp (commit 0893ec98f5eafad36a43a72cd1c3723d72b0d03a) com as camadas finais em CUDA (3080 Ti, sm_86) e o mesmo
+llama.cpp so em CPU (dumps do G-1, g1-p1 e g1-p2), no mesmo GGUF (Groot-19B-A3B Q8_0, sha256 7e414a5e...1882) e nos mesmos prompts. Lado de CPU
+identico: mesmo commit, GGML_NATIVE=ON, GGML_LLAMAFILE=ON, GGML_CPU_REPACK=ON, GCC 16.2.1, sem flags extras (build-referencia-cuda.sh confere isso
+contra o CMakeCache do build CPU). CUDA: so arch 86. A parcela (ii) (requantizacao da ativacao) NAO e medida aqui.
+
+2. CASOS
+p1 (5 tokens) e p2 (53 tokens), os de calibracao. p3 fica RESERVADO como caso final e NAO entra nesta calibracao (nem como amostra, nem como ajuste).
+
+3. CONFIGURACOES (ordem fixa; roda-calibracao-janela.sh e a fonte da verdade das linhas de comando)
+Opcoes comuns a TODAS: -t 16 -c 4096 -b 4096 -ub 4096 --g1-steps 4 --g1-re <RE do g1-rodada2.sh> (a mesma da referencia), CUDA_VISIBLE_DEVICES=<UUID da
+3080 Ti>, e as tres opcoes fixas desta calibracao:
+  --no-op-offload   FIXA. Sem ela o llama.cpp leva para a GPU, no prefill, operacoes de camadas que estao na CPU. Com ela, as camadas anteriores ao
+                    inicio do offload devem dar diferenca ZERO.
+  --no-host         FIXA. Sem ela, com GPU presente, os pesos das camadas de CPU iriam para memoria pinned do CUDA (buffer de host) e deixariam de usar o
+                    mesmo caminho (mmap + repack) do build de referencia; com ela a lista de buffers da CPU e igual a do build so CPU.
+  -fit off          FIXA. Impede que o llama.cpp ajuste argumentos ao tamanho da memoria da GPU.
+  C0 ngl0-p1       -ngl 0, p1, sem sequencia forcada. PORTAO: o digest do dump (receita de comandos.txt, LC_ALL=C) tem de ser igual ao p1 de
+                    G1-REFERENCIA-20261114/resultados/digests.txt (4be6cb72...24b6), bit a bit.
+  C1 ngl16-p1      -ngl 16, p1, sequencia forcada (--g1-forca com o ids.txt do g1-p1).
+  C2 ngl16-p2      -ngl 16, p2, sequencia forcada (ids.txt do g1-p2).
+  C3 ngl16-p1-rep  repeticao exata de C1 (determinismo).
+  C4 ngl10-p1      EXTRA, so com --com-extra e depois de C0 a C3 completas: -ngl 10, p1, forcada.
+Escolha do -ngl (llama.cpp, src/llama-model.cpp:1690): com block_count 41 (40 camadas + a camada MTP, sem tensores carregados) as posicoes sao 0..41, o
+-ngl N poe na GPU as ULTIMAS N posicoes (41 = camada de saida, 40 = MTP vazia, 39 em diante = blocos) e o token_embd fica sempre na CPU. Logo -ngl 16 =
+camada de saida + blocos 26..39 (14 blocos; atencao nos blocos 27, 31, 35, 39; o resto e Gated DeltaNet). Pelo manifesto-A-groot-q8.tsv: blocos 26..39 =
+6,585 GiB com a camada de saida (output.weight 540.344.320 B + output_norm 8.192 B) = 7.070.588.416 B = 6.743 MiB. Orcamento da placa: 12 GiB (12.288 MiB),
+voxtype parado. Mais: contexto CUDA ~0,4 GiB; KV de 4 camadas de atencao a 4096 de contexto, F16: 4 x 8 MiB = 32 MiB; estado GDN (2 MiB por camada) e
+conv: < 100 MiB; buffer de calculo reservado para ub 4096: estimado ate ~3 GiB (hipotese pior caso, nao medida). Soma estimada ~10,3 GiB: folga de
+~1,7 GiB. -ngl 18 (blocos 24..39, 7.637 MiB) deixaria so ~1,1 GiB, por isso nao. -ngl 99 NAO cabe (pesos 17,4 GiB + saida). Extra -ngl 10 = blocos 32..39 +
+saida = 4.076 MiB. Nao ha ajuste do -ngl depois dos dados.
+
+4. METRICAS (analisa-calibracao.py; float64 sobre os float32 lidos pelos strides do .shape)
+Por tensor e passo (passos 0..4; passo 0 = prefill, 1..4 = decode, contexto igual nos dois lados, conferido pelo model.input_embed de cada passo):
+  l_out-N (N=0..39): erro maximo absoluto abs_max = max|cuda-ref|; rel_ref = abs_max / max|ref| (maior |ref| do mesmo tensor e passo); l2_rel =
+  ||cuda-ref||_2 / ||ref||_2 sobre o tensor inteiro; l2_rel_token_max = o mesmo por token (um vetor de 2048), maximo sobre os tokens. Se o
+  denominador for 0, a razao vale 0 quando o numerador e 0 e infinito caso contrario.
+  Logits (result_output): as mesmas metricas; argmax de cada lado, margem top1-top2 de cada lado; divergencia de argmax e EXPLICADA se
+  margem_ref <= 2 x abs_max dos logits do passo (senao NAO explicada). O ids.txt de cada lado tem de ser coerente com os proprios logits.
+  Roteamento (ffn_moe_topk, ffn_moe_weights, ffn_moe_weights_norm): ids do top-8 por camada, passo e token; conjuntos diferentes, so ordem diferente;
+  erro dos pesos normalizados nos experts comuns. Conjunto diferente e QUASE-EMPATE quando, pareando os experts trocados por peso (decrescente), a diferenca
+  entre o peso de referencia do que saiu e o peso CUDA do que entrou e <= 2 x o maior erro dos pesos (pre-normalizacao) dos experts comuns do mesmo
+  token e camada; senao e DIVERGENCIA LARGA. Nada disso reprova; e dado para o limite do G2.
+
+5. O QUE E RUIDO(i)
+Por camada: para cada metrica de l_out, o MAXIMO sobre os passos 0..4 e os tokens (e sobre os casos oficiais) da camada N. Global: o maximo sobre as camadas
+que estao na GPU (N >= 26 em -ngl 16). Logits: maximo sobre os passos e casos. Casos oficiais = C1 e C2. A repeticao C3 entra no maximo oficial SO se C3
+diferir de C1 em algum arquivo (nao determinismo e parte do ruido). C4, se rodar, e relatado a parte e nunca entra no oficial. Ruido zero e um resultado
+valido (o analisador e testado para devolver zero quando os dumps sao iguais). Esta calibracao nao fixa k, atol nem k2: so entrega os numeros.
+
+6. DETERMINISMO
+C3 repete C1 (mesma configuracao CUDA, mesmos argumentos). Dumps identicos = todos os arquivos, ids.txt inclusive, iguais byte a byte. O resultado, igual ou
+nao, vai em RESULTADO.md. Nao e repetido uma terceira vez.
+
+7. REPROVA (codigo 3, a janela encerra na hora; nada e repetido)
+  - qualquer NaN ou Inf em tensor comparado do CUDA;
+  - C0 (-ngl 0) com digest diferente do p1 da referencia CPU (as demais configuracoes nao rodam);
+  - GPU ocupada por outro processo (qualquer processo de computacao alem do voxtype) antes de uma execucao ou depois dela;
+  - tempo estourado numa execucao (teto abaixo);
+  - camada de CPU (N < primeira camada na GPU, ou qualquer tensor em -ngl 0) diferente da referencia CPU: "CPU-NAO-IDENTICO" (o lado de CPU deixou de ser
+    identico e a calibracao nao atribui o ruido ao backend).
+SEM PROVA (codigo 4): execucao que nao completa (g1-dump com codigo != 0, sem memoria na GPU, dump incompleto, cobertura.py falhando, tipo ou tamanho de
+tensor trocado, contextos diferentes entre os lados, execucao obrigatoria nao realizada). Sem repeticao automatica depois de REPROVA ou SEM PROVA: a primeira
+falha encerra a janela; nova tentativa so por novo pedido do coordenador, em pasta de logs nova, apos o Breno ler o motivo.
+
+8. TETOS
+1200 s para toda a janela (modelo unico, contados da primeira execucao CUDA) e ate 420 s por execucao, limitado ao que resta da janela. Execucao parada no teto
+(timeout -k 10) = REPROVA. Execucoes que nao cabem no que resta da janela = SEM PROVA.
+
+9. TRAVAS (roteiro)
+UUID GPU-00000000-0000-0000-0000-000000000000 e power.limit 370,00 W lidos antes de tudo; nenhum processo de computacao alem do voxtype; memoria de GPU em uso
+<= 1500 MiB com o voxtype parado; voxtype lido, parado com `systemctl --user stop voxtype`, confirmado inactive ANTES de qualquer carga CUDA (se nao
+confirmar, nao roda) e religado por trap em qualquer saida, com confirmacao de active (se nao religar, codigo 5); lock de janela unica (flock); logs com
+noclobber; dumps novos em g1cal-<config> (nunca sobrescreve); pmon e nvidia-smi so informativos; autorizacao G1CAL_AUTORIZADO=1 (aval do Breno) no modo real.
+Codigos: 0 completa, 2 recusado antes de tocar em voxtype/GPU, 3 REPROVA, 4 SEM PROVA, 5 voxtype nao religou.

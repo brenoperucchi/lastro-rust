@@ -1,0 +1,4 @@
+Historico da janela v1 (14/11/2026, 18:53 a 18:54, REPROVA). Nada aqui foi alterado depois da janela, exceto a troca de caminhos locais por
+<build-cuda> e <local>. Regra aplicada: criterio.txt (v1), sem ajuste e sem repeticao. Dados completos (dumps, logs por configuracao, analise/) ficam fora do
+repo; copia do RESULTADO.md e do resultado.tsv do analisador v1 em ../resultado-20261114/. O criterio v1, o roteiro v1 e o analisador v1 continuam na pasta
+acima com os nomes originais (criterio.txt, CRITERIO.sha256, roda-calibracao-janela.sh, analisa-calibracao.py). Numeros desta janela sao so informativos.

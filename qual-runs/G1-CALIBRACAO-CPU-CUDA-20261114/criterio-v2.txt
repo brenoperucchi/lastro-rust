@@ -1,0 +1,93 @@
+CRITERIO v2 CONGELADO ANTES DE QUALQUER DADO NOVO: calibracao (i), llama.cpp CPU x CUDA parcial
+Data do congelamento: 14/11/2026. Decisao do Breno: DECISAO-BRENO-CALIBRACAO-V2-CRITERIO-F32-KV-G5B-20261114-1858.txt (regra v2, justificativa
+escrita da diferenca na camada de fronteira, UMA nova janela, sem repeticao se o v2 reprovar, numeros so oficiais se o v2 aprovar). O sha256 deste arquivo, do roteiro v2, do analisador v2,
+do extrator da D1, do dumper, dos digests da referencia e da lista de binarios esta em CRITERIO-v2.sha256; o roteiro v2 confere tudo antes de qualquer carga.
+O criterio v1 (criterio.txt, CRITERIO.sha256, roda-calibracao-janela.sh, analisa-calibracao.py) e os resultados da janela de 14/11 (v1) ficam como
+HISTORICO, sem alteracao. Tudo que este arquivo nao muda continua valendo como no v1 (criterio.txt, itens 1 a 6, 8 e 9, com as ressalvas do item 6 abaixo).
+
+1. FATOS DA JANELA v1 (14/11/2026, 18:54, 27 s)
+Resultado: REPROVA, codigo 3, por CPU-NAO-IDENTICO na camada 25. C0 (-ngl 0) passou o portao bit a bit; C1, C2 e C3 rodaram (5 s cada, pico de memoria de GPU
+~11,1 GiB); a analise veio depois e acusou diferenca em s0-l_out-25 (ngl16-p1, ngl16-p1-rep, ngl16-p2), alem de s2 e s4 no p2. A diferenca maxima e 1,1920929e-07
+em valor absoluto. Nenhum NaN/Inf. A repeticao C3 foi identica a C1 (4.931 arquivos). Regra aplicada: sem ajuste de limite, sem repeticao, numeros so
+informativos (nao fixam k, atol nem k2). Os numeros das camadas 26..39 e dos logits desse run (por exemplo l2_rel ate ~0,053 e logits ate ~0,62) NAO sao
+oficiais e nao entram em nenhum calculo. A revisao 206 achou tambem que o v1 nao cumpria o proprio texto (a analise so vinha depois de todas as execucoes).
+
+2. POR QUE O v2 NAO E UM AJUSTE PARA APROVAR OS DADOS v1, E O QUE ELE TRAZ DE NOVO
+- Os dados v1 nao sao reclassificados: a v1 continua REPROVA. Numeros oficiais so saem da nova janela, e so se o v2 aprovar. O v2 muda UMA regra: o tratamento da
+  camada de fronteira (item 3). Camadas 0..B-1, portao -ngl 0, configuracoes, casos, metricas, definicao de ruido e tetos nao mudam.
+- Achado (revisao 206, rev-2): o primeiro tensor diferente do passo 0 e ffn_shexp_gated-25; em seguida divergem ffn_out-25, l_out-25 e attn_norm-26. As entradas
+  dessa porta e da soma (attn_post_norm-25, top-k e pesos do MoE, attn_residual-25, new_state e conv_state, l_out-24) sao identicas byte a byte; nas camadas 0..24 a
+  diferenca e zero. No fonte (src/models/qwen35moe.cpp) a saida do shared expert e ggml_sigmoid(ffn_gate_inp_shexp . cur), depois ggml_mul com a saida do shared
+  expert, depois ggml_add com a saida do MoE: sigmoid, mul e add NAO tem peso, e o consumidor (camada 26) esta na GPU.
+- O que os numeros do v1 dizem, sem mais (grandezas diferentes, nao confundir): o MAXIMO ABSOLUTO da camada 25 e 1,1920929e-07 (= 2^-23, que e coincidentemente o
+  espacamento do float32 em [1,2)); o erro relativo ao maior |ref| do tensor e <= 4,5e-8 (p2, passo 4; ~3e-9 no p1, passo 0); o L2 por token e <= 3,5e-8. A DISTANCIA
+  POR ELEMENTO EM ULPS e outra grandeza e pode ser grande: no p1, s0-l_out-25, indice 9336, os valores sao -1,4802906662225723e-05 (CPU) e -1,4801975339651108e-05
+  (CUDA); a diferenca e 9,3e-10 (muito abaixo do maximo absoluto) e vale 1024 ulps daquele elemento, porque o elemento e minusculo. Logo NAO se afirma que a
+  camada difere por "um ulp" nem por um unico arredondamento, e nao se conclui dos numeros qual operacao arredondou diferente.
+- HIPOTESE, NAO CONFIRMADA ate a execucao diagnostica D1 (item 4): o scheduler do ggml atribuiu ao backend CUDA operacoes sem peso do fim da camada 25 porque o
+  consumidor esta na GPU. Ninguem rodou GGML_SCHED_DEBUG.
+- DETERMINISMO E O QUE O v2 NAO PROVA: a configuracao (binario, GGUF, argumentos, sequencia forcada) e a mesma da v1, e a v1 mostrou que e determinista (C3 identico a C1,
+  4.931 arquivos). Portanto C1, C2 e C3 do v2 DEVEM reproduzir os da v1 bit a bit. Aplicado aos dumps v1, o analisador v2 ja da COMPLETO (fronteira: rel_ref maximo 4,5e-8,
+  ~22x abaixo do limite; so contexto, nao dado oficial). Sem --com-extra, o COMPLETO do v2 e essencialmente uma REMEDICAO do v1 sob a regra nova, e NAO uma
+  confirmacao independente da regra da fronteira. O que o v2 traz de novo: a D1, a conduta corrigida (verificacao imediata, ocupacao validada, tetos validados) e a
+  confirmacao do determinismo em outra sessao. O relatorio final compara os digests de C1..C3 do v2 com os do v1.
+- DECISAO DO EXEC: a janela oficial roda SEM --com-extra. O extra (ngl 10) e uma configuracao que o Breno nao aprovou; um REPROVA dele derrubaria o resultado oficial
+  por algo fora do aprovado. O extra continua previsto no roteiro para uso futuro, com aval proprio.
+
+3. MUDANCA DO v2: CAMADA DE FRONTEIRA = ZONA DE TRANSICAO
+Notacao: K = primeira camada na GPU (K = 42 - ngl; 26 em -ngl 16, 32 em -ngl 10); B = K - 1 = camada de fronteira (25 em -ngl 16, 31 em -ngl 10). O portao
+-ngl 0 nao tem fronteira (K = 99).
+  a) Camadas 0..B-1 (0..24 em -ngl 16) continuam EXIGINDO diferenca zero em l_out, top-k, pesos e pesos normalizados, em todos os passos: qualquer diferenca
+     e REPROVA "CPU-NAO-IDENTICO" (como no v1).
+  b) A camada B sai do teste exato e passa a ter LIMITE FIXO, valido em todos os passos e casos: em l_out-B, rel_ref <= 1e-6 E l2_rel_token_max <= 1e-6;
+     sem NaN/Inf; no roteamento da camada B, o conjunto top-8 de cada token tem de ser igual e o erro relativo de cada peso (pre e pos normalizacao) nos
+     mesmos experts <= 1e-6. Acima disso: REPROVA "FRONTEIRA-ACIMA-DO-LIMITE".
+  c) Natureza do 1e-6: e uma TOLERANCIA DE ENGENHARIA, congelada antes da coleta v2; NAO e derivada da aritmetica de float32 nem provada por soma de ulps, e NAO foi
+     escolhida a partir do resultado da janela v2. Quatro grandezas distintas: (i) abs_max, o maior |cuda-ref| do tensor (nao usado como limite, porque depende da
+     escala do tensor); (ii) rel_ref = abs_max / max|ref|, relativo ao maior elemento; (iii) l2_rel_token_max, a norma L2 do erro de cada token sobre a norma L2 do
+     token; (iv) a distancia por elemento em ulps (nao usada: elementos minusculos dao milhares de ulps com erro absoluto desprezivel). Os dois limites escolhidos,
+     (ii) e (iii), sao relativos a escala do tensor. Limitacao reconhecida: como l_out soma contribuicoes do MoE, do shared expert e do residual, pode haver
+     cancelamento, e um erro pequeno numa contribuicao pode virar erro relativo grande no resultado; por exemplo, contribuicao compartilhada 1 contra nextafter(1,2),
+     contribuicao do MoE -1 e residual 2^-20, iguais nos dois lados, dao l_out 2^-20 contra 2^-20 + 2^-23, erro relativo 0,125. Por isso 1e-6 relativo ao MAXIMO do
+     tensor e ao L2 do token (e nao elemento a elemento) e uma escolha de engenharia, sem garantia universal. Os dados v1 (rel_ref ate 4,5e-8, ~22x abaixo do limite;
+     l2_rel_token_max ate 3,5e-8) tornam o limite folgado, mas ele NAO foi derivado deles. Um limite ABSOLUTO foi descartado de proposito: depende da escala do tensor.
+  d) A camada B e relatada A PARTE (secao propria do RESULTADO.md: maior abs_max, rel_ref e l2_rel_token_max, passos com diferenca) e FICA FORA do ruido
+     oficial. Ruido oficial por camada e global = camadas >= K (>= 26 em -ngl 16), como no v1, mais os logits; a camada B (25) e so informativa.
+  e) Nada mais muda nas camadas >= K (continuam informativas/oficiais como no v1).
+
+4. EXECUCAO DIAGNOSTICA D1 (mesma janela, depois de C0..C3 completas e APROVADAS, antes do extra)
+g1-dump p1, -ngl 16, mesmas opcoes e sequencia forcada de C1, com GGML_SCHED_DEBUG=2 e -v, em g1cal-d1-ngl16-p1; stderr gravado em d1-ngl16-p1.err.
+Mecanismo conferido no fonte do llama.cpp (commit 0893ec98): ggml/src/ggml-backend.cpp:1962 le a variavel GGML_SCHED_DEBUG (inteiro); em :1552 chama
+ggml_backend_sched_print_assignments (:1145), que imprime, via GGML_LOG_DEBUG, "## SPLIT #n: <backend> # k inputs" e, com nivel > 1, uma linha por no:
+"node #i (op): nome (tamanho) [backend causa]: fontes com seu backend"; common/log.cpp:96 so deixa passar mensagens de debug com -v (verbosidade infinita).
+Os nomes saem TRUNCADOS em 20 caracteres (shared_expert_gate-2, shared_expert_gate_s, ffn_moe_weights_norm sem sufixo), entao o extrator toma o trecho de cada camada
+POR POSICAO, de ffn_shexp-B a ffn_out-B, lista TODOS os nos com op, nome, backend e causa, e grava o backend das fontes de ffn_shexp_gated-B; escreve d1-extrato.tsv e
+d1-resumo.txt para as camadas 25 e 26. A D1 e INFORMATIVA: nao entra no ruido oficial nem na analise; somente o rc do dumper da D1, o timeout dela e a ausencia de saida de debug, ISOLADAMENTE, NAO anulam C0..C3 e so ficam
+registrados; as travas de ocupacao valem na D1 como nas demais: antes da D1, consulta desconhecida = SEM PROVA (4) e processo estranho = REPROVA (3); depois da D1, idem;
+nos dois casos nada mais e lancado e o voxtype e religado; conta no teto de 1200 s da janela (se nao couber, nao roda). Resultado esperado se a hipotese estiver certa: ffn_shexp_gated-25 (ou a sigmoid/mul
+dela) em CUDA0. O extrato por tensor vai no RESUMO.md depois da janela.
+
+5. VERIFICACAO IMEDIATA (implementa o que o v1 dizia e nao cumpria)
+Depois de CADA dump bem-sucedido (C0, C1, C2, C3 e o extra), ANTES de autorizar a configuracao seguinte, o roteiro v2 confere: cobertura.py, digest (no portao),
+e o analisador v2 sobre aquele dump (contexto/embedding de cada passo, finitude, camadas 0..B-1 iguais, limite da fronteira). A primeira falha (REPROVA ou SEM PROVA)
+bloqueia o resto da janela e o voxtype e religado logo depois; a analise agregada final (com determinismo e ruido oficial) roda depois de religar. CPU-NAO-IDENTICO,
+NaN/Inf, FRONTEIRA-ACIMA-DO-LIMITE e portao diferente = REPROVA (3); arquivo ausente, tipo ou tamanho errado, contexto diferente e cobertura falhando = SEM PROVA (4).
+A D1 so roda se C0..C3 passarem nessa verificacao.
+
+6. OUTRAS CORRECOES DO ROTEIRO (revisao 206, sem mudar nenhum limite)
+- Ocupacao da GPU: status E formato da saida do nvidia-smi sao validados em CADA consulta (preflight, depois do stop, antes e depois de cada execucao). Consulta
+  que falha ou devolve lixo = ocupacao DESCONHECIDA: nao lanca nada (antes da janela: recusa 2; depois do stop: recusa 2 e religa o voxtype; entre configuracoes:
+  SEM PROVA e religa). Lista vazia com status 0 e valida. Processo estranho continua sendo REPROVA.
+- Tetos: G1CAL_TETO_RUN e G1CAL_TETO_JANELA so aceitam inteiros positivos, <= 420 e <= 1200; qualquer outra coisa (zero, negativo, texto, vazio, acima do maximo)
+  e recusada com codigo 2 antes de qualquer stop ou CUDA. Os padroes sao os maximos.
+- G1CAL_TESTE=1 (so para os testes) exige os TRES falsos (NVIDIA_SMI, SYSTEMCTL, G1CAL_DUMP_BIN); sem eles, recusa com codigo 2, sem chamar nada real.
+- --seco nao cria pasta nem lock (usa um ancestral existente para o espaco em disco e so testa um lock que ja exista); codigo 2 depois do stop do voxtype religa o voxtype
+  e grava um RESULTADO-janela.txt curto.
+- Log da janela: antes da primeira execucao grava `nvidia-smi --query-gpu=name,uuid,power.limit,memory.used --format=csv` e a lista de processos de computacao;
+  a lista de processos tambem e gravada depois de cada execucao.
+- Ressalva ao item 6 do v1: "a janela encerra na hora" passa a valer literalmente (item 5 acima).
+
+7. REPROVA, SEM PROVA, TETOS, SEM REPETICAO
+Como no v1 (criterio.txt itens 7 e 8) com as inclusoes dos itens 3 e 5. Se o v2 reprovar (ou der SEM PROVA), NAO ha repeticao sem aval do Breno; nova tentativa so
+por novo pedido, em pasta de logs nova. Os numeros desta janela so sao oficiais se o veredito do v2 for COMPLETA (codigo 0). Esta calibracao continua nao fixando k,
+atol nem k2: so entrega os numeros.
