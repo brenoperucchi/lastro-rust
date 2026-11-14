@@ -48,6 +48,8 @@
 //! [`renderiza_chat`] é a renderização FIXA do `chat_template` do Granite 3.1 (Jinja), só para mensagens `system` opcional, `user`
 //! e `assistant`, sem `tools`, `documents` nem `controls`. A data de `strftime_now('%B %d, %Y')` entra como parâmetro.
 mod tabelas;
+mod tabelas_llamacpp;
+pub mod groot;
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};

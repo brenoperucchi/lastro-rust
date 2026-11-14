@@ -1,0 +1,15 @@
+fn main() {
+    let v: Vec<u32> = (0..10).map(|x| x * 2).collect();
+    for (i, x) in v.iter().enumerate() {
+        if *x % 3 == 0 { println!("{i}: {x}"); }
+    }
+}
+
+def soma(a, b):
+    """Soma dois numeros."""
+    return a + b  # comentario
+
+#include <stdio.h>
+int main(void){printf("ol\xc3\xa1 %d\n", 42);return 0;}
+{"chave": [1, 2.5, null, true], "outra": {"x": "y"}}
+SELECT a, COUNT(*) FROM t WHERE b >= 10 GROUP BY a;

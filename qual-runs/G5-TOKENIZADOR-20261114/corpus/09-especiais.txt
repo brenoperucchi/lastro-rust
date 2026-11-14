@@ -1,0 +1,12 @@
+<|im_start|>system
+Voce e um assistente.<|im_end|>
+<|im_start|>user
+Ola!<|im_end|>
+<|im_start|>assistant
+<think>
+
+</think>
+
+Resposta.<|im_end|>
+<|endoftext|>texto colado<|endoftext|>
+<tool_call>{"name":"f"}</tool_call> <|vision_start|><|image_pad|><|vision_end|> <|fim_prefix|>a<|fim_suffix|>b<|fim_middle|>

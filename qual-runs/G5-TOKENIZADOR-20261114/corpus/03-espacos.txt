@@ -1,0 +1,8 @@
+um espaço  dois   três    quatro
+	com tab		dois tabs
+    indentação de quatro
+final com espacos   
+ 
+  
+linha  à direita 
+x 

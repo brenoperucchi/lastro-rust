@@ -1,0 +1,11 @@
+linha um
+linha dois
+
+linha quatro depois de vazia
+
+
+
+quatro quebras
+windows
+
+fim

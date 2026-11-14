@@ -1,0 +1,5 @@
+https://example.com/path/to/page?query=1&b=two#frag
+http://localhost:8080/api/v1/items/42
+ftp://user:pass@host.example.org:21/file.tar.gz
+mailto:alguem@exemplo.com.br e www.exemplo.com/a_b-c~d
+/home/user/.config/app/settings.json C:\Users\Nome\Docs\a.txt
