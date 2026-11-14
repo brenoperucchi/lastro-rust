@@ -1,0 +1,144 @@
+file Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf bytes 54817524224 version 3 tensors 1223 kv 67
+KV general.architecture = qwen4exp
+KV general.type = model
+KV general.sampling.top_k = 20
+KV general.sampling.top_p = 0.949999988079071
+KV general.sampling.temp = 1.0
+KV general.name = Qwen3.8-Flash-Next GSQ-RCO
+KV general.description = A Preview of the Qwen4 Architecture
+KV general.size_label = 512x56B
+KV qwen4exp.block_count = 48
+KV qwen4exp.context_length = 262144
+KV qwen4exp.embedding_length = 2560
+KV qwen4exp.attention.head_count = 24
+KV qwen4exp.attention.head_count_kv = 2
+KV qwen4exp.rope.dimension_sections = [11, 11, 10, 0]
+KV qwen4exp.rope.freq_base = 10000000.0
+KV qwen4exp.attention.layer_norm_rms_epsilon = 9.999999974752427e-07
+KV qwen4exp.expert_count = 512
+KV qwen4exp.expert_used_count = 10
+KV qwen4exp.attention.key_length = 256
+KV qwen4exp.attention.value_length = 256
+KV qwen4exp.expert_feed_forward_length = 640
+KV qwen4exp.expert_shared_feed_forward_length = 640
+KV qwen4exp.ssm.conv_kernel = 4
+KV qwen4exp.ssm.state_size = 128
+KV qwen4exp.ssm.group_count = 16
+KV qwen4exp.ssm.time_step_rank = 48
+KV qwen4exp.ssm.inner_size = 6144
+KV qwen4exp.full_attention_interval = 4
+KV qwen4exp.rope.dimension_count = 64
+KV qwen4exp.hyper_connection.count = 4
+KV qwen4exp.hyper_connection.low_rank = 320
+KV qwen4exp.attention.indexer.head_count = 4
+KV qwen4exp.attention.indexer.key_length = 128
+KV qwen4exp.attention.indexer.top_k = 2048
+KV qwen4exp.attention.compress_ratios = [0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4]
+KV qwen4exp.ple.layers = [1]
+KV qwen4exp.ple.ngram_size = 3
+KV qwen4exp.ple.heads_per_ngram = 8
+KV qwen4exp.ple.conv_kernel = 4
+KV qwen4exp.ple.eos_token_id = 248044
+KV qwen4exp.embedding_length_per_layer_input = 160
+KV qwen4exp.ple.layer_multipliers = [23703573157769, 20109073645365, 8052911324071]
+KV qwen4exp.ple.head_offsets = [0, 20000003, 40000026, 60000059, 80000106, 100000165, 120000228, 140000297, 160000374, 180000455, 200000548, 220000655, 240000802, 260000955, 280001114, 300001275]
+KV qwen4exp.ple.head_vocab_sizes = [20000003, 20000023, 20000033, 20000047, 20000059, 20000063, 20000069, 20000077, 20000081, 20000093, 20000107, 20000147, 20000153, 20000159, 20000161, 20000171]
+KV tokenizer.ggml.model = gpt2
+KV tokenizer.ggml.pre = qwen35
+KV tokenizer.ggml.tokens = str[248320]
+KV tokenizer.ggml.token_type = arr[248320]
+KV tokenizer.ggml.merges = str[247587]
+KV tokenizer.ggml.eos_token_id = 248046
+KV tokenizer.ggml.padding_token_id = 248044
+KV tokenizer.ggml.bos_token_id = 248044
+KV tokenizer.ggml.add_bos_token = False
+KV tokenizer.chat_template = {%- set image_count = namespace(value=0) %}
+{%- set video_co...
+KV qwen4exp.ple.image_token_id = 248056
+KV general.quantized_by = ISTA DASLab
+KV general.repo_url = https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF
+KV quantize.imatrix.file = imatrix-qwen3.8-flash-next.gguf
+KV quantize.imatrix.dataset = calib_qwen3.8-flash-next.tokids
+KV quantize.imatrix.entries_count = 926
+KV quantize.imatrix.chunks_count = 1000
+KV general.file_type = 26
+KV general.quantization_version = 2
+KV split.no = 0
+KV split.count = 2
+KV split.tensors.count = 1224
+KV general.tags = str[7]
+T blk.N.attn_gate.weight IQ4_XS x8 [2560, 6144]
+T blk.N.attn_gate.weight Q4_K x10 [2560, 6144]
+T blk.N.attn_gate.weight Q5_K x4 [2560, 6144]
+T blk.N.attn_gate.weight Q6_K x14 [2560, 6144]
+T blk.N.attn_k.weight IQ4_XS x1 [2560, 512]
+T blk.N.attn_k.weight Q6_K x11 [2560, 512]
+T blk.N.attn_k_norm.weight F32 x12 [256]
+T blk.N.attn_output.weight Q4_K x1 [6144, 2560]
+T blk.N.attn_output.weight Q6_K x11 [6144, 2560]
+T blk.N.attn_q.weight IQ4_XS x3 [2560, 12288]
+T blk.N.attn_q.weight Q4_K x1 [2560, 12288]
+T blk.N.attn_q.weight Q5_K x3 [2560, 12288]
+T blk.N.attn_q.weight Q6_K x5 [2560, 12288]
+T blk.N.attn_q_norm.weight F32 x12 [256]
+T blk.N.attn_qkv.weight IQ4_XS x2 [2560, 10240]
+T blk.N.attn_qkv.weight Q4_K x2 [2560, 10240]
+T blk.N.attn_qkv.weight Q5_K x10 [2560, 10240]
+T blk.N.attn_qkv.weight Q6_K x22 [2560, 10240]
+T blk.N.attn_v.weight Q5_K x2 [2560, 512]
+T blk.N.attn_v.weight Q6_K x10 [2560, 512]
+T blk.N.ffn_down_exps.weight IQ4_NL x39 [640, 2560, 512]
+T blk.N.ffn_down_exps.weight Q2_0 x9 [640, 2560, 512]
+T blk.N.ffn_down_shexp.weight IQ4_NL x47 [640, 2560]
+T blk.N.ffn_down_shexp.weight Q8_0 x1 [640, 2560]
+T blk.N.ffn_gate_exps.weight IQ2_S x20 [2560, 640, 512]
+T blk.N.ffn_gate_exps.weight IQ3_S x10 [2560, 640, 512]
+T blk.N.ffn_gate_exps.weight IQ3_XXS x17 [2560, 640, 512]
+T blk.N.ffn_gate_exps.weight IQ4_XS x1 [2560, 640, 512]
+T blk.N.ffn_gate_inp.weight BF16 x48 [2560, 512]
+T blk.N.ffn_gate_inp_shexp.weight BF16 x48 [2560]
+T blk.N.ffn_gate_shexp.weight IQ4_XS x15 [2560, 640]
+T blk.N.ffn_gate_shexp.weight Q4_K x16 [2560, 640]
+T blk.N.ffn_gate_shexp.weight Q5_K x4 [2560, 640]
+T blk.N.ffn_gate_shexp.weight Q6_K x13 [2560, 640]
+T blk.N.ffn_up_exps.weight IQ2_S x20 [2560, 640, 512]
+T blk.N.ffn_up_exps.weight IQ3_S x10 [2560, 640, 512]
+T blk.N.ffn_up_exps.weight IQ3_XXS x17 [2560, 640, 512]
+T blk.N.ffn_up_exps.weight IQ4_XS x1 [2560, 640, 512]
+T blk.N.ffn_up_shexp.weight IQ4_XS x13 [2560, 640]
+T blk.N.ffn_up_shexp.weight Q4_K x14 [2560, 640]
+T blk.N.ffn_up_shexp.weight Q5_K x8 [2560, 640]
+T blk.N.ffn_up_shexp.weight Q6_K x13 [2560, 640]
+T blk.N.hc_attn_down.weight BF16 x48 [10240, 320]
+T blk.N.hc_attn_inject.weight BF16 x48 [10240, 4]
+T blk.N.hc_attn_norm.weight F32 x48 [10240]
+T blk.N.hc_attn_up.weight BF16 x48 [320, 10240]
+T blk.N.hc_ffn_down.weight BF16 x48 [10240, 320]
+T blk.N.hc_ffn_inject.weight BF16 x48 [10240, 4]
+T blk.N.hc_ffn_norm.weight F32 x48 [10240]
+T blk.N.hc_ffn_up.weight BF16 x48 [320, 10240]
+T blk.N.indexer.k_norm.weight F32 x12 [128]
+T blk.N.indexer.k_proj.weight BF16 x12 [2560, 128]
+T blk.N.indexer.q_norm.weight F32 x12 [128]
+T blk.N.indexer.q_proj.weight BF16 x12 [2560, 512]
+T blk.N.ple_conv1d.weight F16 x1 [4, 10240]
+T blk.N.ple_key.weight BF16 x1 [2560, 10240]
+T blk.N.ple_norm_conv.weight F32 x1 [10240]
+T blk.N.ple_norm_key.weight F32 x1 [10240]
+T blk.N.ple_norm_query.weight F32 x1 [10240]
+T blk.N.ple_value.weight BF16 x1 [2560, 2560]
+T blk.N.ssm_a F32 x36 [48]
+T blk.N.ssm_alpha.weight BF16 x36 [2560, 48]
+T blk.N.ssm_beta.weight BF16 x36 [2560, 48]
+T blk.N.ssm_conv1d.weight F32 x36 [4, 10240]
+T blk.N.ssm_dt.bias F32 x36 [48]
+T blk.N.ssm_norm.weight F32 x36 [128]
+T blk.N.ssm_out.weight Q4_K x3 [6144, 2560]
+T blk.N.ssm_out.weight Q5_K x4 [6144, 2560]
+T blk.N.ssm_out.weight Q6_K x29 [6144, 2560]
+T output.weight Q6_K x1 [2560, 248320]
+T output_hc_down.weight BF16 x1 [10240, 320]
+T output_hc_norm.weight F32 x1 [10240]
+T output_hc_up.weight BF16 x1 [320, 10240]
+T token_embd.weight IQ4_XS x1 [2560, 248320]
+manifesto /tmp/manifesto-B.tsv tensores 1223

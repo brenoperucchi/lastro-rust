@@ -1,0 +1,89 @@
+file GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf bytes 20230129536 version 3 tensors 753 kv 54
+KV general.architecture = qwen35moe
+KV general.type = model
+KV general.sampling.top_k = 20
+KV general.sampling.top_p = 0.949999988079071
+KV general.sampling.temp = 1.0
+KV general.name = Groot 19B A3B 261023
+KV general.version = 261023
+KV general.basename = Groot
+KV general.size_label = 19B-A3B
+KV general.license = apache-2.0
+KV general.license.link = LICENSE
+KV general.tags = str[1]
+KV qwen35moe.block_count = 41
+KV qwen35moe.context_length = 262144
+KV qwen35moe.embedding_length = 2048
+KV qwen35moe.attention.head_count = 16
+KV qwen35moe.attention.head_count_kv = 2
+KV qwen35moe.rope.dimension_sections = [11, 11, 10, 0]
+KV qwen35moe.rope.freq_base = 10000000.0
+KV qwen35moe.attention.layer_norm_rms_epsilon = 9.999999974752427e-07
+KV qwen35moe.expert_count = 128
+KV qwen35moe.expert_used_count = 8
+KV qwen35moe.attention.key_length = 256
+KV qwen35moe.attention.value_length = 256
+KV qwen35moe.expert_feed_forward_length = 512
+KV qwen35moe.expert_shared_feed_forward_length = 512
+KV qwen35moe.nextn_predict_layers = 1
+KV qwen35moe.ssm.conv_kernel = 4
+KV qwen35moe.ssm.state_size = 128
+KV qwen35moe.ssm.group_count = 16
+KV qwen35moe.ssm.time_step_rank = 32
+KV qwen35moe.ssm.inner_size = 4096
+KV qwen35moe.attention.recurrent_layers = [True, True, True, False, True, True, True, False, True, True, True, False, True, True, True, False, True, True, True, False, True, True, True, False, True, True, True, False, True, True, True, False, True, True, True, False, True, True, True, False, False]
+KV qwen35moe.full_attention_interval = 4
+KV qwen35moe.rope.dimension_count = 64
+KV tokenizer.ggml.model = gpt2
+KV tokenizer.ggml.pre = qwen35
+KV tokenizer.ggml.tokens = str[248320]
+KV tokenizer.ggml.token_type = arr[248320]
+KV tokenizer.ggml.merges = str[247587]
+KV tokenizer.ggml.eos_token_id = 248046
+KV tokenizer.ggml.padding_token_id = 248044
+KV tokenizer.ggml.bos_token_id = 248044
+KV tokenizer.ggml.add_bos_token = False
+KV tokenizer.ggml.add_eos_token = False
+KV tokenizer.chat_template = {%- set image_count = namespace(value=0) %}
+{%- set video_co...
+KV tokenizer.ggml.normalizer.nfc = True
+KV tokenizer.ggml.clean_spaces = False
+KV general.quantization_version = 2
+KV general.file_type = 7
+KV quantize.imatrix.file = /models_out/Groot-19B-A3B-261023-GGUF/GrootTeam_Groot-19B-A3B-261023-imatrix.gguf
+KV quantize.imatrix.dataset = /models_out/Groot-19B-A3B-261023-GGUF/GrootTeam_Groot-19B-A3B-261023-calibration-v6.txt
+KV quantize.imatrix.entries_count = 510
+KV quantize.imatrix.chunks_count = 573
+T blk.N.attn_gate.weight Q8_0 x30 [2048, 4096]
+T blk.N.attn_k.weight Q8_0 x11 [2048, 512]
+T blk.N.attn_k_norm.weight F32 x11 [256]
+T blk.N.attn_norm.weight F32 x41 [2048]
+T blk.N.attn_output.weight Q8_0 x11 [4096, 2048]
+T blk.N.attn_q.weight Q8_0 x11 [2048, 8192]
+T blk.N.attn_q_norm.weight F32 x11 [256]
+T blk.N.attn_qkv.weight Q8_0 x30 [2048, 8192]
+T blk.N.attn_v.weight Q8_0 x11 [2048, 512]
+T blk.N.ffn_down_exps.weight Q8_0 x41 [512, 2048, 128]
+T blk.N.ffn_down_shexp.weight Q8_0 x41 [512, 2048]
+T blk.N.ffn_gate_exps.weight Q8_0 x41 [2048, 512, 128]
+T blk.N.ffn_gate_inp.weight F32 x41 [2048, 128]
+T blk.N.ffn_gate_inp_shexp.weight F32 x41 [2048]
+T blk.N.ffn_gate_shexp.weight Q8_0 x41 [2048, 512]
+T blk.N.ffn_up_exps.weight Q8_0 x41 [2048, 512, 128]
+T blk.N.ffn_up_shexp.weight Q8_0 x41 [2048, 512]
+T blk.N.nextn.eh_proj.weight Q8_0 x1 [4096, 2048]
+T blk.N.nextn.enorm.weight F32 x1 [2048]
+T blk.N.nextn.hnorm.weight F32 x1 [2048]
+T blk.N.nextn.shared_head_norm.weight F32 x1 [2048]
+T blk.N.post_attention_norm.weight F32 x41 [2048]
+T blk.N.ssm_a F32 x30 [32]
+T blk.N.ssm_alpha.weight F32 x30 [2048, 32]
+T blk.N.ssm_beta.weight F32 x30 [2048, 32]
+T blk.N.ssm_conv1d.weight F32 x30 [4, 8192]
+T blk.N.ssm_dt.bias F32 x30 [32]
+T blk.N.ssm_norm.weight F32 x30 [128]
+T blk.N.ssm_out.weight Q8_0 x30 [4096, 2048]
+T output.weight Q8_0 x1 [2048, 248320]
+T output_norm.weight F32 x1 [2048]
+T token_embd.weight Q8_0 x1 [2048, 248320]
+manifesto manifesto-A-groot-q8.tsv tensores 753

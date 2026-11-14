@@ -1,0 +1,9 @@
+# Comandos exatos das coletas do G-1 (rodar de dentro desta pasta, com as variaveis de env-exemplo.sh e G1_SAIDA definidos)
+./g1-rodada1.sh "$G1_SAIDA/g1-r1"
+./g1-rodada2.sh "$G1_SAIDA/g1-p1" prompts/p1-curto.txt 4
+./g1-rodada2.sh "$G1_SAIDA/g1-p2" prompts/p2-medio.txt 4
+G1_RE='l_out-[0-9]+|ffn_moe_topk-[0-9]+|ffn_moe_weights_norm-[0-9]+|result_output' ./g1-rodada2.sh "$G1_SAIDA/g1-p3" prompts/p3-longo.txt 4
+python3 -I -B cobertura.py "$G1_SAIDA/g1-p1" completo 4 ; python3 -I -B cobertura.py "$G1_SAIDA/g1-p2" completo 4 ; python3 -I -B cobertura.py "$G1_SAIDA/g1-p3" longo 4
+# Digest de um dump (receita unica, LC_ALL=C):
+#   cd "$G1_SAIDA/g1-pN" && LC_ALL=C find . -type f ! -name ids.txt -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum
+python3 -I -B test-cobertura.py "$G1_SAIDA/g1-p3" ; python3 -I -B test-le-tensor.py "$G1_SAIDA/g1-p2"

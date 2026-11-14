@@ -1,0 +1,1 @@
+Explique em poucas frases como um motor de inferência pode rodar um modelo de especialistas maior que a memória da placa de vídeo, deixando parte dos especialistas na memória do computador e copiando para a GPU só os que o roteador escolhe a cada token.

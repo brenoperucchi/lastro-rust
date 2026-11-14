@@ -1,0 +1,6 @@
+prompt_ids: 32 6511 2899 194830 3825
+step 0 argmax 11751 top1 14.3778 top2 14.3354 margin 0.0423498
+step 1 argmax 13 top1 16.0449 top2 15.9842 margin 0.0607195
+step 2 argmax 198 top1 14.1572 top2 13.2939 margin 0.863302
+step 3 argmax 32 top1 14.4921 top2 12.8709 margin 1.62119
+step 4 argmax 6511 top1 13.8367 top2 12.5235 margin 1.31316

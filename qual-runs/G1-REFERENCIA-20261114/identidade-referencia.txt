@@ -1,0 +1,20 @@
+# Identidade da referencia (G-1), 14/11/2026 (revista na rodada 189)
+llama.cpp commit: 0893ec98f5eafad36a43a72cd1c3723d72b0d03a, arvore limpa (0 alteracoes)
+build so CPU: Release, GGML_CUDA=OFF, GGML_NATIVE=ON (-march=native), GGML_LLAMAFILE=ON, GGML_CPU_REPACK=ON, LLAMA_CURL=OFF, CMAKE_CXX_FLAGS vazio; compilador C/C++: c++ (GCC) 16.2.1 20260810; CPU: AMD Ryzen 9 5950X 16-Core Processor
+g1-dump: g++ -std=c++17 -O1 (dump/build-dump.sh) contra as bibliotecas do build acima
+build antigo (29/10, CUDA sm_86+89): o libggml-cpu.so tem instrucoes AVX-VNNI que este CPU nao tem (origem do build nao confirmada); SIGILL em tinyBLAS_Q0_AVX::gemm4xN; nao usado
+modelo A: GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf sha256 7e414a5e4dbb5aa3074a69b36104b2c8cdc188432527956a6ed9c916906a1882 (igual ao LFS da API do Hugging Face)
+modelo B parte 1 (so cabecalho lido): sha256 4c1eb2ceb4915e1192f4f386021897bde56a97f40a0bb78bb86465e0f7d2aca3, parte 2: 316b46f3a2dbd68c900f43136ab9449f9dcc3725dfd8c794847c204bc161e113 (ambos do LFS da API do Hugging Face; os tamanhos em bytes batem com os arquivos; o hash local fica para a fase B, para nao desalojar o cache do sistema do Strata)
+binarios e bibliotecas (sha256):
+291bbf54f2eaa3ce0483da417aee2b2adabc0fa79576a1d46ef0f502b52b9938  llama-tokenize
+164bcd4e0323bdc4eee7742ffa30c69c141a23e8b90542599838d4a93324a4c0  llama-completion
+9b7138f03adbf49931ad64addcd3596925eefde00f3c6903ff02a2d1c7219241  llama-perplexity
+4ec91cd47134be7d9f21816336fab8d983404ec937a4e0881ac5d6bb18ec6578  llama-eval-callback
+8056724bc10eb66c2a7211c8560613afb1e956f6556c8d291ebd7b3a364ad849  g1-dump
+923d5ca2980383103bbd64182ce4f410e5ac754733d41e2c6087e9f7d10f8385  libllama.so.0.8.0
+7805cf96b6c6be7ce0e2623527944cfdf65eed367c7c80007a5e9b548e2cb953  libllama-common.so.0.8.0
+a2c1bd7af54446ae28bed2ce4ac225f8ef72647f288012df5043748502718fd4  libggml-base.so.0.28.0
+ca12b8a683aed44b63937ffb2d876e48ae28173be3af71bb68536a0b0a1960b1  libggml-cpu.so.0.28.0
+be18837c2bc0dc4fab2191b1bf9c887fdbe1c089a0c0b308253de21c170149e5  libggml.so.0.28.0
+fontes (sha256): g1-dump.cpp 2f6f66c1b0551a00e08b3f64dc34d3a6cb53125de56317971385e77274475c8a; g1-rodada1.sh 07e081a4caf815798991246575c1e5c242a2b6042290ce81952114543956481f; g1-rodada2.sh 144670a16dc028e31048e4f446c6cc75f39a78b1e45b7d2efea683adabf0bedf; cobertura.py 06a859a80914efaef05fd014d6018c070c233c3d0abbf28a15139d2032619952; test-cobertura.py 965653f96c4bfbbbe181d1da968077e647c55c6cdf044a365093dad0c4f75868; le_tensor.py 41c54c7498dce9d28b579c96eb9fb8e715e7a9277ff132aaf617015e65046128; test-le-tensor.py 1e99e8d7aa8d60b49bdf928c85a87f766be8933f073e389ecb1deadb7b82d654
+opcoes por rodada: rodada 1 = -ngl 0 -t 16 -c 512 -n 24 --temp 0 --seed 1; rodada 2 = -ngl 0 -t 16 -c 4096 -b 4096 -ub 4096, passos de decode greedy por argmax; CUDA_VISIBLE_DEVICES vazio; MTP desligado (camada 40 ignorada pelo llama.cpp)
