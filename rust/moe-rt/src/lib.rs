@@ -32,6 +32,7 @@ pub mod perfil_bloco;
 pub mod pool;
 pub mod quant;
 pub mod qwen35;
+pub mod qwen35_modelo;
 pub(crate) mod reforma;
 pub mod primeira_palavra_regra;
 pub mod reset_regra;

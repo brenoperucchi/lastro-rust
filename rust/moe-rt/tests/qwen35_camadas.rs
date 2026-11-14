@@ -233,6 +233,8 @@ fn camada_contra_dump(il: u32, emulado: bool) {
     let mut pos = 0usize;
     for s in 0..5usize {
         let (ntok, ent) = entrada(&dir, s, il);
+        // modo emulado: a referência processou `ntok` tokens juntos (5 no prefill, 1 nos decodes); o tinyBLAS só entra com n >= 2
+        cam.usa_lote_emulado(ntok);
         let mut ultimo: Option<Traco> = None;
         for t in 0..ntok {
             let mut x = ent[t * D..(t + 1) * D].to_vec();

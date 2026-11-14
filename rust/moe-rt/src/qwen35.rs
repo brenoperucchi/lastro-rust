@@ -284,6 +284,10 @@ pub struct Camada {
     moe: Moe,
     /// Só teste e medição (junto do modo emulado): arredonda K e V para F16 ao guardar no cache, como o KV cache padrão do llama.cpp.
     kv_f16: bool,
+    /// Só modo emulado: quantos tokens a referência processou juntos no `mul_mat` (o llamafile/tinyBLAS só entra com `n >= 2`).
+    lote: usize,
+    /// Como `lote`, para a FFN: na última camada do prefill o llama.cpp corta para os tokens de saída antes da FFN (n = 1).
+    lote_ffn: usize,
 }
 
 /// Estado de uma camada: GDN guarda a janela da convolução e a matriz de cada cabeça; a atenção, o KV cache.
@@ -409,11 +413,16 @@ impl Camada {
             down_shexp: carrega_q8(conj, &n("ffn_down_shexp.weight"), d.n_ff_shexp, d.n_embd, 1)?,
             gate_inp_shexp: carrega_f32(conj, &n("ffn_gate_inp_shexp.weight"), &[e])?,
         };
-        Ok(Camada { il, d, attn_norm, post_norm, mixer, moe, kv_f16: false })
+        Ok(Camada { il, d, attn_norm, post_norm, mixer, moe, kv_f16: false, lote: 1, lote_ffn: 1 })
     }
 
     /// Só teste e medição: liga o modo em que toda ativação Q8_0 é requantizada como no CPU do ggml (parcela (ii) do plano). O
     /// caminho do motor é o padrão (ativação em F32, decisão do G1c).
+    ///
+    /// O modo emulado reproduz também o resto do backend CPU do ggml (flash attention F16, FMA e ordem dos produtos, silu/exp/softmax
+    /// polinomiais, tinyBLAS). Como o `mul_mat` do ggml depende do número de tokens processados juntos, quem usa o modo emulado
+    /// PRECISA informar o lote da referência com [`Self::usa_lote_emulado`] (e, na última camada de um prefill, `usa_lote_ffn_emulado`);
+    /// sem isso o padrão é lote 1 (decode) e o prefill não fecha bit a bit.
     pub fn usa_modo_emulado(&mut self, ligado: bool) {
         let m = &mut self.moe;
         let mut v: Vec<&mut Q8> = vec![&mut m.gate_exps, &mut m.up_exps, &mut m.down_exps, &mut m.gate_shexp, &mut m.up_shexp, &mut m.down_shexp];
@@ -423,6 +432,35 @@ impl Camada {
         }
         v.into_iter().for_each(|q| q.emulado = ligado);
         self.kv_f16 = ligado;
+    }
+
+    /// `y = W x` em F32: o laço de sempre; no modo emulado, a conta do tinyBLAS (llamafile) do ggml para `m % 4 == 0`.
+    fn mv_f32_m(&self, w: &[f32], x: &[f32], y: &mut [f32]) {
+        self.mv_f32_lote(w, x, y, self.lote)
+    }
+
+    fn mv_f32_lote(&self, w: &[f32], x: &[f32], y: &mut [f32], lote: usize) {
+        if !self.kv_f16 {
+            return mv_f32(w, x, y);
+        }
+        let tiny = lote >= 2 && y.len() % 4 == 0;
+        for (r, yr) in y.iter_mut().enumerate() {
+            let linha = &w[r * x.len()..(r + 1) * x.len()];
+            // o llamafile só atua com n >= 2 e m % 4 == 0; fora disso, `ggml_vec_dot_f32`
+            *yr = if tiny { dot_tinyblas(linha, x) } else { dot_f32_ggml(linha, x) };
+        }
+    }
+
+    /// Só modo emulado: tamanho do lote da referência (o prefill de `n` tokens usa tinyBLAS nos produtos F32; o decode de 1 token usa
+    /// `vec_dot_f32`). O padrão é 1.
+    pub fn usa_lote_emulado(&mut self, n: usize) {
+        self.lote = n.max(1);
+        self.lote_ffn = self.lote;
+    }
+
+    /// Só modo emulado: lote da FFN, quando difere do lote do mixer (última camada do prefill).
+    pub fn usa_lote_ffn_emulado(&mut self, n: usize) {
+        self.lote_ffn = n.max(1);
     }
 
     pub fn n_embd(&self) -> usize {
@@ -503,29 +541,38 @@ impl Camada {
         g.qkv.mv(pool, 0, xn, &mut qkv)?;
         let mut z = vec![0f32; d.d_inner];
         g.gate.mv(pool, 0, xn, &mut z)?;
+        reg("lastro.z", &z);
         let mut beta = vec![0f32; d.n_v_heads];
-        mv_f32(&g.beta, xn, &mut beta);
+        self.mv_f32_m(&g.beta, xn, &mut beta);
         beta.iter_mut().for_each(|b| *b = sigmoide(*b));
+        reg("lastro.beta_sigmoid", &beta);
         let mut alpha = vec![0f32; d.n_v_heads];
-        mv_f32(&g.alpha, xn, &mut alpha);
+        self.mv_f32_m(&g.alpha, xn, &mut alpha);
+        reg("lastro.alpha", &alpha);
         // gate = softplus(alpha + dt_bias) * ssm_a  (ssm_a já guarda -exp(A_log))
-        let gate: Vec<f32> = (0..d.n_v_heads).map(|h| softplus(alpha[h] + g.dt_bias[h]) * g.ssm_a[h]).collect();
+        let gate: Vec<f32> = (0..d.n_v_heads).map(|h| { let x = alpha[h] + g.dt_bias[h]; softplus(x) * g.ssm_a[h] }).collect();
 
+        reg("lastro.gate", &gate);
         // convolução causal: janela = [estado (d_conv-1), token novo], pesos `conv1d[canal][i]`, depois SiLU
         let ds = d.d_conv - 1;
         let mut conv_out = vec![0f32; canais];
+        let mut conv_raw = vec![0f32; canais];
         for c in 0..canais {
             let est = &mut conv[c * ds..(c + 1) * ds];
             let w = &g.conv1d[c * d.d_conv..(c + 1) * d.d_conv];
             let mut s = 0f32;
+            // (o `ssm_conv` do ggml soma em sequência sem FMA: medido, com FMA o `new_state` piora)
             for i in 0..ds {
                 s += est[i] * w[i];
             }
             s += qkv[c] * w[ds];
-            conv_out[c] = silu(s);
+            conv_raw[c] = s;
+            conv_out[c] = if self.kv_f16 { silu_ggml(s) } else { silu(s) };
             est.copy_within(1.., 0);
             est[ds - 1] = qkv[c];
         }
+        reg("lastro.conv_raw", &conv_raw);
+        reg("lastro.conv_silu", &conv_out);
         // o estado novo da convolução, no layout do dump (`[canal][d_conv-1]`)
         reg("conv_state_last", conv);
 
@@ -548,18 +595,20 @@ impl Camada {
             let est = &mut ssm[h * sv * d.head_k..(h + 1) * sv * d.head_k];
             let eg = gate[h].exp();
             est.iter_mut().for_each(|s| *s *= eg);
+            // `dot` e `mad`: no modo emulado, as contas do ggml (AVX2 + FMA); no caminho do motor, as de sempre
+            let dot = |a: &[f32], b: &[f32]| if self.kv_f16 { dot_f32_ggml(a, b) } else { dot_f32(a, b) };
             for j in 0..sv {
                 let linha = &est[j * d.head_k..(j + 1) * d.head_k];
-                delta[j] = (v[j] - dot_f32(linha, k)) * beta[h];
+                delta[j] = (v[j] - dot(linha, k)) * beta[h];
             }
             for j in 0..sv {
                 let linha = &mut est[j * d.head_k..(j + 1) * d.head_k];
                 for i in 0..d.head_k {
-                    linha[i] += k[i] * delta[j];
+                    linha[i] = if self.kv_f16 { k[i].mul_add(delta[j], linha[i]) } else { linha[i] + k[i] * delta[j] };
                 }
             }
             for j in 0..sv {
-                gdn_out[h * sv + j] = dot_f32(&est[j * d.head_k..(j + 1) * d.head_k], q) * escala;
+                gdn_out[h * sv + j] = dot(&est[j * d.head_k..(j + 1) * d.head_k], q) * escala;
             }
         }
         reg("attn_output", &gdn_out);
@@ -570,7 +619,7 @@ impl Camada {
             rms_norm(&gdn_out[h * sv..(h + 1) * sv], Some(&g.norm), d.eps, &mut gn[h * sv..(h + 1) * sv]);
         }
         for i in 0..d.d_inner {
-            gn[i] *= silu(z[i]);
+            gn[i] *= if self.kv_f16 { silu_ggml(z[i]) } else { silu(z[i]) };
         }
         g.out.mv(pool, 0, &gn, saida)?;
         reg("linear_attn_out", saida);
@@ -637,6 +686,12 @@ impl Camada {
         for h in 0..d.n_head {
             let hk = h / rep;
             let qh = &q[h * hd..(h + 1) * hd];
+            if self.kv_f16 {
+                // modo emulado: o caminho do ggml (flash attention F16 no CPU)
+                let o = fa_f16_ggml(qh, kc, vc, nt, kv_dim, hk, hd, escala);
+                att[h * hd..(h + 1) * hd].copy_from_slice(&o);
+                continue;
+            }
             for t in 0..nt {
                 sc[t] = dot_f32(qh, &kc[t * kv_dim + hk * hd..t * kv_dim + (hk + 1) * hd]) * escala;
             }
@@ -707,8 +762,12 @@ impl Camada {
             return Err(erro("entrada da FFN com tamanho errado"));
         }
         let mut probs = vec![0f32; d.n_expert];
-        mv_f32(&m.router, xn, &mut probs);
-        softmax(&mut probs);
+        self.mv_f32_lote(&m.router, xn, &mut probs, self.lote_ffn);
+        if self.kv_f16 {
+            softmax_ggml(&mut probs);
+        } else {
+            softmax(&mut probs);
+        }
         confere_finito("probabilidades do roteador", &probs)?;
         reg("lastro.ffn_moe_probs", &probs);
         // top-k decrescente; empate fica com o índice menor
@@ -718,7 +777,8 @@ impl Camada {
         let mut pesos: Vec<f32> = ids.iter().map(|&i| probs[i]).collect();
         reg("ffn_moe_topk", &ids.iter().map(|&i| i as f32).collect::<Vec<_>>());
         reg("ffn_moe_weights", &pesos);
-        let soma = pesos.iter().sum::<f32>().max(6.103515625e-5);
+        // `sum_rows` do ggml acumula em F64 (`ggml_vec_sum_f32`); o caminho do motor segue em F32
+        let soma = if self.kv_f16 { (pesos.iter().map(|&p| p as f64).sum::<f64>() as f32).max(6.103515625e-5) } else { pesos.iter().sum::<f32>().max(6.103515625e-5) };
         pesos.iter_mut().for_each(|p| *p /= soma);
         reg("ffn_moe_weights_norm", &pesos);
 
@@ -730,7 +790,7 @@ impl Camada {
             m.gate_exps.mv(pool, e, xn, &mut g)?;
             m.up_exps.mv(pool, e, xn, &mut u)?;
             for i in 0..d.n_ff_exp {
-                g[i] = silu(g[i]) * u[i];
+                g[i] = if self.kv_f16 { silu_ggml(g[i]) } else { silu(g[i]) } * u[i];
             }
             m.down_exps.mv(pool, e, &g, &mut dn)?;
             for i in 0..d.n_embd {
@@ -747,11 +807,11 @@ impl Camada {
         m.gate_shexp.mv(pool, 0, xn, &mut sg)?;
         m.up_shexp.mv(pool, 0, xn, &mut su)?;
         for i in 0..d.n_ff_shexp {
-            sg[i] = silu(sg[i]) * su[i];
+            sg[i] = if self.kv_f16 { silu_ggml(sg[i]) } else { silu(sg[i]) } * su[i];
         }
         let mut sh = vec![0f32; d.n_embd];
         m.down_shexp.mv(pool, 0, &sg, &mut sh)?;
-        let porta = sigmoide(dot_f32(&m.gate_inp_shexp, xn));
+        let porta = sigmoide(if self.kv_f16 { dot_f32_ggml(&m.gate_inp_shexp, xn) } else { dot_f32(&m.gate_inp_shexp, xn) });
         sh.iter_mut().for_each(|v| *v *= porta);
         reg("ffn_shexp_gated", &sh);
         let out: Vec<f32> = acc.iter().zip(&sh).map(|(a, b)| a + b).collect();
@@ -769,4 +829,173 @@ fn rope_aplica(cabeca: &mut [f32], n_rot: usize, cos_sin: &[(f32, f32)]) {
         cabeca[ic] = x0 * c - x1 * s;
         cabeca[ic + meio] = x0 * s + x1 * c;
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Só modo emulado: flash attention F16 do CPU do ggml (`ggml_compute_forward_flash_attn_ext_f16_one_chunk`), caminho AVX2 (F32Cx8)
+
+use cutile::half::f16 as F16;
+
+#[inline]
+fn f16_arred(x: f32) -> f32 {
+    F16::from_f32(x).to_f32()
+}
+
+/// `ggml_vec_dot_f16` com SIMD AVX2/F16C/FMA: 4 acumuladores de 8 lanes (passo 32), `fmadd` em F32 sobre os F16 convertidos, redução
+/// `x0 += x2, x1 += x3; x0 += x1`, soma das metades alta e baixa e dois `hadd`. Os restos (n % 32) entram em F64 no fim, como no ggml.
+fn dot_f16_ggml(x: &[f32], y: &[f32]) -> f32 {
+    let n = x.len();
+    let np = n & !31;
+    let mut sum = [[0f32; 8]; 4];
+    for i in (0..np).step_by(32) {
+        for (j, sj) in sum.iter_mut().enumerate() {
+            for l in 0..8 {
+                sj[l] = x[i + j * 8 + l].mul_add(y[i + j * 8 + l], sj[l]);
+            }
+        }
+    }
+    for l in 0..8 {
+        sum[0][l] += sum[2][l];
+        sum[1][l] += sum[3][l];
+    }
+    for l in 0..8 {
+        sum[0][l] += sum[1][l];
+    }
+    let t0: Vec<f32> = (0..4).map(|l| sum[0][l] + sum[0][l + 4]).collect();
+    let (a, b) = (t0[0] + t0[1], t0[2] + t0[3]);
+    let mut sumf = (a + b) as f64;
+    for i in np..n {
+        sumf += (x[i] * y[i]) as f64;
+    }
+    sumf as f32
+}
+
+/// Uma cabeça de Q contra o cache (K e V já arredondados para F16): Q em F16, softmax online com o acumulador VKQ em F16
+/// (`ggml_vec_scale_f16` e `ggml_vec_mad_f16`: conta em F32, arredonda a cada passo para F16), S em F32, divisão final por S.
+#[allow(clippy::too_many_arguments)]
+fn fa_f16_ggml(qh: &[f32], kc: &[f32], vc: &[f32], nt: usize, kv_dim: usize, hk: usize, hd: usize, escala: f32) -> Vec<f32> {
+    let q16: Vec<f32> = qh.iter().map(|&v| f16_arred(v)).collect();
+    let mut vkq = vec![0f32; hd]; // valores F16 guardados em f32
+    let (mut m, mut s_soma) = (f32::NEG_INFINITY, 0f32);
+    for t in 0..nt {
+        let k = &kc[t * kv_dim + hk * hd..t * kv_dim + (hk + 1) * hd];
+        let v = &vc[t * kv_dim + hk * hd..t * kv_dim + (hk + 1) * hd];
+        let s = dot_f16_ggml(k, &q16) * escala;
+        let (mut ms, mut vs) = (1.0f32, 1.0f32);
+        if s > m {
+            ms = (m - s).exp();
+            m = s;
+            vkq.iter_mut().for_each(|y| *y = f16_arred(*y * ms));
+        } else {
+            vs = (s - m).exp();
+        }
+        for (y, &x) in vkq.iter_mut().zip(v) {
+            *y = f16_arred(x.mul_add(vs, *y));
+        }
+        s_soma = s_soma * ms + vs;
+    }
+    let s_inv = if s_soma == 0.0 { 0.0 } else { 1.0 / s_soma };
+    vkq.iter().map(|&y| y * s_inv).collect()
+}
+
+/// `ggml_vec_dot_f32` com AVX2+FMA: 4 acumuladores de 8 lanes (passo 32) com `fmadd`, a mesma redução do F16, e o resto (n % 32) somado
+/// elemento a elemento no fim. Só modo emulado.
+fn dot_f32_ggml(x: &[f32], y: &[f32]) -> f32 {
+    let n = x.len();
+    let np = n & !31;
+    let mut sum = [[0f32; 8]; 4];
+    for i in (0..np).step_by(32) {
+        for (j, sj) in sum.iter_mut().enumerate() {
+            for l in 0..8 {
+                sj[l] = x[i + j * 8 + l].mul_add(y[i + j * 8 + l], sj[l]);
+            }
+        }
+    }
+    for l in 0..8 {
+        sum[0][l] += sum[2][l];
+        sum[1][l] += sum[3][l];
+    }
+    for l in 0..8 {
+        sum[0][l] += sum[1][l];
+    }
+    let t0: Vec<f32> = (0..4).map(|l| sum[0][l] + sum[0][l + 4]).collect();
+    let mut sumf = (t0[0] + t0[1]) + (t0[2] + t0[3]);
+    for i in np..n {
+        sumf += x[i] * y[i];
+    }
+    sumf
+}
+
+/// `ggml_v_expf` (AVX2+FMA), por lane: aproximação polinomial do ggml, não o `expf` da libm. Só modo emulado.
+fn expf_ggml(x: f32) -> f32 {
+    let f = f32::from_bits;
+    let r = f(0x4b400000);
+    let z = x.mul_add(f(0x3fb8aa3b), r);
+    let n = z - r;
+    let b = (-n).mul_add(f(0x35bfbe8e), (-n).mul_add(f(0x3f317200), x));
+    let e = z.to_bits() << 23;
+    let k = f(e.wrapping_add(1.0f32.to_bits()));
+    let c = n.abs() > 126.0;
+    let u = b * b;
+    let p = (f(0x3c072010).mul_add(b, f(0x3d2b9f17))).mul_add(u, f(0x3e2aaf33).mul_add(b, f(0x3efffedb)));
+    let j = p.mul_add(u, f(0x3f7ffff6) * b);
+    if !c {
+        return j.mul_add(k, k);
+    }
+    let g: u32 = if n <= 0.0 { 0x82000000 } else { 0 };
+    let s1 = f(g.wrapping_add(0x7f000000));
+    let s2 = f(e.wrapping_sub(g));
+    if n.abs() > 192.0 {
+        s1 * s1
+    } else {
+        s2.mul_add(j, s2) * s1
+    }
+}
+
+/// `ggml_v_silu` (AVX2): `x / (1 + expf_ggml(-x))`. Só modo emulado.
+fn silu_ggml(x: f32) -> f32 {
+    x / (1.0 + expf_ggml(0.0 - x))
+}
+
+/// Produto de uma linha do `tinyBLAS` (llamafile, AVX2): um acumulador de 8 lanes com `fmadd` em passos de 8, resto parcial,
+/// depois `hsum` ((l0+l4 + l2+l6) + (l1+l5 + l3+l7)). Só modo emulado, para matrizes com `m % 4 == 0`.
+fn dot_tinyblas(x: &[f32], y: &[f32]) -> f32 {
+    let n = x.len();
+    let np = n & !7;
+    let mut acc = [0f32; 8];
+    for i in (0..np).step_by(8) {
+        for l in 0..8 {
+            acc[l] = x[i + l].mul_add(y[i + l], acc[l]);
+        }
+    }
+    if np < n {
+        for l in 0..(n - np) {
+            acc[l] = x[np + l].mul_add(y[np + l], acc[l]);
+        }
+    }
+    let t: Vec<f32> = (0..4).map(|l| acc[l + 4] + acc[l]).collect();
+    let u0 = t[0] + t[2];
+    let u1 = t[1] + t[3];
+    u0 + u1
+}
+
+/// `ggml_vec_soft_max_f32` com AVX2: `expf_ggml(x - max)` em blocos de 8, soma de cada bloco por `hsum` e das somas em F64, depois
+/// multiplica por `(1/soma) as f32`. Só modo emulado.
+fn softmax_ggml(x: &mut [f32]) {
+    let mx = x.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+    let mut soma = 0f64;
+    let n8 = x.len() & !7;
+    for blk in x[..n8].chunks_exact_mut(8) {
+        for v in blk.iter_mut() {
+            *v = expf_ggml(*v - mx);
+        }
+        let t: Vec<f32> = (0..4).map(|l| blk[l + 4] + blk[l]).collect();
+        soma += ((t[0] + t[2]) + (t[1] + t[3])) as f64;
+    }
+    for v in x[n8..].iter_mut() {
+        *v = (*v - mx).exp();
+        soma += *v as f64;
+    }
+    let inv = (1.0 / soma) as f32;
+    x.iter_mut().for_each(|v| *v *= inv);
 }

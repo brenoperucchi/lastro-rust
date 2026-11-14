@@ -1,0 +1,436 @@
+# modelo completo, ativacao F32 (caminho do motor)
+L00	l_out	2.443e-3	5.450e-3	3.225e-2	9
+L01	l_out	4.567e-3	6.579e-3	2.739e-2	9
+L02	l_out	5.478e-3	5.706e-3	2.488e-2	9
+L03	l_out	6.688e-3	9.304e-3	4.935e-2	9
+L04	l_out	1.313e-2	1.795e-2	6.093e-2	9
+L05	l_out	1.562e-2	1.784e-2	7.978e-2	9
+L06	l_out	2.459e-2	1.804e-2	7.014e-2	9
+L07	l_out	2.584e-2	2.350e-2	7.951e-2	9
+L08	l_out	2.718e-2	2.457e-2	8.554e-2	9
+L09	l_out	2.492e-2	3.055e-2	9.618e-2	9
+L10	l_out	8.728e-2	5.358e-2	8.842e-2	9
+L11	l_out	8.768e-2	3.284e-2	1.044e-1	9
+L12	l_out	8.874e-2	3.400e-2	1.023e-1	9
+L13	l_out	8.850e-2	6.194e-2	9.669e-2	9
+L14	l_out	8.935e-2	4.750e-2	9.449e-2	9
+L15	l_out	8.855e-2	3.288e-2	9.938e-2	9
+L16	l_out	8.891e-2	4.262e-2	9.712e-2	9
+L17	l_out	8.854e-2	3.247e-2	1.024e-1	9
+L18	l_out	8.868e-2	2.932e-2	1.046e-1	9
+L19	l_out	8.867e-2	3.143e-2	1.140e-1	9
+L20	l_out	8.868e-2	5.754e-2	1.244e-1	9
+L21	l_out	8.891e-2	3.626e-2	1.223e-1	9
+L22	l_out	1.007e-1	2.964e-2	1.175e-1	9
+L23	l_out	1.020e-1	2.665e-2	1.172e-1	9
+L24	l_out	1.035e-1	3.780e-2	1.167e-1	9
+L25	l_out	1.030e-1	2.923e-2	1.226e-1	9
+L26	l_out	1.049e-1	3.275e-2	1.212e-1	9
+L27	l_out	1.047e-1	3.492e-2	1.218e-1	9
+L28	l_out	1.059e-1	3.272e-2	1.071e-1	9
+L29	l_out	1.069e-1	2.534e-2	9.999e-2	9
+L30	l_out	1.119e-1	2.373e-2	9.459e-2	9
+L31	l_out	1.244e-1	7.973e-2	1.066e-1	9
+L32	l_out	1.053e-1	6.723e-2	1.018e-1	9
+L33	l_out	1.241e-1	6.517e-2	9.248e-2	9
+L34	l_out	1.558e0	1.190e-1	1.047e-1	9
+L35	l_out	1.793e-1	8.334e-2	8.297e-2	9
+L36	l_out	1.049e-1	4.444e-2	9.084e-2	9
+L37	l_out	1.133e-1	3.216e-2	9.491e-2	9
+L38	l_out	3.372e-1	1.900e-2	7.527e-2	9
+L39	l_out	2.431e-1	5.229e-2	7.350e-2	5
+embedding	0.000e0	0.000e0	0.000e0	9
+result_norm	7.349e-1	2.310e-2	6.418e-2	5
+result_output	7.490e-1	5.413e-2	6.330e-2	5
+# modelo completo, ativacao Q8_0 emulada como o ggml
+L00	l_out	0.000e0	0.000e0	0.000e0	9
+L01	l_out	0.000e0	0.000e0	0.000e0	9
+L02	l_out	0.000e0	0.000e0	0.000e0	9
+L03	l_out	0.000e0	0.000e0	0.000e0	9
+L04	l_out	0.000e0	0.000e0	0.000e0	9
+L05	l_out	0.000e0	0.000e0	0.000e0	9
+L06	l_out	0.000e0	0.000e0	0.000e0	9
+L07	l_out	0.000e0	0.000e0	0.000e0	9
+L08	l_out	0.000e0	0.000e0	0.000e0	9
+L09	l_out	0.000e0	0.000e0	0.000e0	9
+L10	l_out	0.000e0	0.000e0	0.000e0	9
+L11	l_out	0.000e0	0.000e0	0.000e0	9
+L12	l_out	0.000e0	0.000e0	0.000e0	9
+L13	l_out	0.000e0	0.000e0	0.000e0	9
+L14	l_out	0.000e0	0.000e0	0.000e0	9
+L15	l_out	0.000e0	0.000e0	0.000e0	9
+L16	l_out	0.000e0	0.000e0	0.000e0	9
+L17	l_out	0.000e0	0.000e0	0.000e0	9
+L18	l_out	0.000e0	0.000e0	0.000e0	9
+L19	l_out	0.000e0	0.000e0	0.000e0	9
+L20	l_out	0.000e0	0.000e0	0.000e0	9
+L21	l_out	0.000e0	0.000e0	0.000e0	9
+L22	l_out	0.000e0	0.000e0	0.000e0	9
+L23	l_out	0.000e0	0.000e0	0.000e0	9
+L24	l_out	0.000e0	0.000e0	0.000e0	9
+L25	l_out	0.000e0	0.000e0	0.000e0	9
+L26	l_out	0.000e0	0.000e0	0.000e0	9
+L27	l_out	0.000e0	0.000e0	0.000e0	9
+L28	l_out	0.000e0	0.000e0	0.000e0	9
+L29	l_out	0.000e0	0.000e0	0.000e0	9
+L30	l_out	0.000e0	0.000e0	0.000e0	9
+L31	l_out	0.000e0	0.000e0	0.000e0	9
+L32	l_out	0.000e0	0.000e0	0.000e0	9
+L33	l_out	0.000e0	0.000e0	0.000e0	9
+L34	l_out	0.000e0	0.000e0	0.000e0	9
+L35	l_out	0.000e0	0.000e0	0.000e0	9
+L36	l_out	0.000e0	0.000e0	0.000e0	9
+L37	l_out	0.000e0	0.000e0	0.000e0	9
+L38	l_out	0.000e0	0.000e0	0.000e0	9
+L39	l_out	0.000e0	0.000e0	0.000e0	5
+embedding	0.000e0	0.000e0	0.000e0	9
+result_norm	0.000e0	0.000e0	0.000e0	5
+result_output	0.000e0	0.000e0	0.000e0	5
+# razao: chave	l2_f32	l2_emulado	emulado/f32
+L00	l_out	3.225e-2	0.000e0	0.000
+L01	l_out	2.739e-2	0.000e0	0.000
+L02	l_out	2.488e-2	0.000e0	0.000
+L03	l_out	4.935e-2	0.000e0	0.000
+L04	l_out	6.093e-2	0.000e0	0.000
+L05	l_out	7.978e-2	0.000e0	0.000
+L06	l_out	7.014e-2	0.000e0	0.000
+L07	l_out	7.951e-2	0.000e0	0.000
+L08	l_out	8.554e-2	0.000e0	0.000
+L09	l_out	9.618e-2	0.000e0	0.000
+L10	l_out	8.842e-2	0.000e0	0.000
+L11	l_out	1.044e-1	0.000e0	0.000
+L12	l_out	1.023e-1	0.000e0	0.000
+L13	l_out	9.669e-2	0.000e0	0.000
+L14	l_out	9.449e-2	0.000e0	0.000
+L15	l_out	9.938e-2	0.000e0	0.000
+L16	l_out	9.712e-2	0.000e0	0.000
+L17	l_out	1.024e-1	0.000e0	0.000
+L18	l_out	1.046e-1	0.000e0	0.000
+L19	l_out	1.140e-1	0.000e0	0.000
+L20	l_out	1.244e-1	0.000e0	0.000
+L21	l_out	1.223e-1	0.000e0	0.000
+L22	l_out	1.175e-1	0.000e0	0.000
+L23	l_out	1.172e-1	0.000e0	0.000
+L24	l_out	1.167e-1	0.000e0	0.000
+L25	l_out	1.226e-1	0.000e0	0.000
+L26	l_out	1.212e-1	0.000e0	0.000
+L27	l_out	1.218e-1	0.000e0	0.000
+L28	l_out	1.071e-1	0.000e0	0.000
+L29	l_out	9.999e-2	0.000e0	0.000
+L30	l_out	9.459e-2	0.000e0	0.000
+L31	l_out	1.066e-1	0.000e0	0.000
+L32	l_out	1.018e-1	0.000e0	0.000
+L33	l_out	9.248e-2	0.000e0	0.000
+L34	l_out	1.047e-1	0.000e0	0.000
+L35	l_out	8.297e-2	0.000e0	0.000
+L36	l_out	9.084e-2	0.000e0	0.000
+L37	l_out	9.491e-2	0.000e0	0.000
+L38	l_out	7.527e-2	0.000e0	0.000
+L39	l_out	7.350e-2	0.000e0	0.000
+embedding	0.000e0	0.000e0	NaN
+result_norm	6.418e-2	0.000e0	0.000
+result_output	6.330e-2	0.000e0	0.000
+# diagnostico: camadas 1 e 2 emuladas com a entrada exata do dump
+diag L01	l_out (entrada do dump, emulado)	0.000e0	0.000e0	0.000e0	9
+diag L02	l_out (entrada do dump, emulado)	0.000e0	0.000e0	0.000e0	9
+# teacher forcing, emulado, 40 camadas (entrada = l_out do dump da camada anterior)
+TF L00 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L00 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L00 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L00 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L00 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L00 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L00 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L00 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L01 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L01 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L01 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L01 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L01 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L01 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L01 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L01 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L02 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L02 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L02 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L02 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L02 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L02 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L02 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L02 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L03 ATN	attn_output(apos wo)	0.000e0	0.000e0	0.000e0	9
+TF L03 ATN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L03 ATN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L03 ATN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L03 ATN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L03 ATN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L04 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L04 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L04 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L04 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L04 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L04 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L04 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L04 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L05 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L05 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L05 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L05 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L05 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L05 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L05 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L05 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L06 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L06 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L06 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L06 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L06 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L06 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L06 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L06 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L07 ATN	attn_output(apos wo)	0.000e0	0.000e0	0.000e0	9
+TF L07 ATN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L07 ATN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L07 ATN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L07 ATN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L07 ATN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L08 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L08 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L08 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L08 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L08 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L08 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L08 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L08 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L09 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L09 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L09 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L09 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L09 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L09 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L09 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L09 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L10 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L10 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L10 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L10 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L10 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L10 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L10 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L10 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L11 ATN	attn_output(apos wo)	0.000e0	0.000e0	0.000e0	9
+TF L11 ATN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L11 ATN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L11 ATN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L11 ATN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L11 ATN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L12 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L12 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L12 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L12 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L12 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L12 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L12 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L12 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L13 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L13 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L13 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L13 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L13 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L13 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L13 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L13 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L14 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L14 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L14 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L14 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L14 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L14 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L14 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L14 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L15 ATN	attn_output(apos wo)	0.000e0	0.000e0	0.000e0	9
+TF L15 ATN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L15 ATN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L15 ATN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L15 ATN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L15 ATN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L16 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L16 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L16 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L16 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L16 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L16 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L16 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L16 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L17 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L17 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L17 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L17 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L17 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L17 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L17 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L17 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L18 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L18 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L18 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L18 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L18 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L18 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L18 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L18 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L19 ATN	attn_output(apos wo)	0.000e0	0.000e0	0.000e0	9
+TF L19 ATN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L19 ATN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L19 ATN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L19 ATN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L19 ATN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L20 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L20 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L20 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L20 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L20 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L20 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L20 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L20 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L21 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L21 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L21 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L21 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L21 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L21 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L21 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L21 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L22 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L22 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L22 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L22 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L22 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L22 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L22 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L22 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L23 ATN	attn_output(apos wo)	0.000e0	0.000e0	0.000e0	9
+TF L23 ATN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L23 ATN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L23 ATN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L23 ATN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L23 ATN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L24 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L24 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L24 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L24 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L24 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L24 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L24 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L24 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L25 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L25 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L25 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L25 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L25 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L25 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L25 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L25 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L26 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L26 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L26 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L26 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L26 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L26 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L26 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L26 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L27 ATN	attn_output(apos wo)	0.000e0	0.000e0	0.000e0	9
+TF L27 ATN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L27 ATN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L27 ATN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L27 ATN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L27 ATN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L28 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L28 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L28 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L28 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L28 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L28 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L28 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L28 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L29 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L29 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L29 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L29 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L29 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L29 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L29 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L29 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L30 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L30 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L30 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L30 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L30 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L30 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L30 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L30 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L31 ATN	attn_output(apos wo)	0.000e0	0.000e0	0.000e0	9
+TF L31 ATN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L31 ATN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L31 ATN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L31 ATN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L31 ATN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L32 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L32 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L32 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L32 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L32 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L32 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L32 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L32 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L33 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L33 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L33 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L33 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L33 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L33 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L33 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L33 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L34 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L34 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L34 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L34 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L34 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L34 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L34 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L34 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L35 ATN	attn_output(apos wo)	0.000e0	0.000e0	0.000e0	9
+TF L35 ATN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L35 ATN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L35 ATN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L35 ATN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L35 ATN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L36 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L36 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L36 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L36 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L36 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L36 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L36 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L36 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L37 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L37 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L37 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L37 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L37 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L37 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L37 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L37 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L38 GDN	attn_output(gdn cru)	0.000e0	0.000e0	0.000e0	9
+TF L38 GDN	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+TF L38 GDN	attn_residual	0.000e0	0.000e0	0.000e0	9
+TF L38 GDN	conv_state_last	0.000e0	0.000e0	0.000e0	5
+TF L38 GDN	ffn_out	0.000e0	0.000e0	0.000e0	9
+TF L38 GDN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	9
+TF L38 GDN	l_out	0.000e0	0.000e0	0.000e0	9
+TF L38 GDN	new_state	0.000e0	0.000e0	0.000e0	5
+TF L39 ATN	attn_output(apos wo)	0.000e0	0.000e0	0.000e0	5
+TF L39 ATN	attn_post_norm	0.000e0	0.000e0	0.000e0	5
+TF L39 ATN	attn_residual	0.000e0	0.000e0	0.000e0	5
+TF L39 ATN	ffn_out	0.000e0	0.000e0	0.000e0	5
+TF L39 ATN	ffn_shexp_gated	0.000e0	0.000e0	0.000e0	5
+TF L39 ATN	l_out	0.000e0	0.000e0	0.000e0	5
