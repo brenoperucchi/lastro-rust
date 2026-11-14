@@ -1,0 +1,2 @@
+llama.cpp commit: 0893ec98f5eafad36a43a72cd1c3723d72b0d03a
+g++: g++ (GCC) 16.2.1 20260810
