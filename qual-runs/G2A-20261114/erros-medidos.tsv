@@ -1,0 +1,83 @@
+# camada 0 (ativacao F32, caminho do motor)
+0	attn_norm	0.000e0	0.000e0	0.000e0	9
+0	attn_output(gdn cru)	1.088e-3	3.091e-3	2.314e-3	9
+0	attn_post_norm	1.173e-1	1.411e-2	3.749e-2	9
+0	attn_residual	1.681e-3	3.382e-3	2.474e-2	9
+0	conv_state_last	9.170e-2	2.947e-3	3.158e-3	5
+0	ffn_moe_weights	1.879e-3	1.992e-2	1.450e-2	8
+0	ffn_moe_weights_norm	4.450e-3	1.737e-2	1.338e-2	8
+0	ffn_out	1.109e-3	1.906e-2	2.154e-2	8
+0	ffn_out(conjunto trocado)	1.967e-3	9.448e-2	1.310e-1	1
+0	ffn_shexp_gated	1.009e-3	2.762e-2	2.829e-2	9
+0	l_out	2.443e-3	5.450e-3	3.225e-2	9
+0	linear_attn_out	1.681e-3	4.238e-3	3.292e-2	9
+0	new_state	4.492e-2	3.718e-3	3.841e-3	5
+# camada 0 (ativacao Q8_0 emulada como o ggml)
+0	attn_norm	0.000e0	0.000e0	0.000e0	9
+0	attn_output(gdn cru)	1.788e-7	1.884e-7	1.377e-7	9
+0	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+0	attn_residual	0.000e0	0.000e0	0.000e0	9
+0	conv_state_last	0.000e0	0.000e0	0.000e0	5
+0	ffn_moe_weights	7.451e-8	8.190e-7	5.686e-7	9
+0	ffn_moe_weights_norm	1.639e-7	7.248e-7	5.218e-7	9
+0	ffn_out	6.258e-7	3.007e-5	2.818e-5	9
+0	ffn_shexp_gated	2.608e-8	7.241e-7	7.181e-7	9
+0	l_out	6.258e-7	1.136e-6	6.824e-6	9
+0	linear_attn_out	0.000e0	0.000e0	0.000e0	9
+0	new_state	1.907e-6	1.595e-7	1.077e-7	5
+# camada 20 (ativacao F32, caminho do motor)
+20	attn_norm	0.000e0	0.000e0	0.000e0	9
+20	attn_output(gdn cru)	8.092e-4	8.390e-3	7.326e-3	9
+20	attn_post_norm	2.946e-2	3.852e-3	5.546e-3	9
+20	attn_residual	6.690e-3	5.105e-3	4.340e-3	9
+20	conv_state_last	5.130e-2	2.838e-3	5.556e-3	5
+20	ffn_moe_weights	1.012e-3	8.771e-3	7.367e-3	8
+20	ffn_moe_weights_norm	2.721e-3	8.150e-3	7.255e-3	8
+20	ffn_out	4.823e-3	5.030e-2	1.598e-2	8
+20	ffn_out(conjunto trocado)	8.813e-3	2.289e-2	1.216e-1	1
+20	ffn_shexp_gated	4.318e-3	4.134e-2	1.840e-2	9
+20	l_out	8.700e-3	7.889e-3	3.370e-2	9
+20	linear_attn_out	6.690e-3	2.390e-2	2.777e-2	9
+20	new_state	3.578e-2	6.046e-3	8.265e-3	5
+# camada 20 (ativacao Q8_0 emulada como o ggml)
+20	attn_norm	0.000e0	0.000e0	0.000e0	9
+20	attn_output(gdn cru)	2.980e-8	1.874e-7	1.594e-7	9
+20	attn_post_norm	0.000e0	0.000e0	0.000e0	9
+20	attn_residual	0.000e0	0.000e0	0.000e0	9
+20	conv_state_last	0.000e0	0.000e0	0.000e0	5
+20	ffn_moe_weights	6.333e-8	1.115e-6	8.069e-7	9
+20	ffn_moe_weights_norm	2.682e-7	1.344e-6	8.193e-7	9
+20	ffn_out	8.941e-8	3.103e-7	6.647e-7	9
+20	ffn_shexp_gated	8.941e-8	3.016e-7	3.093e-7	9
+20	l_out	1.192e-7	1.081e-7	1.679e-7	9
+20	linear_attn_out	0.000e0	0.000e0	0.000e0	9
+20	new_state	4.768e-7	8.057e-8	1.027e-7	5
+# camada 3 (ativacao F32, caminho do motor)
+3	attn_norm	0.000e0	0.000e0	0.000e0	9
+3	attn_output(apos wo)	3.335e-3	2.380e-2	1.707e-2	9
+3	attn_post_norm	2.916e-2	4.174e-3	7.840e-3	9
+3	attn_residual	3.335e-3	2.855e-3	4.351e-3	9
+3	ffn_moe_weights	1.096e-3	1.182e-2	7.882e-3	9
+3	ffn_moe_weights_norm	2.156e-3	1.024e-2	7.655e-3	9
+3	ffn_out	2.483e-3	1.839e-2	1.655e-2	9
+3	ffn_shexp_gated	2.473e-3	3.497e-2	1.761e-2	9
+3	l_out	3.617e-3	3.760e-3	7.177e-3	9
+# camada 3 (ativacao Q8_0 emulada como o ggml)
+3	attn_norm	0.000e0	0.000e0	0.000e0	9
+3	attn_output(apos wo)	1.059e-4	1.159e-3	1.963e-3	9
+3	attn_post_norm	2.519e-3	3.186e-4	8.606e-4	9
+3	attn_residual	1.059e-4	2.266e-4	5.059e-4	9
+3	ffn_moe_weights	1.006e-4	1.078e-3	8.945e-4	9
+3	ffn_moe_weights_norm	2.508e-4	7.276e-4	6.952e-4	9
+3	ffn_out	4.228e-4	1.171e-2	8.157e-3	9
+3	ffn_shexp_gated	4.699e-4	2.374e-2	9.721e-3	9
+3	l_out	4.166e-4	8.122e-4	3.372e-3	9
+# MoE isolada (camadas 11 e 39)
+11	ffn_moe_weights	1.341e-7	9.121e-7	7.614e-7	9
+11	ffn_moe_weights_norm	2.384e-7	7.457e-7	6.994e-7	9
+11	ffn_out	1.102e-3	1.514e-2	1.902e-2	9
+11	ffn_shexp_gated	1.197e-3	5.101e-2	1.390e-2	9
+39	ffn_moe_weights	3.912e-8	1.112e-6	8.528e-7	5
+39	ffn_moe_weights_norm	2.235e-7	1.293e-6	8.066e-7	5
+39	ffn_out	1.842e-2	3.836e-3	7.287e-3	5
+39	ffn_shexp_gated	1.446e-2	4.446e-3	7.529e-3	5
