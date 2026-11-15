@@ -1,0 +1,60 @@
+modo: janela; perfis: base p3; teto unico 2000 s
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: ac07109c53bbc037611a92b9a9537485618713f2a0ab484d8f194e1569da2b78
+roteiro sha256: 470ecedb704b1446cbcfb30760e7a62a576fb7241ede42999289b6fbc95e1c1a
+binario perfil_g6 sha256: cb5db36ec4abe74511e99b41a4a2df522ffd06cdd4826b22f620a5c6881984ff
+placa: GPU-<uuid>, NVIDIA GeForce RTX 5090, 12.0, 32607 (MiB)
+limite de potencia (so registrado): 600.00 W
+ocupacao: 0 processo(s) de computacao
+base B (memoria usada sem processo de computacao): 14 MiB
+INICIO 19:37:39
+== G6-base (Lastro gpu_g6_perfil_base), teto da etapa 400 s
+
+running 1 test
+test gpu_g6_perfil_base ... ORCAMENTO: vram_total=12870221824 kv=1342177280 estado_gdn=65863680 workspace=104146944 folga=1073741824 pouso=268435456 residente=5490602496 sobra_cache=7379619328 base_outros=14680064 ctx=32768
+CARGA: modelo na GPU em 1.8 s, pesos medidos 2636237312 bytes
+CACHE: orcamento 7379619328 bytes, alocado 7643922432 bytes (2287 slots do tamanho do expert da camada 0)
+SONDA-CUSTO: parede 25.0 ns por sonda; eventos 3790 ns por par de eventos (stream ociosa)
+PEDIDO 1 (desligado, descartado): prefill 53 tokens em 10.63 s = 4.9845 tok/s (primeiro 4.17 s); decode 16 passos em 1.45 s = 11.0362 tok/s (mediana 80.7 ms); cache hits 16750 misses 5330 bypass 2266
+PEDIDO 2 (parede): prefill 53 tokens em 3.62 s = 14.6450 tok/s (primeiro 0.09 s); decode 16 passos em 0.85 s = 18.8923 tok/s (mediana 53.0 ms); cache hits 18830 misses 3250 bypass 3250
+PEDIDO 3 (eventos): prefill 53 tokens em 3.84 s = 13.8127 tok/s (primeiro 0.09 s); decode 16 passos em 0.91 s = 17.5358 tok/s (mediana 57.0 ms); cache hits 18830 misses 3250 bypass 3250
+PEDIDO 4 (desligado): prefill 53 tokens em 3.61 s = 14.6913 tok/s (primeiro 0.09 s); decode 16 passos em 0.85 s = 18.9129 tok/s (mediana 52.9 ms); cache hits 18830 misses 3250 bypass 3250
+PEDIDO 5 (parede): prefill 53 tokens em 3.63 s = 14.6173 tok/s (primeiro 0.09 s); decode 16 passos em 0.85 s = 18.8409 tok/s (mediana 53.1 ms); cache hits 18830 misses 3250 bypass 3250
+PEDIDO 6 (eventos): prefill 53 tokens em 3.84 s = 13.8163 tok/s (primeiro 0.09 s); decode 16 passos em 0.91 s = 17.4882 tok/s (mediana 57.2 ms); cache hits 18830 misses 3250 bypass 3250
+PEDIDO 7 (desligado): prefill 53 tokens em 3.61 s = 14.6951 tok/s (primeiro 0.09 s); decode 16 passos em 0.85 s = 18.9251 tok/s (mediana 52.9 ms); cache hits 18830 misses 3250 bypass 3250
+VRAM: base_outros=14680064 u0=544473088 u1=4610850816 u2=12257067008 pico=12257067008 pico_processo=12242386944 sobrecusto_real=554186240 aux_do_modelo=22099456
+CACHE-DIAGNOSTICO: Diagnostico { pools: [DiagPool { classe_bytes_por_item: 3342336, orcamento_do_pool_bytes: 7379619328, slots: 2207, ocupados: 2207, bytes_alocados: 7376535552 }], pouso_slots: 80, pouso_ocupados: 0, lotes_abertos: 0, pinos: 0 }
+HASHES-DE-LOGITS-IGUAIS: true (relato: bit a bit entre todos os pedidos e modos)
+IDS-LIVRES-IGUAIS: true (relato: passos 5 a 16 de greedy livre em todos os pedidos e modos)
+VEREDITO: PASSA (p2: perfil medido; VRAM dentro do orçamento, logits dentro do limite D e mesmos ids em todos os pedidos e modos; velocidade só medida)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 14 filtered out; finished in 41.57s
+
+G6-base: teste rc=0
+I6 G6-base: processo perfil_g6 apareceu na lista de processos de computacao da placa
+G6-base veredito: VALIDO
+== G6-p3 (Lastro gpu_g6_perfil_p3), teto da etapa 1500 s
+
+running 1 test
+test gpu_g6_perfil_p3 ... ORCAMENTO: vram_total=12870221824 kv=1342177280 estado_gdn=65863680 workspace=104146944 folga=1073741824 pouso=268435456 residente=5490602496 sobra_cache=7379619328 base_outros=14680064 ctx=32768
+CARGA: modelo na GPU em 0.9 s, pesos medidos 2636237312 bytes
+CACHE: orcamento 7379619328 bytes, alocado 7643922432 bytes (2287 slots do tamanho do expert da camada 0)
+SONDA-CUSTO: parede 26.1 ns por sonda; eventos 3778 ns por par de eventos (stream ociosa)
+PEDIDO 1 (desligado, descartado): prefill 2217 tokens em 187.17 s = 11.8451 tok/s (primeiro 3.82 s); decode 16 passos em 1.23 s = 12.9872 tok/s (mediana 75.4 ms); cache hits 467002 misses 247558 bypass 244095
+PEDIDO 2 (parede): prefill 2217 tokens em 177.13 s = 12.5159 tok/s (primeiro 0.11 s); decode 16 passos em 0.85 s = 18.8766 tok/s (mediana 53.1 ms); cache hits 485651 misses 228909 bypass 228909
+PEDIDO 3 (eventos): prefill 2217 tokens em 186.01 s = 11.9185 tok/s (primeiro 0.11 s); decode 16 passos em 0.91 s = 17.6538 tok/s (mediana 56.5 ms); cache hits 485651 misses 228909 bypass 228909
+PEDIDO 4 (desligado): prefill 2217 tokens em 176.40 s = 12.5683 tok/s (primeiro 0.11 s); decode 16 passos em 0.84 s = 18.9564 tok/s (mediana 52.7 ms); cache hits 485651 misses 228909 bypass 228909
+VRAM: base_outros=14680064 u0=544473088 u1=4610850816 u2=12257067008 pico=12257067008 pico_processo=12242386944 sobrecusto_real=554186240 aux_do_modelo=22099456
+CACHE-DIAGNOSTICO: Diagnostico { pools: [DiagPool { classe_bytes_por_item: 3342336, orcamento_do_pool_bytes: 7379619328, slots: 2207, ocupados: 2207, bytes_alocados: 7376535552 }], pouso_slots: 80, pouso_ocupados: 0, lotes_abertos: 0, pinos: 0 }
+HASHES-DE-LOGITS-IGUAIS: true (relato: bit a bit entre todos os pedidos e modos)
+IDS-LIVRES-IGUAIS: true (relato: passos 5 a 16 de greedy livre em todos os pedidos e modos)
+VEREDITO: PASSA (p3: perfil medido; VRAM dentro do orçamento, logits dentro do limite D e mesmos ids em todos os pedidos e modos; velocidade só medida)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 14 filtered out; finished in 731.80s
+
+G6-p3: teste rc=0
+I6 G6-p3: processo perfil_g6 apareceu na lista de processos de computacao da placa
+G6-p3 veredito: VALIDO
+FIM 19:50:35 (776 s desde o inicio) rc=0
