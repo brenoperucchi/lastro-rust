@@ -1,0 +1,67 @@
+warning: associated function `from_raw` is never used
+   --> src/motor/backend.rs:127:26
+    |
+ 87 | impl LayerIo {
+    | ------------ associated function in this implementation
+...
+127 |     pub(crate) unsafe fn from_raw(base: *const AtomicU32, topk: usize, width: usize) -> Self {
+    |                          ^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `read_layer` is never used
+   --> src/motor/line.rs:197:15
+    |
+197 | pub(crate) fn read_layer(seq: &AtomicU32, io: &LayerIo, t: u32, relaxed: bool) -> Option<(Vec<u32>, Vec<u32>)> {
+    |               ^^^^^^^^^^
+
+warning: `moe-rt` (lib) generated 2 warnings
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running tests/qwen35_camada_f32.rs (/home/USUARIO/.cache/lastro-testes/g2d-alvo/release/deps/qwen35_camada_f32-aa1a4e0f84e47560)
+
+running 1 test
+test g2d_camada_a_camada_f32 ... caso p3: 2217 tokens no prompt
+camada 0 pronta (5 s)
+camada 1 pronta (9 s)
+camada 2 pronta (14 s)
+camada 3 pronta (20 s)
+camada 4 pronta (24 s)
+camada 5 pronta (29 s)
+camada 6 pronta (33 s)
+camada 7 pronta (39 s)
+camada 8 pronta (44 s)
+camada 9 pronta (48 s)
+camada 10 pronta (52 s)
+camada 11 pronta (59 s)
+camada 12 pronta (63 s)
+camada 13 pronta (67 s)
+camada 14 pronta (72 s)
+camada 15 pronta (78 s)
+camada 16 pronta (82 s)
+camada 17 pronta (87 s)
+camada 18 pronta (92 s)
+camada 19 pronta (99 s)
+camada 20 pronta (103 s)
+camada 21 pronta (108 s)
+camada 22 pronta (112 s)
+camada 23 pronta (119 s)
+camada 24 pronta (123 s)
+camada 25 pronta (127 s)
+camada 26 pronta (132 s)
+camada 27 pronta (138 s)
+camada 28 pronta (143 s)
+camada 29 pronta (147 s)
+camada 30 pronta (152 s)
+camada 31 pronta (158 s)
+camada 32 pronta (163 s)
+camada 33 pronta (167 s)
+camada 34 pronta (173 s)
+camada 35 pronta (179 s)
+camada 36 pronta (184 s)
+camada 37 pronta (188 s)
+camada 38 pronta (193 s)
+camada 39 pronta (200 s)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 206.74s
+

@@ -1,0 +1,10 @@
+d368c26f456e3c07a38db2d24e0aace2ef4ffe20f4753b10cb7513ae60737ba9  qual-runs/G2D-CAMADA-A-CAMADA-20261114/criterio.txt
+42f721eebcad531c2308be861e1635c395163db5b2210246893d19b4fa3a72fe  qual-runs/G2D-CAMADA-A-CAMADA-20261114/analisa-g2d.py
+aae007c3ec03ca2390d675bf4cc82c628eed2d97462aa0b43fa2444edee62864  qual-runs/G2D-CAMADA-A-CAMADA-20261114/test-analisa-g2d.py
+d33383c853eefe0f25140fe05668266b8e4f847e5d458dfccfce868b06c55e42  qual-runs/G2D-CAMADA-A-CAMADA-20261114/calib-p1p2.tsv
+b9071ad01251f92ce050f6f2ed1f6bd8ad42df59064204e22f0a7b506c41c123  rust/moe-rt/tests/qwen35_camada_f32.rs
+eeea19425030c4aa2f006d4ef2c950f59ef28002cd9227e342487d649848fc7b  qual-runs/G1-REFERENCIA-20261114/resultados/ids-p3.txt
+92b59019b3dbae126add6a269338e6396a3c553ff67571c2e646afea86dd8734  qual-runs/G1-REFERENCIA-20261114/resultados/ids-p4.txt
+bee272a84f4348fa0e214ecb15fb11e25005af27f3c93b79aeb832be74818c4e  qual-runs/G2-CRITERIO-20261114/analisa-g2.py
+3c6d7ec2f113a7a7e8fd40e0250e9b04a858b6d1b675831e8fc24b8a5ba290fc  rust/moe-rt/src/qwen35.rs
+666f93e7b09d7a9e05efa90324f312c155001d7e5d651e030defb1eee67b0738  rust/moe-rt/src/qwen35_modelo.rs

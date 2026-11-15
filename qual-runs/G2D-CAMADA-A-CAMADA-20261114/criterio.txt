@@ -1,0 +1,208 @@
+CRITERIO DA CHECAGEM CAMADA A CAMADA (G2d), VERSAO 2. A v1 foi congelada ANTES de qualquer rodada do motor em p3 ou p4; a v2 foi congelada ANTES de qualquer rodada em p4 e DEPOIS do p3 (p3 ja visto)
+Data do congelamento da v1: 14/11/2026 23:04:05 (bytes originais preservados: criterio-v1.txt, analisa-g2d-v1.py, test-analisa-g2d-v1.py e CRITERIO-v1.sha256.original (o manifesto original da v1, sha256 do arquivo: 3f667a3947e6d43a4364c095da98402ad646f02f98e3f38b407c2e97f0f906ba; CRITERIO-v1.sha256 e o manifesto REMAPEADO para as copias, sha256 203406b3eb2fb567b584c8cd68d8ec860f5b56f7782a274f4d3af5139697127f). A v2 (revisao 215, achados P3-a e P3-b) so acrescenta o item 3.5 (vii), a regra 4.5 (so p4) e a secao 8; limites, calibracao e constantes NAO mudam. Decisao do Breno: .herdr/DECISAO-BRENO-G3B-JANELA-E-CHECAGEM-CAMADA-P4-20261114-2255.txt (itens 2 e 3). Contexto: criterio G2
+(qual-runs/G2-CRITERIO-20261114/criterio.txt, item (v) da secao 3 e pergunta 5 do PERGUNTAS-AO-BRENO-FASE-A-20261114.md) e alerta de deriva do p3 (qual-runs/G2C-FINAL-20261114/).
+Este criterio NAO altera nem substitui o do G2: acrescenta uma checagem independente. Nenhum arquivo coberto pelo CRITERIO.sha256 do G2 foi alterado.
+As linhas que comecam com @ sao as constantes que o analisador (analisa-g2d.py) le; o resto e texto.
+
+1. O QUE E COMPARADO
+1.1 Referencia: llama.cpp CPU do G-1 (identidade em qual-runs/G1-REFERENCIA-20261114/identidade-referencia.txt), dumps do g1-dump, os mesmos ids.
+1.2 Motor: moe_rt::qwen35_modelo::Modelo, caminho F32 (modo emulado DESLIGADO), Modelo::carrega (ate 8 threads), uma camada por vez via Modelo::forward_camada_isolada,
+    token a token, pelo teste rust/moe-rt/tests/qwen35_camada_f32.rs.
+1.3 Teacher forcing: para a camada N (0 a 39) e o passo s (0 a 4), a entrada de cada token e o l_out-(N-1) do DUMP do llama.cpp; para N = 0, o embedding do id do token
+    (Modelo::embedding, dequantizacao Q8_0 igual ao get_rows do ggml; o dump de p3 nao traz model.input_embed, entao o mesmo caminho vale em p1, p2, p3 e p4).
+    Nao ha efeito cascata entre camadas. O estado recorrente (GDN) e o KV da camada N sao os do PROPRIO motor: zerados no passo 0 de cada camada e acumulados nos
+    passos 1 a 4 (como no G2a). Passo 0 = prefill do prompt inteiro (todos os tokens); passos 1 a 4 = um token cada, id = argmax do llama.cpp do passo anterior
+    (ids.txt de cada caso). Camada 39 no passo 0: o motor roda todos os tokens (precisa do estado) e so o ultimo e comparado, como o dump.
+1.4 Casos. CALIBRACAO: p1 (5 tokens) e p2 (53 tokens), SO eles justificam o limite. FINAIS: p3 (2217 tokens; execucao unica de DIAGNOSTICO da deriva, secao 6) e p4 (37 tokens;
+    garantia extra do caminho so-F32; so roda depois da revisao nivel 2 deste criterio e do aval do Breno; p4 e CEGO: nada do motor em p4 foi lido ou gerado).
+    Nenhum numero de p3 ou p4 foi visto antes do congelamento da v1. Na v2, nenhum numero de p4 foi visto; os de p3 JA foram vistos (secao 8), e por isso a regra 4.5 nao e veredito em p3.
+
+2. METRICAS (analisa-g2d.py)
+2.1 Para cada camada N e passo s: um token e "com troca" se o conjunto dos 8 experts do motor difere do do dump (comparacao de conjuntos); senao e "sem troca".
+2.2 Metrica da camada (M1): erro relativo L2 do l_out, ||motor - ref||_2 / ||ref||_2 em float64, sobre o tensor do passo restrito aos tokens SEM troca (norma do tensor
+    restrito, todos os tokens juntos). Se ||ref|| = 0: 0 so se o erro tambem for 0, senao infinito. Passo sem nenhum token sem troca: M1 nao se define nesse passo; se isso
+    ocorre em TODOS os 5 passos de uma camada, SEM PROVA.
+2.3 Metrica dos tokens com troca (M2): L2 relativo POR TOKEN (mesma definicao), para cada token com troca.
+2.4 Relato (nao reprova): L2 por token e L2 da faixa de posicao (0-63, 64-255, 256-511, 512-1023, 1024-2047, 2048+) no passo 0; contagem de trocas de expert por camada e faixa;
+    abs maximo; razao M1/limite por camada.
+
+3. O LIMITE E COMO FOI JUSTIFICADO (so com p1 e p2)
+3.1 calib(N) = maior L2 relativo POR TOKEN, entre os tokens sem troca, da camada N, sobre os 5 passos de p1 e de p2 (tabela calib-p1p2.tsv, coluna l2_rel_token_max). Como M1 e
+    uma media quadratica ponderada das razoes por token, M1 <= maior razao por token: o maximo por token cobre o do tensor e o dos passos de um token so (decodes e camada 39),
+    que no tensor inteiro seriam amostras pequenas demais. (A coluna l2_rel_max, maximo de M1, e so informativa.)
+3.2 limite(N) = max(atol, K3 * calib(N)).  teto_troca = max(atol, K3 * troca_max), com troca_max = maior L2 por token entre os 79 tokens-camada com troca em p1 e p2 (todas as camadas).
+3.3 CONSTANTES (de engenharia, escolhidas ANTES de qualquer rodada em p3 ou p4 e nunca derivadas de um resultado dos casos finais):
+      atol = 1e-6 (piso, igual ao do criterio do G2). K3 = 2: mesmo fator 2 do K2 do G2, mesma razao (o maximo vem de so DUAS amostras, 5 e 53 tokens; o fator cobre a variacao
+      entre prompts sem folga sem fim). K_TOK = 2 e FAIXA_ALERTA = 512: so para o alerta da secao 6, nao reprovam.
+3.4 Ordem de grandeza: limite por camada entre 0,0105 e 0,0449 (L2 relativo), contra 0,056 a 0,28 do criterio G2 (de 1,7 a 23 vezes menor, conforme a camada), que mede o erro ACUMULADO. A diferenca e o ponto da checagem: sem cascata, o
+    erro de uma camada tem de ser pequeno. A razao entre o erro de p1/p2 e o limite e de pelo menos 1/2 por construcao (propriedade da formula, nao validacao).
+3.5 Limites declarados: (i) K3 e escolha, nao teorema; (ii) calibracao com contexto curto (<= 57 tokens); NAO ha termo de contexto: em p3 (~2,2 mil tokens) o erro de atencao por camada pode crescer, e se
+    reprovar vale o REPROVA, sem mudar constante depois de ver p3 ou p4; (iii) o desvio medido e o do MESMO caminho F32 sob teste: um defeito do F32 ja presente em p1 e p2 (por exemplo em gemv_q8_0 com
+    ativacao F32, silu, a atencao F32, a soma dos pesos do roteador, a porta do shared expert) esta embutido no limite e nao e detectavel por ele; so pega defeito que CRESCA de p1/p2 para
+    p3/p4 alem de ~2x. O ganho desta checagem sobre a do G2 e tirar o efeito cascata e o fator k2 x desvio (limite de 1,7 a 23 vezes menor), nao eliminar a dependencia do caminho F32; o piso de
+    correcao do codigo so-F32 continua nos testes G1c e G2a (item (v) do criterio G2); (iv) o motor aqui usa o MESMO estado proprio (GDN e KV) nos passos 1 a 4; um erro de estado aparece
+    nos decodes, nao e isolado; (v) NAO cobre output_norm, lm_head e logits, que continuam no criterio G2; (vi) tokens com troca de expert so tem o teto grosseiro de M2, nao o limite fino;
+    (vii) M1 no passo 0 e um L2 de tensor inteiro, que dilui defeito localizado: com N tokens, um token isolado com erro alto passa por M1 com ate ~sqrt(N) vezes o limite (cerca de 6 vezes no p4, com 37 tokens). A regra 4.5 fecha isso so no p4.
+
+4. O QUE REPROVA (qualquer um)
+4.1 NaN ou Inf em qualquer l_out do motor (NAO-FINITO). NaN/Inf na referencia = SEM PROVA.
+4.2 M1 > limite(N) em qualquer camada N e passo s (CAMADA-ACIMA-DO-LIMITE).
+4.3 M2 > teto_troca em qualquer token com troca, camada e passo (TOKEN-COM-TROCA-ACIMA-DO-TETO).
+4.4 Troca de expert, por si, NAO reprova (decisao (a) do G2): e contada e relatada.
+
+4.5 REGRA SO PARA O P4 (v2): reprova tambem (TOKEN-ACIMA-DO-LIMITE) quando, no passo 0, o L2 relativo POR TOKEN de um token SEM troca de expert passa de limite(N) da camada N (camadas 0 a 39; na 39, o unico token). O limite e o congelado
+    da v1, sem constante nova. O analisador so a aplica com --regra-token; sem a flag, so relata. A regra foi ESCOLHIDA com o p3 ja visto (execucao da secao 8); o p3 NAO e reavaliado sob ela como veredito (so relato opcional,
+    p3/relato-regra-v2.txt) e o veredito PASSA do p3 sob a v1 fica como esta. Em p3 a regra, vista como relato, nao serve de aprovacao nem de reprovacao.
+
+5. SEM PROVA (codigo 4, nao e aprovacao)
+Arquivo ausente, descritor ou tipo diferente, forma diferente da esperada (l_out: [D, n_tokens, 1, 1], n_tokens = tamanho do prompt no passo 0, 1 nos decodes, 1 na camada 39 do passo 0),
+largura diferente entre motor e referencia, prompt_ids do motor diferente do da referencia, ids.txt da referencia invalido (5 passos), top-k ausente/ilegivel/incoerente (largura 8, ids
+repetidos ou fora de [0,128)), NaN/Inf na referencia, camada sem nenhum token comparavel, calibracao ou criterio inconsistentes (sha256 da tabela de calibracao diferente do congelado,
+limite declarado diferente do recalculado pela formula).
+
+6. DIAGNOSTICO DA DERIVA (so relato, pre-registrado, NAO reprova e NAO muda constante)
+6.1 "ALERTA DE DERIVA-CAMADA (a)": camada N em 0..38, faixa de posicao >= 512, maximo por token (sem troca) no passo 0 > K_TOK x calib(N). "(b)": L2 da faixa (sem troca, passo 0) > limite(N).
+    Em p3 serve para investigar a deriva da secao 2.6 do G2 (camadas 26 a 38, faixa 1024-2047, maximo por token de 0,56 a 0,82 na cascata): se o erro de UMA camada, com entrada do dump, ja e
+    grande nessa faixa, a deriva e local da camada em posicao alta (ou dos operadores de contexto longo); se for pequeno, a deriva vem do acumulo entre camadas. A leitura e do Breno.
+6.2 Em p4 (37 tokens) as faixas >= 512 nao existem; os alertas nao se aplicam.
+
+7. COMO RODAR
+Motor: tests/qwen35_camada_f32.rs (LASTRO_G2D_CASO=p1|p2|p3|p4, LASTRO_G2D_SAIDA=<pasta do dump do motor>; p3 e p4 conferem os dois CRITERIO.sha256; p4 exige LASTRO_G2D_LIBERA_P4=1), CPU, sem GPU.
+Analisador: analisa-g2d.py aplica --criterio criterio.txt --calib calib-p1p2.tsv --ref <dump llama.cpp> --motor <dump motor> [--saida-md r.md --saida-tsv r.tsv --bandas b.tsv].
+Para o p4 acrescentar --regra-token. Testes do analisador: test-analisa-g2d.py. p3: uma unica execucao registrada, sem repeticao.
+
+8. HISTORICO
+8.1 O p3 rodou DEPOIS do congelamento da v1 (CRITERIO.sha256 as 23:04:05; primeiro arquivo do motor as 23:04:22) e ANTES da revisao nivel 2 (revisao 215). Leitura adotada (Breno, delegacao de 14/11 22:57):
+    a revisao nivel 2 e exigida antes do p4; o p3 e execucao unica de diagnostico sob a regra da v1, sem a regra 4.5.
+8.2 A v2 foi congelada ANTES de qualquer execucao do p4 (p4 segue cego: nada do motor em p4 foi gerado ou lido).
+
+ARQUIVO DE CONSTANTES (lidas por analisa-g2d.py; a ordem nao importa)
+@N_CAMADAS 40
+@N_PASSOS 5
+@ATOL 1e-06
+@K3 2
+@K_TOK 2
+@FAIXA_ALERTA 512
+@CALIB_SHA256 d33383c853eefe0f25140fe05668266b8e4f847e5d458dfccfce868b06c55e42
+@CALIB_L00 0.0157839079
+@CALIB_L01 0.00683586197
+@CALIB_L02 0.0117295234
+@CALIB_L03 0.00717545833
+@CALIB_L04 0.00555139731
+@CALIB_L05 0.00561607311
+@CALIB_L06 0.00853082631
+@CALIB_L07 0.0087208833
+@CALIB_L08 0.00686745682
+@CALIB_L09 0.00606023784
+@CALIB_L10 0.00709992737
+@CALIB_L11 0.00865007663
+@CALIB_L12 0.00694955523
+@CALIB_L13 0.00578004112
+@CALIB_L14 0.00604703657
+@CALIB_L15 0.00782706088
+@CALIB_L16 0.00487628183
+@CALIB_L17 0.00512764312
+@CALIB_L18 0.00524279958
+@CALIB_L19 0.00643256354
+@CALIB_L20 0.00533054595
+@CALIB_L21 0.00512878919
+@CALIB_L22 0.00559968616
+@CALIB_L23 0.00669549099
+@CALIB_L24 0.00469922698
+@CALIB_L25 0.00433569794
+@CALIB_L26 0.00541147965
+@CALIB_L27 0.00705881015
+@CALIB_L28 0.00493867129
+@CALIB_L29 0.00575165209
+@CALIB_L30 0.00518433019
+@CALIB_L31 0.0121665206
+@CALIB_L32 0.00654058649
+@CALIB_L33 0.00892347804
+@CALIB_L34 0.00681665172
+@CALIB_L35 0.0163283371
+@CALIB_L36 0.00722301182
+@CALIB_L37 0.0077340931
+@CALIB_L38 0.00644605429
+@CALIB_L39 0.0123740299
+@CALIBTOK_L00 0.0183630852
+@CALIBTOK_L01 0.0101791791
+@CALIBTOK_L02 0.0166908982
+@CALIBTOK_L03 0.00785456862
+@CALIBTOK_L04 0.00681787094
+@CALIBTOK_L05 0.0071695102
+@CALIBTOK_L06 0.00853082631
+@CALIBTOK_L07 0.0087208833
+@CALIBTOK_L08 0.00707268659
+@CALIBTOK_L09 0.00729590823
+@CALIBTOK_L10 0.00709992737
+@CALIBTOK_L11 0.00865007663
+@CALIBTOK_L12 0.00793932943
+@CALIBTOK_L13 0.00791872073
+@CALIBTOK_L14 0.00640182147
+@CALIBTOK_L15 0.00782706088
+@CALIBTOK_L16 0.00616709305
+@CALIBTOK_L17 0.00600327488
+@CALIBTOK_L18 0.00524279958
+@CALIBTOK_L19 0.00649703164
+@CALIBTOK_L20 0.00703463796
+@CALIBTOK_L21 0.00575970501
+@CALIBTOK_L22 0.0071686021
+@CALIBTOK_L23 0.00676612499
+@CALIBTOK_L24 0.00590657136
+@CALIBTOK_L25 0.00621235273
+@CALIBTOK_L26 0.00541147965
+@CALIBTOK_L27 0.00705881015
+@CALIBTOK_L28 0.00543364263
+@CALIBTOK_L29 0.00663744605
+@CALIBTOK_L30 0.0054543276
+@CALIBTOK_L31 0.0224527378
+@CALIBTOK_L32 0.00659094568
+@CALIBTOK_L33 0.0107533564
+@CALIBTOK_L34 0.00681665172
+@CALIBTOK_L35 0.0163283371
+@CALIBTOK_L36 0.00967922215
+@CALIBTOK_L37 0.00876207801
+@CALIBTOK_L38 0.00699954245
+@CALIBTOK_L39 0.0123740299
+@LIMITE_L00 0.0367261704
+@LIMITE_L01 0.0203583582
+@LIMITE_L02 0.0333817964
+@LIMITE_L03 0.0157091372
+@LIMITE_L04 0.0136357419
+@LIMITE_L05 0.0143390204
+@LIMITE_L06 0.0170616526
+@LIMITE_L07 0.0174417666
+@LIMITE_L08 0.0141453732
+@LIMITE_L09 0.0145918165
+@LIMITE_L10 0.0141998547
+@LIMITE_L11 0.0173001533
+@LIMITE_L12 0.0158786589
+@LIMITE_L13 0.0158374415
+@LIMITE_L14 0.0128036429
+@LIMITE_L15 0.0156541218
+@LIMITE_L16 0.0123341861
+@LIMITE_L17 0.0120065498
+@LIMITE_L18 0.0104855992
+@LIMITE_L19 0.0129940633
+@LIMITE_L20 0.0140692759
+@LIMITE_L21 0.01151941
+@LIMITE_L22 0.0143372042
+@LIMITE_L23 0.01353225
+@LIMITE_L24 0.0118131427
+@LIMITE_L25 0.0124247055
+@LIMITE_L26 0.0108229593
+@LIMITE_L27 0.0141176203
+@LIMITE_L28 0.0108672853
+@LIMITE_L29 0.0132748921
+@LIMITE_L30 0.0109086552
+@LIMITE_L31 0.0449054756
+@LIMITE_L32 0.0131818914
+@LIMITE_L33 0.0215067128
+@LIMITE_L34 0.0136333034
+@LIMITE_L35 0.0326566742
+@LIMITE_L36 0.0193584443
+@LIMITE_L37 0.017524156
+@LIMITE_L38 0.0139990849
+@LIMITE_L39 0.0247480598
+@CALIB_TROCA 0.11396319
+@TETO_TROCA 0.22792638
