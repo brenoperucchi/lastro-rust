@@ -1,0 +1,119 @@
+criterio sha256: c323c1fa044fdbe02a941481859a7d01d9dfa7956964679fe738d221637d1806
+calibracao sha256: 30662620278bb5db52a5e146c9d49de99ed1e32994adf6b0db48c343a6dfdf9c
+roteiro sha256: bc379251e0f4e7afd5d9496ed941e52cb6eca71e46e33aed001ce67d5ff743ed
+groot: <dir>/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf 20230129536 bytes
+teste: gpu_atn_ --ignored --nocapture --test-threads=1 (teto 300 s)
+placa: GPU-[uuid mascarado], NVIDIA GeForce RTX 3080 Ti, 370.00 W
+ocupacao (antes-do-stop): 1 processo(s) de computacao, 0 nao tolerado(s)
+voxtype inicial=active
+ocupacao (depois-do-stop): 0 processo(s) de computacao, 0 nao tolerado(s)
+binario sha256: 34423077dcaa0e289c53564c4dbf5aa7237b94b3d38361f7c902e6c211fc388d
+inicio 02:18:16
+
+running 2 tests
+test gpu_atn_camada_a_camada ... p1 L3 feita (2 s)
+p1 L7 feita (2 s)
+p1 L11 feita (2 s)
+p1 L15 feita (2 s)
+p1 L19 feita (2 s)
+p1 L23 feita (2 s)
+p1 L27 feita (2 s)
+p1 L31 feita (2 s)
+p1 L35 feita (2 s)
+p1 L39 feita (2 s)
+p2 L3 feita (2 s)
+p2 L7 feita (2 s)
+p2 L11 feita (2 s)
+p2 L15 feita (2 s)
+p2 L19 feita (2 s)
+p2 L23 feita (2 s)
+p2 L27 feita (2 s)
+p2 L31 feita (2 s)
+p2 L35 feita (2 s)
+p2 L39 feita (2 s)
+p4 L3 feita (2 s)
+p4 L7 feita (2 s)
+p4 L11 feita (2 s)
+p4 L15 feita (2 s)
+p4 L19 feita (2 s)
+p4 L23 feita (2 s)
+p4 L27 feita (2 s)
+p4 L31 feita (2 s)
+p4 L35 feita (2 s)
+p4 L39 feita (2 s)
+RAZAO-MAX att contra cpu: 0.196 do limite
+RAZAO-MAX att_porta contra cpu: 0.191 do limite
+RAZAO-MAX attn_out contra cpu: 0.232 do limite
+RAZAO-MAX attn_out contra dump: 0.679 do limite
+RAZAO-MAX attn_res contra cpu: 0.199 do limite
+RAZAO-MAX attn_res contra dump: 0.682 do limite
+RAZAO-MAX k_cache contra cpu: 0.066 do limite
+RAZAO-MAX k_norm contra cpu: 0.141 do limite
+RAZAO-MAX k_rope contra cpu: 0.141 do limite
+RAZAO-MAX q_norm contra cpu: 0.083 do limite
+RAZAO-MAX q_rope contra cpu: 0.084 do limite
+RAZAO-MAX v_cache contra cpu: 0.000 do limite
+medidas: 10908; acima do limite: 0; tempo 2 s
+VEREDITO: PASSA
+ok
+test gpu_atn_sintetico_diagnostico ... SINTETICO pos 0 q_norm: L2 relativo contra o oráculo f64 = 5.587e-8
+SINTETICO pos 0 k_norm: L2 relativo contra o oráculo f64 = 7.094e-8
+SINTETICO pos 0 q_rope: L2 relativo contra o oráculo f64 = 5.587e-8
+SINTETICO pos 0 k_rope: L2 relativo contra o oráculo f64 = 7.094e-8
+SINTETICO pos 0 att: L2 relativo contra o oráculo f64 = 0.000e0
+SINTETICO pos 0 att_porta: L2 relativo contra o oráculo f64 = 5.308e-8
+SINTETICO pos 1 q_norm: L2 relativo contra o oráculo f64 = 6.417e-8
+SINTETICO pos 1 k_norm: L2 relativo contra o oráculo f64 = 6.502e-8
+SINTETICO pos 1 q_rope: L2 relativo contra o oráculo f64 = 6.556e-8
+SINTETICO pos 1 k_rope: L2 relativo contra o oráculo f64 = 6.768e-8
+SINTETICO pos 1 att: L2 relativo contra o oráculo f64 = 7.651e-8
+SINTETICO pos 1 att_porta: L2 relativo contra o oráculo f64 = 8.837e-8
+SINTETICO pos 63 q_norm: L2 relativo contra o oráculo f64 = 5.892e-8
+SINTETICO pos 63 k_norm: L2 relativo contra o oráculo f64 = 5.256e-8
+SINTETICO pos 63 q_rope: L2 relativo contra o oráculo f64 = 6.077e-8
+SINTETICO pos 63 k_rope: L2 relativo contra o oráculo f64 = 5.444e-8
+SINTETICO pos 63 att: L2 relativo contra o oráculo f64 = 2.019e-7
+SINTETICO pos 63 att_porta: L2 relativo contra o oráculo f64 = 2.099e-7
+SINTETICO pos 64 q_norm: L2 relativo contra o oráculo f64 = 6.870e-8
+SINTETICO pos 64 k_norm: L2 relativo contra o oráculo f64 = 5.206e-8
+SINTETICO pos 64 q_rope: L2 relativo contra o oráculo f64 = 7.065e-8
+SINTETICO pos 64 k_rope: L2 relativo contra o oráculo f64 = 5.394e-8
+SINTETICO pos 64 att: L2 relativo contra o oráculo f64 = 2.170e-7
+SINTETICO pos 64 att_porta: L2 relativo contra o oráculo f64 = 2.261e-7
+SINTETICO pos 65 q_norm: L2 relativo contra o oráculo f64 = 6.224e-8
+SINTETICO pos 65 k_norm: L2 relativo contra o oráculo f64 = 5.971e-8
+SINTETICO pos 65 q_rope: L2 relativo contra o oráculo f64 = 6.475e-8
+SINTETICO pos 65 k_rope: L2 relativo contra o oráculo f64 = 6.316e-8
+SINTETICO pos 65 att: L2 relativo contra o oráculo f64 = 1.803e-7
+SINTETICO pos 65 att_porta: L2 relativo contra o oráculo f64 = 1.782e-7
+SINTETICO pos 127 q_norm: L2 relativo contra o oráculo f64 = 6.173e-8
+SINTETICO pos 127 k_norm: L2 relativo contra o oráculo f64 = 5.577e-8
+SINTETICO pos 127 q_rope: L2 relativo contra o oráculo f64 = 6.412e-8
+SINTETICO pos 127 k_rope: L2 relativo contra o oráculo f64 = 5.652e-8
+SINTETICO pos 127 att: L2 relativo contra o oráculo f64 = 2.194e-7
+SINTETICO pos 127 att_porta: L2 relativo contra o oráculo f64 = 2.348e-7
+SINTETICO pos 128 q_norm: L2 relativo contra o oráculo f64 = 5.604e-8
+SINTETICO pos 128 k_norm: L2 relativo contra o oráculo f64 = 5.804e-8
+SINTETICO pos 128 q_rope: L2 relativo contra o oráculo f64 = 5.909e-8
+SINTETICO pos 128 k_rope: L2 relativo contra o oráculo f64 = 5.762e-8
+SINTETICO pos 128 att: L2 relativo contra o oráculo f64 = 1.758e-7
+SINTETICO pos 128 att_porta: L2 relativo contra o oráculo f64 = 1.769e-7
+SINTETICO pos 319 q_norm: L2 relativo contra o oráculo f64 = 5.909e-8
+SINTETICO pos 319 k_norm: L2 relativo contra o oráculo f64 = 4.788e-8
+SINTETICO pos 319 q_rope: L2 relativo contra o oráculo f64 = 6.141e-8
+SINTETICO pos 319 k_rope: L2 relativo contra o oráculo f64 = 5.141e-8
+SINTETICO pos 319 att: L2 relativo contra o oráculo f64 = 2.183e-7
+SINTETICO pos 319 att_porta: L2 relativo contra o oráculo f64 = 2.215e-7
+SINTETICO pos 639 q_norm: L2 relativo contra o oráculo f64 = 6.091e-8
+SINTETICO pos 639 k_norm: L2 relativo contra o oráculo f64 = 6.034e-8
+SINTETICO pos 639 q_rope: L2 relativo contra o oráculo f64 = 6.466e-8
+SINTETICO pos 639 k_rope: L2 relativo contra o oráculo f64 = 6.237e-8
+SINTETICO pos 639 att: L2 relativo contra o oráculo f64 = 1.624e-7
+SINTETICO pos 639 att_porta: L2 relativo contra o oráculo f64 = 1.620e-7
+SINTETICO cache K: 6.220e-8; V: 0.000e0
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 3.50s
+
+teste rc=0 fim 02:18:20
+voxtype religado: active
