@@ -1,0 +1,8 @@
+8f4a9e64a4e6ac204b1dc8b402a6bb3b33f2717c8dcbc410043e565a0d44b2a1  qual-runs/G3B-CACHE-REAL-20261114/CRITERIO.md
+a6be37acfd7dd9fd0629b30b853ad4fac4a16c54e935c3cf6a2c50be1f8904a8  qual-runs/G3B-CACHE-REAL-20261114/CRITERIO-v2.md
+37c82ef391cab377e47ad2acbbaed33b1452b382fb987339e2c74466ec3cb71d  qual-runs/G3B-CACHE-REAL-20261114/janela-g3b.sh
+7339203ccf76342a89e976431acbededfb611fbe8e47f3dc34f3cd4e4305552e  qual-runs/G3B-CACHE-REAL-20261114/janela-g3b-usado-em-14-11.mascarado.sh
+8e54573451be396b7ef2a15521f0995c6011d5bf6863641d887a5fd1d5431cda  qual-runs/G3B-CACHE-REAL-20261114/RELATORIO.md
+5609aadcdeb28fad85d966a7ea503d1ba6bec0f0e23bf0c15b9211931e53b78c  rust/moe-rt/tests/cache_experts.rs
+9c1519186098cb91253cea008dc0af1cfabb52607938cac687d6a0b46c51d267  rust/moe-rt/src/cache_experts.rs
+0020bb0545b6bbaabb898f3a5d7ec957bd52bc685e6941e1d63e0127b2315e38  rust/moe-rt/src/gguf.rs

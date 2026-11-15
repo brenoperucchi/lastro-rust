@@ -529,6 +529,11 @@ impl Gguf {
         Ok(Self { caminho: caminho.to_path_buf(), file, tamanho, versao, kv, kv_idx, tensores, tensor_idx, alinhamento, inicio_dados })
     }
 
+    /// O descritor com o qual o índice foi lido (para mapear o mesmo arquivo, sem reabrir por caminho).
+    pub fn arquivo(&self) -> &File {
+        &self.file
+    }
+
     pub fn kv(&self, chave: &str) -> Option<&Valor> {
         self.kv_idx.get(chave).map(|&i| &self.kv[i].1)
     }

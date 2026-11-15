@@ -1,0 +1,17 @@
+inicio 22:09:37 voxtype inicial=active
+8f4a9e64a4e6ac204b1dc8b402a6bb3b33f2717c8dcbc410043e565a0d44b2a1  qual-runs/G3B-CACHE-REAL-20261114/CRITERIO.md
+
+running 3 tests
+test gpu_cache_bytes_produto_despejo_e_simulador ... staging pinned 16777216 bytes; cópias 216; bytes copiados 240648192; bytes de VRAM alocados 227278848
+OK GPU: bytes bit a bit, 8 experts x 3 matrizes pelo kernel G1g (pior erro / soma|termos| 3.63e-8), despejo e geração, igual ao simulador
+ok
+test gpu_cache_expert_em_uso_protegido ... OK GPU: expert em uso nunca despejado (pior erro do produto 3.23e-8)
+ok
+test gpu_cache_orcamento_respeitado_e_falha_limpa ... VRAM: cache de 100 slots + pouso de 10: bytes_vram 367656960, device perdeu 369098752
+OK GPU: orçamento respeitado; falha limpa (orçamento menor que um expert e 14 GiB recusados, VRAM devolvida)
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.12s
+
+teste rc=0 fim 22:09:38
+voxtype religado: active

@@ -9,6 +9,7 @@ pub mod affinity;
 pub mod block;
 pub mod cache;
 pub mod cache_direto;
+pub mod cache_experts;
 pub mod cache_sim;
 pub mod cpu;
 pub mod diag;
