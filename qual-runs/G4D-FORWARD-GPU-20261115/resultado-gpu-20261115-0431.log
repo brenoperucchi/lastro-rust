@@ -1,0 +1,154 @@
+git HEAD: fb161df12e95bb6f98f618bab54b34ecb212b3c8
+git status --porcelain (linhas): 124
+criterio sha256: 0b1007489cde3777153cd13babfe529a951657e48eb27ccd8ef5921c38212de2
+calibracao sha256: 5417e2ff1eefec3f958401f0ff6d6a9821a83be77ebc13a5094a831711c07151
+roteiro sha256: 50f42c6d303d51132e8fd888985c14581e0dca28bf06ea26e21fd0660fa3b329
+groot: <dir>/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf 20230129536 bytes
+teste: gpu_camada_ --ignored --nocapture --test-threads=1 (teto 300 s)
+placa: GPU-[uuid mascarado], NVIDIA GeForce RTX 3080 Ti, 370.00 W
+ocupacao (antes-do-stop): 1 processo(s) de computacao, 0 nao tolerado(s)
+voxtype inicial=active
+ocupacao (depois-do-stop): 0 processo(s) de computacao, 0 nao tolerado(s)
+binario sha256: bc69efc911470beeb6c0fabfbeafad0fce4aae7489a44a15f1bae1a27d7c03a1
+inicio 04:31:23
+
+running 2 tests
+test gpu_camada_a_camada ... p1 L0 feita (3 s)
+p1 L1 feita (3 s)
+p1 L2 feita (3 s)
+p1 L3 feita (4 s)
+p1 L4 feita (4 s)
+p1 L5 feita (5 s)
+p1 L6 feita (5 s)
+p1 L7 feita (5 s)
+p1 L8 feita (5 s)
+p1 L9 feita (5 s)
+p1 L10 feita (5 s)
+p1 L11 feita (5 s)
+p1 L12 feita (5 s)
+p1 L13 feita (5 s)
+p1 L14 feita (5 s)
+p1 L15 feita (5 s)
+p1 L16 feita (5 s)
+p1 L17 feita (5 s)
+p1 L18 feita (5 s)
+p1 L19 feita (5 s)
+p1 L20 feita (5 s)
+p1 L21 feita (5 s)
+p1 L22 feita (5 s)
+p1 L23 feita (5 s)
+p1 L24 feita (5 s)
+p1 L25 feita (5 s)
+p1 L26 feita (5 s)
+p1 L27 feita (6 s)
+p1 L28 feita (6 s)
+p1 L29 feita (6 s)
+p1 L30 feita (6 s)
+p1 L31 feita (6 s)
+p1 L32 feita (6 s)
+p1 L33 feita (6 s)
+p1 L34 feita (6 s)
+p1 L35 feita (6 s)
+p1 L36 feita (6 s)
+p1 L37 feita (6 s)
+p1 L38 feita (6 s)
+p1 L39 feita (6 s)
+p2 L0 feita (6 s)
+p2 L1 feita (6 s)
+p2 L2 feita (7 s)
+p2 L3 feita (7 s)
+p2 L4 feita (7 s)
+p2 L5 feita (7 s)
+p2 L6 feita (7 s)
+p2 L7 feita (7 s)
+p2 L8 feita (8 s)
+p2 L9 feita (8 s)
+p2 L10 feita (8 s)
+p2 L11 feita (8 s)
+p2 L12 feita (8 s)
+p2 L13 feita (8 s)
+p2 L14 feita (9 s)
+p2 L15 feita (9 s)
+p2 L16 feita (9 s)
+p2 L17 feita (9 s)
+p2 L18 feita (9 s)
+p2 L19 feita (9 s)
+p2 L20 feita (9 s)
+p2 L21 feita (10 s)
+p2 L22 feita (10 s)
+p2 L23 feita (10 s)
+p2 L24 feita (10 s)
+p2 L25 feita (10 s)
+p2 L26 feita (10 s)
+p2 L27 feita (11 s)
+p2 L28 feita (11 s)
+p2 L29 feita (11 s)
+p2 L30 feita (11 s)
+p2 L31 feita (11 s)
+p2 L32 feita (11 s)
+p2 L33 feita (12 s)
+p2 L34 feita (12 s)
+p2 L35 feita (12 s)
+p2 L36 feita (12 s)
+p2 L37 feita (12 s)
+p2 L38 feita (12 s)
+p2 L39 feita (13 s)
+p4 L0 feita (13 s)
+p4 L1 feita (13 s)
+p4 L2 feita (13 s)
+p4 L3 feita (13 s)
+p4 L4 feita (13 s)
+p4 L5 feita (13 s)
+p4 L6 feita (13 s)
+p4 L7 feita (13 s)
+p4 L8 feita (14 s)
+p4 L9 feita (14 s)
+p4 L10 feita (14 s)
+p4 L11 feita (14 s)
+p4 L12 feita (14 s)
+p4 L13 feita (14 s)
+p4 L14 feita (14 s)
+p4 L15 feita (14 s)
+p4 L16 feita (14 s)
+p4 L17 feita (15 s)
+p4 L18 feita (15 s)
+p4 L19 feita (15 s)
+p4 L20 feita (15 s)
+p4 L21 feita (15 s)
+p4 L22 feita (15 s)
+p4 L23 feita (15 s)
+p4 L24 feita (15 s)
+p4 L25 feita (15 s)
+p4 L26 feita (16 s)
+p4 L27 feita (16 s)
+p4 L28 feita (16 s)
+p4 L29 feita (16 s)
+p4 L30 feita (16 s)
+p4 L31 feita (16 s)
+p4 L32 feita (16 s)
+p4 L33 feita (16 s)
+p4 L34 feita (16 s)
+p4 L35 feita (17 s)
+p4 L36 feita (17 s)
+p4 L37 feita (17 s)
+p4 L38 feita (17 s)
+p4 L39 feita (17 s)
+RAZAO-MAX attn_residual contra cpu: 0.457 do limite
+RAZAO-MAX attn_residual contra dump: 0.682 do limite
+RAZAO-MAX conv contra cpu: 0.162 do limite
+RAZAO-MAX k_cache contra cpu: 0.196 do limite
+RAZAO-MAX l_out contra cpu: 0.439 do limite
+RAZAO-MAX l_out contra dump: 0.697 do limite
+RAZAO-MAX ssm contra cpu: 0.372 do limite
+RAZAO-MAX v_cache contra cpu: 0.191 do limite
+medidas: 25644; acima do limite: 0; tokens: 4280; trocas de conjunto (CPU, GPU): 0; tokens com a marca CPU-dump: 106; tempo 17 s
+cache: Metricas { acessos: 34240, hits: 1669, misses: 32571, bypass: 30341, bytes_transferidos: 108863225856, despejos: 2166, ondas: 0 }; diagnostico: Diagnostico { pools: [DiagPool { classe_bytes_por_item: 3342336, orcamento_do_pool_bytes: 213909504, slots: 64, ocupados: 64, bytes_alocados: 213909504 }], pouso_slots: 16, pouso_ocupados: 0, lotes_abertos: 0, pinos: 0 }
+VEREDITO: PASSA
+ok
+test gpu_camada_erros_e_determinismo ... erros e determinismo: ok
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 18.18s
+
+teste rc=0 fim 04:31:41
+voxtype religado: active
