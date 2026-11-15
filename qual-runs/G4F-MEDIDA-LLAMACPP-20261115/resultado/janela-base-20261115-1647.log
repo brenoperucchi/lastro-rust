@@ -1,0 +1,47 @@
+autoteste OK
+parse S1: ok
+parse S3: ok
+parse S2: ok
+git HEAD: 88617711431e8500e487ee04214c2e4eacd6c995
+git status --porcelain (linhas): 124
+perfil: base (ids medidos: p2; descarte por serie: p2) teto 600 s
+criterio sha256: 4cf1a10599c6b809ef0cf08e00188de2310b42205357f2ea002cb1c1f55353c5
+roteiro sha256: 7df8276505bd3ceb8eb9ffc2e14c7ca15a0618e012aa396d76e69156a9175c07
+llama.cpp commit: 0893ec98f5eafad36a43a72cd1c3723d72b0d03a, arvore limpa; build novo com as mesmas chaves do build CUDA do G-1 (arquitetura 86)
+I3/I4 libggml-base.so.0.28.0 sha256 a2c1bd7af54446ae28bed2ce4ac225f8ef72647f288012df5043748502718fd4 igual-ao-G-1
+I3/I4 libggml-cuda.so.0.28.0 sha256 f0cf2afb7cc76b21c8f9d0e85195fc4f5aadbad1c23a50f03e65b6bd95f0c404 DIFERENCA-DECLARADA
+I3/I4 libggml-cpu.so.0.28.0 sha256 9a0b8d63e15b5f221cfa19f89f6119eb4da66a63f4523a9d3c3fe66664192f55 DIFERENCA-DECLARADA
+I3/I4 libllama.so.0.8.0 sha256 588ba6b11e018db3f97e86afecf23f2695e04890bc137919db657d916cda3947 DIFERENCA-DECLARADA
+I3/I4 libllama-common.so.0.8.0 sha256 a352113b515e4491b4adcd02ae5371134e6a29caa86b166a6f47fec46051b360 DIFERENCA-DECLARADA
+I5 llama-server sha256: 1a9ae3a5e4c37230b6209d9cf29cd932acfb72ca019c08b2f7186f22ede29631
+I5 llama-server --version: version: 0.8.0-dev (build 1, commit 0893ec9) built with GNU 16.2.1 for Linux x86_64 
+I7 groot: <dir>/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf 20230129536 bytes sha256 7e414a5e4dbb5aa3074a69b36104b2c8cdc188432527956a6ed9c916906a1882
+placa: GPU-<uuid>,  NVIDIA GeForce RTX 3080 Ti, 370.00 W
+ocupacao (antes-do-stop): 1 processo(s) de computacao, 0 nao tolerado(s)
+voxtype inicial=active
+ocupacao (depois-do-stop): 0 processo(s) de computacao, 0 nao tolerado(s)
+memoria usada pela placa sem processo de computacao (base B): 2 MiB; total 12288 MiB
+inicio 16:47:24
+== serie S1: -c 32768 -lm none --fit on --fit-target 1280 (sem -ngl nem --n-cpu-moe) --cache-type-k f32 --cache-type-v f32 -b 2048 -ub 512 (medidas: 5)
+carga S1: 24094 ms; VRAM depois da carga menos B: 10805 MiB
+<ip> I srv    load_model: loading model '/<home>/models/gguf-groot/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf'
+<ip> I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 32768, kv_unified = 'false'
+<ip> I srv  server_run_i: model loaded
+SEM PROVA S1: I6 o log do servidor nao mostra a 3080 Ti com capacidade 8.6
+== serie S3: -c 32768 -lm none --fit on --fit-target 1280 (sem -ngl nem --n-cpu-moe) --cache-type-k f16 --cache-type-v f16 -b 2048 -ub 512 (medidas: 5)
+carga S3: 21570 ms; VRAM depois da carga menos B: 10849 MiB
+<ip> I srv    load_model: loading model '/<home>/models/gguf-groot/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf'
+<ip> I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 32768, kv_unified = 'false'
+<ip> I srv  server_run_i: model loaded
+SEM PROVA S3: I6 o log do servidor nao mostra a 3080 Ti com capacidade 8.6
+== serie S2: -c 32768 -lm none --fit on --fit-target 1280 (sem -ngl nem --n-cpu-moe) --cache-type-k f32 --cache-type-v f32 -b 1 -ub 1 (medidas: 5)
+SEM PROVA S2: o servidor saiu antes de ficar pronto
+/<home>/Devs/GitHub/llama.cpp/common/common.cpp:2298: get_sub_batch: failed to add token 0 at index 1 (error -1, n = 2)
+TEMP-ALTA (alguma amostra acima de 80 C): 0
+resumo (MEDIDO ou SEM PROVA por serie; estatistica so de serie completa):
+serie	perfil	veredito	medidos	prefill_mediana	prefill_min	prefill_max	decode_mediana	decode_min	decode_max	primeira_medida_prefill	ids5	motivo
+S1	base	SEM PROVA	0	-	-	-	-	-	-	-	-	sem linhas
+S3	base	SEM PROVA	0	-	-	-	-	-	-	-	-	sem linhas
+S2	base	SEM PROVA	0	-	-	-	-	-	-	-	-	sem linhas
+fim 16:51:15 (231 s desde o inicio) rc=3
+voxtype religado: active
