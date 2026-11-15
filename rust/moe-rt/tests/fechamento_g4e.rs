@@ -25,95 +25,95 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-const D: usize = 2048;
-const NV: usize = 32;
-const NK: usize = 16;
-const HEAD: usize = 128;
-const DI: usize = NV * HEAD;
-const C: usize = DI + 2 * NK * HEAD;
-const DCONV: usize = 4;
-const NH: usize = 16;
-const NKV: usize = 2;
-const HD: usize = 256;
-const QD: usize = NH * HD;
-const KVD: usize = NKV * HD;
-const NROT: usize = 64;
-const SECOES: [usize; 4] = [11, 11, 10, 0];
-const NE: usize = 128;
-const NU: usize = 8;
-const NFF: usize = 512;
-const NSH: usize = 512;
-const NCAM: usize = 40;
-const VOCAB: usize = 248_320;
-const INTERVALO_ATENCAO: usize = 4;
+pub(crate) const D: usize = 2048;
+pub(crate) const NV: usize = 32;
+pub(crate) const NK: usize = 16;
+pub(crate) const HEAD: usize = 128;
+pub(crate) const DI: usize = NV * HEAD;
+pub(crate) const C: usize = DI + 2 * NK * HEAD;
+pub(crate) const DCONV: usize = 4;
+pub(crate) const NH: usize = 16;
+pub(crate) const NKV: usize = 2;
+pub(crate) const HD: usize = 256;
+pub(crate) const QD: usize = NH * HD;
+pub(crate) const KVD: usize = NKV * HD;
+pub(crate) const NROT: usize = 64;
+pub(crate) const SECOES: [usize; 4] = [11, 11, 10, 0];
+pub(crate) const NE: usize = 128;
+pub(crate) const NU: usize = 8;
+pub(crate) const NFF: usize = 512;
+pub(crate) const NSH: usize = 512;
+pub(crate) const NCAM: usize = 40;
+pub(crate) const VOCAB: usize = 248_320;
+pub(crate) const INTERVALO_ATENCAO: usize = 4;
 
 // -------------------------------------------------------------------------------------------------------------------------------
 // Constantes do critério (escolhidas ANTES de qualquer dado; nenhuma deriva de resultado de GPU)
 
 /// Capacidade nominal da placa de medida (RTX 3080 Ti, 12 GiB). O orçamento usa o MENOR entre isto e o total que a CUDA reporta.
-const VRAM_NOMINAL: u64 = 12 * GIB;
+pub(crate) const VRAM_NOMINAL: u64 = 12 * GIB;
 /// Folga declarada do DESENHO (contexto CUDA, cuBLAS, fragmentação): é o que a janela testa, não uma medida.
-const FOLGA: u64 = GIB;
+pub(crate) const FOLGA: u64 = GIB;
 /// Pouso do bypass declarado do DESENHO.
-const POUSO: u64 = 256 * MIB;
+pub(crate) const POUSO: u64 = 256 * MIB;
 /// Passo de prefill do DESENHO que define o workspace declarado (o motor atual roda token a token, então o real é bem menor; o declarado é limite superior).
-const PASSO_PREFILL: u64 = 512;
+pub(crate) const PASSO_PREFILL: u64 = 512;
 /// Contexto máximo alvo da fase A (decisão por delegação de 14/11): 32.768 tokens.
-const CTX_PADRAO: u64 = 32_768;
+pub(crate) const CTX_PADRAO: u64 = 32_768;
 /// Cache de staging do dispositivo (host fixado, fora da VRAM); o mesmo do G4d2.
-const STAGING: usize = 16 << 20;
+pub(crate) const STAGING: usize = 16 << 20;
 /// Passos de decode do perfil `base` (o 1 a 4 são os forçados do dump; o resto é greedy livre).
-const DECODE_BASE: usize = 16;
+pub(crate) const DECODE_BASE: usize = 16;
 /// Piso do limite D em L2 relativo e em erro absoluto de logit; K_D: os mesmos do G4d2.
-const ATOL: f64 = 1e-6;
-const ATOL_LOGIT: f64 = 1e-5;
-const K_D: f64 = 2.0;
+pub(crate) const ATOL: f64 = 1e-6;
+pub(crate) const ATOL_LOGIT: f64 = 1e-5;
+pub(crate) const K_D: f64 = 2.0;
 /// Milissegundos por token-camada medidos na G4d1 (17 s para 4.280 token-camadas), só para a CONTA de tempo do p3 (não é limite de nada).
-const MS_TOKEN_CAMADA_G4D1: f64 = 17_000.0 / 4_280.0;
+pub(crate) const MS_TOKEN_CAMADA_G4D1: f64 = 17_000.0 / 4_280.0;
 
 // -------------------------------------------------------------------------------------------------------------------------------
 // Regras puras
 
 /// Pontos de VRAM usada (bytes de `total - livre` do `cuMemGetInfo`, que inclui outros processos) e o que o orçamento declara.
 #[derive(Clone, Copy, Debug)]
-struct MedidaVram {
+pub(crate) struct MedidaVram {
     /// Usada por OUTROS (desktop, compositor) antes de qualquer contexto nosso, por `nvidia-smi` no roteiro (arredondada para cima em MiB).
-    base_outros: u64,
+    pub(crate) base_outros: u64,
     /// P0: depois de criar o dispositivo e a stream (contexto CUDA já existe).
-    u0: u64,
+    pub(crate) u0: u64,
     /// P1: depois de `ModeloGpu::novo` (pesos, KV, estado da GDN, rascunho).
-    u1: u64,
+    pub(crate) u1: u64,
     /// P2: depois de criar o cache de experts.
-    u2: u64,
+    pub(crate) u2: u64,
     /// Maior valor amostrado depois do primeiro token (P3 em diante; amostra por token do decode e depois do prefill).
-    pico: u64,
+    pub(crate) pico: u64,
 }
 
 /// Conta declarada que a medida confronta (tudo em bytes, vinda de `orcamento_g4` e de `ModeloGpu`).
 #[derive(Clone, Copy, Debug)]
-struct ContaDeclarada {
-    pesos: u64,
-    kv: u64,
-    estado_gdn: u64,
-    workspace: u64,
-    folga: u64,
-    pouso: u64,
+pub(crate) struct ContaDeclarada {
+    pub(crate) pesos: u64,
+    pub(crate) kv: u64,
+    pub(crate) estado_gdn: u64,
+    pub(crate) workspace: u64,
+    pub(crate) folga: u64,
+    pub(crate) pouso: u64,
     /// Orçamento dado ao cache (`sobra_cache` do orçamento).
-    cache: u64,
+    pub(crate) cache: u64,
     /// `vram_total` do orçamento (o que o processo pode ocupar).
-    vram_total: u64,
+    pub(crate) vram_total: u64,
 }
 
 /// Veredito de VRAM: lista de violações (vazia = passa) e os números do relato.
 #[derive(Debug, PartialEq)]
-struct ResultadoVram {
-    violacoes: Vec<String>,
+pub(crate) struct ResultadoVram {
+    pub(crate) violacoes: Vec<String>,
     /// Bytes do processo no pico: `pico - base_outros`.
-    pico_processo: u64,
+    pub(crate) pico_processo: u64,
     /// O que passou do contado (pesos + KV + estado + cache orçado + pouso): contexto CUDA, módulos, rascunho, fragmentação.
-    sobrecusto_real: u64,
+    pub(crate) sobrecusto_real: u64,
     /// Parte de `u1 - u0` que não é pesos, KV nem estado (rascunho + alinhamento).
-    aux_do_modelo: u64,
+    pub(crate) aux_do_modelo: u64,
 }
 
 /// Limites (todos declarados no CRITERIO.md):
@@ -124,7 +124,7 @@ struct ResultadoVram {
 /// V5: o processo no pico não passa do `vram_total` do orçamento;
 /// V6: o cache não alocou mais que o seu orçamento somado ao pouso.
 /// Aritmética saturada: nunca pânico.
-fn avalia_vram(m: &MedidaVram, c: &ContaDeclarada, cache_alocado: u64) -> ResultadoVram {
+pub(crate) fn avalia_vram(m: &MedidaVram, c: &ContaDeclarada, cache_alocado: u64) -> ResultadoVram {
     let contado_modelo = c.pesos.saturating_add(c.kv).saturating_add(c.estado_gdn);
     let modelo_real = m.u1.saturating_sub(m.u0);
     let cache_real = m.u2.saturating_sub(m.u1);
@@ -156,12 +156,12 @@ fn avalia_vram(m: &MedidaVram, c: &ContaDeclarada, cache_alocado: u64) -> Result
 }
 
 /// Tokens por segundo; `None` se o tempo não é finito e positivo ou não há tokens (a medida vira SEM PROVA, nunca um número inventado).
-fn taxa(tokens: usize, segundos: f64) -> Option<f64> {
+pub(crate) fn taxa(tokens: usize, segundos: f64) -> Option<f64> {
     (tokens > 0 && segundos.is_finite() && segundos > 0.0).then(|| tokens as f64 / segundos)
 }
 
 /// Mediana de uma lista (média dos dois do meio se par); `None` se vazia ou com valor não finito.
-fn mediana(v: &[f64]) -> Option<f64> {
+pub(crate) fn mediana(v: &[f64]) -> Option<f64> {
     if v.is_empty() || v.iter().any(|x| !x.is_finite()) {
         return None;
     }
@@ -172,7 +172,7 @@ fn mediana(v: &[f64]) -> Option<f64> {
 }
 
 /// Formato de KV pedido. Só F32 existe na GPU; F16 é recusado com a mensagem do motivo (decisão do Breno e kernel próprio), nunca aceito em silêncio.
-fn formato_kv(pedido: Option<&str>) -> Result<FormatoKv, String> {
+pub(crate) fn formato_kv(pedido: Option<&str>) -> Result<FormatoKv, String> {
     match pedido.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
         None | Some("") | Some("f32") => Ok(FormatoKv::F32),
         Some("f16") => Err("KV em F16 não existe na GPU (atn_gpu recusa): é unidade própria, depois da decisão do Breno".into()),
@@ -181,7 +181,7 @@ fn formato_kv(pedido: Option<&str>) -> Result<FormatoKv, String> {
 }
 
 /// Contexto pedido: inteiro positivo, múltiplo de 64 (o `max_len` do KV), até o que o orçamento comporta é conferido depois.
-fn contexto(pedido: Option<&str>) -> Result<u64, String> {
+pub(crate) fn contexto(pedido: Option<&str>) -> Result<u64, String> {
     let v = match pedido {
         None => CTX_PADRAO,
         Some(s) => s.trim().parse::<u64>().map_err(|e| format!("LASTRO_G4E_CTX '{s}': {e}"))?,
@@ -193,17 +193,17 @@ fn contexto(pedido: Option<&str>) -> Result<u64, String> {
 }
 
 /// Segundos estimados de um prefill token a token: `tokens * camadas * ms_por_token_camada / 1000`.
-fn segundos_token_a_token(tokens: u64, camadas: u64, ms_token_camada: f64) -> f64 {
+pub(crate) fn segundos_token_a_token(tokens: u64, camadas: u64, ms_token_camada: f64) -> f64 {
     tokens as f64 * camadas as f64 * ms_token_camada / 1000.0
 }
 
 /// Regra do argmax contra o dump: igual, ou a margem do dump cabe em `2 * lim_abs` (cada logit pode andar o limite).
-fn argmax_ok(gpu: u32, dump: u32, margem_dump: f32, lim_abs: f64) -> bool {
+pub(crate) fn argmax_ok(gpu: u32, dump: u32, margem_dump: f32, lim_abs: f64) -> bool {
     gpu == dump || (margem_dump as f64) <= 2.0 * lim_abs
 }
 
 /// L2 relativo `||a - r|| / ||r||` em f64; `INFINITY` se algo não é finito.
-fn l2_rel(a: &[f32], r: &[f32]) -> f64 {
+pub(crate) fn l2_rel(a: &[f32], r: &[f32]) -> f64 {
     assert_eq!(a.len(), r.len(), "tamanhos diferentes");
     let (mut num, mut den) = (0f64, 0f64);
     for (&x, &y) in a.iter().zip(r) {
@@ -221,7 +221,7 @@ fn l2_rel(a: &[f32], r: &[f32]) -> f64 {
     }
 }
 
-fn abs_max(a: &[f32], r: &[f32]) -> f64 {
+pub(crate) fn abs_max(a: &[f32], r: &[f32]) -> f64 {
     let m = a.iter().zip(r).map(|(&x, &y)| (x as f64 - y as f64).abs()).fold(0.0, f64::max);
     if a.iter().chain(r).all(|v| v.is_finite()) {
         m
@@ -231,12 +231,12 @@ fn abs_max(a: &[f32], r: &[f32]) -> f64 {
 }
 
 /// Limites D do G4d2 lidos da calibração congelada: L2 dos logits e erro absoluto de logit.
-struct LimitesD {
-    logits: f64,
-    logit_abs: f64,
+pub(crate) struct LimitesD {
+    pub(crate) logits: f64,
+    pub(crate) logit_abs: f64,
 }
 
-fn le_limites_d(caminho: &Path) -> Result<LimitesD, String> {
+pub(crate) fn le_limites_d(caminho: &Path) -> Result<LimitesD, String> {
     let txt = std::fs::read_to_string(caminho).map_err(|e| format!("{}: {e}", caminho.display()))?;
     let mut m: BTreeMap<(String, String), f64> = BTreeMap::new();
     for l in txt.lines().skip(1).filter(|l| !l.trim().is_empty()) {
@@ -262,11 +262,11 @@ fn le_limites_d(caminho: &Path) -> Result<LimitesD, String> {
 // -------------------------------------------------------------------------------------------------------------------------------
 // Testes das regras (CPU, sempre)
 
-fn conta_exemplo() -> ContaDeclarada {
+pub(crate) fn conta_exemplo() -> ContaDeclarada {
     ContaDeclarada { pesos: 2_636_237_312, kv: 1_342_177_280, estado_gdn: 65_863_680, workspace: 104_146_944, folga: GIB, pouso: POUSO, cache: 6_000_000_000, vram_total: 12 * GIB }
 }
 
-fn medida_exemplo(c: &ContaDeclarada, cache_alocado: u64) -> MedidaVram {
+pub(crate) fn medida_exemplo(c: &ContaDeclarada, cache_alocado: u64) -> MedidaVram {
     let contado_modelo = c.pesos + c.kv + c.estado_gdn;
     let u0 = 400 * MIB;
     let u1 = u0 + contado_modelo + 30 * MIB;
@@ -275,7 +275,7 @@ fn medida_exemplo(c: &ContaDeclarada, cache_alocado: u64) -> MedidaVram {
 }
 
 #[test]
-fn vram_dentro_dos_limites_passa_e_relata() {
+pub(crate) fn vram_dentro_dos_limites_passa_e_relata() {
     let c = conta_exemplo();
     let cache = 5_000_000_000;
     let m = medida_exemplo(&c, cache);
@@ -288,7 +288,7 @@ fn vram_dentro_dos_limites_passa_e_relata() {
 }
 
 #[test]
-fn cada_limite_de_vram_reprova_no_proprio_ponto() {
+pub(crate) fn cada_limite_de_vram_reprova_no_proprio_ponto() {
     let c = conta_exemplo();
     let cache = 5_000_000_000;
     let ok = medida_exemplo(&c, cache);
@@ -322,7 +322,7 @@ fn cada_limite_de_vram_reprova_no_proprio_ponto() {
 }
 
 #[test]
-fn vram_com_pontos_fora_de_ordem_ou_extremos_nunca_entra_em_panico() {
+pub(crate) fn vram_com_pontos_fora_de_ordem_ou_extremos_nunca_entra_em_panico() {
     let c = conta_exemplo();
     let ok = medida_exemplo(&c, 1);
     let m = MedidaVram { u1: ok.u0 - 1, ..ok };
@@ -333,7 +333,7 @@ fn vram_com_pontos_fora_de_ordem_ou_extremos_nunca_entra_em_panico() {
 }
 
 #[test]
-fn taxa_e_mediana_recusam_o_que_nao_e_medida() {
+pub(crate) fn taxa_e_mediana_recusam_o_que_nao_e_medida() {
     assert_eq!(taxa(53, 10.0), Some(5.3));
     assert_eq!(taxa(0, 1.0), None);
     assert_eq!(taxa(5, 0.0), None);
@@ -347,7 +347,7 @@ fn taxa_e_mediana_recusam_o_que_nao_e_medida() {
 }
 
 #[test]
-fn kv_f16_e_contexto_invalido_sao_recusados() {
+pub(crate) fn kv_f16_e_contexto_invalido_sao_recusados() {
     assert_eq!(formato_kv(None), Ok(FormatoKv::F32));
     assert_eq!(formato_kv(Some("F32")), Ok(FormatoKv::F32));
     assert!(formato_kv(Some("f16")).unwrap_err().contains("F16"));
@@ -360,7 +360,7 @@ fn kv_f16_e_contexto_invalido_sao_recusados() {
 }
 
 #[test]
-fn conta_de_tempo_do_p3_passa_do_teto_de_300_s_e_cabe_em_600() {
+pub(crate) fn conta_de_tempo_do_p3_passa_do_teto_de_300_s_e_cabe_em_600() {
     let s = segundos_token_a_token(2217, 40, MS_TOKEN_CAMADA_G4D1);
     assert!((350.0..360.0).contains(&s), "{s}");
     assert!(s > 300.0, "token a token não cabe na janela base");
@@ -369,7 +369,7 @@ fn conta_de_tempo_do_p3_passa_do_teto_de_300_s_e_cabe_em_600() {
 }
 
 #[test]
-fn regra_do_argmax_aceita_empate_dentro_da_margem() {
+pub(crate) fn regra_do_argmax_aceita_empate_dentro_da_margem() {
     assert!(argmax_ok(7, 7, 100.0, 0.0));
     assert!(!argmax_ok(7, 8, 3.0, 1.0));
     assert!(argmax_ok(7, 8, 2.0, 1.0));
@@ -377,7 +377,7 @@ fn regra_do_argmax_aceita_empate_dentro_da_margem() {
 }
 
 #[test]
-fn limites_d_vem_da_calibracao_e_recusam_arquivo_ruim() {
+pub(crate) fn limites_d_vem_da_calibracao_e_recusam_arquivo_ruim() {
     let dir = std::env::temp_dir().join(format!("g4e-calib-teste-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let boa = dir.join("boa.tsv");
@@ -406,7 +406,7 @@ fn limites_d_vem_da_calibracao_e_recusam_arquivo_ruim() {
 }
 
 #[test]
-fn orcamento_soma_ao_total_quando_o_cache_recebe_a_sobra() {
+pub(crate) fn orcamento_soma_ao_total_quando_o_cache_recebe_a_sobra() {
     // inventário sintético com os tamanhos do DESENHO: residente + sobra = vram_total, e o KV F32 de 32.768 tokens é 1,25 GiB
     let inv = InventarioBytes { denso: 1_000_000_000, experts: 17_112_760_320, output: 540_000_000, output_norm: 352_512, embedding: 540_344_320, outros: 555_540_480, mtp_ignorado: 0 };
     let estado = PlanoEstado { camadas: (0..40).map(|il| if il % 4 == 3 { EstadoCamada::Atencao { kv_heads: 2, dim_k: 256, dim_v: 256 } } else { EstadoCamada::Gdn { conv_elems: 3 * 8192, ssm_elems: 32 * 128 * 128 } }).collect() };
@@ -421,13 +421,13 @@ fn orcamento_soma_ao_total_quando_o_cache_recebe_a_sobra() {
 // -------------------------------------------------------------------------------------------------------------------------------
 // Leitura de pesos (mesma montagem do G4d2; copiada porque cada arquivo de teste é um crate)
 
-fn f32_tensor(c: &ConjuntoGguf, nome: &str, dims: &[u64]) -> Vec<f32> {
+pub(crate) fn f32_tensor(c: &ConjuntoGguf, nome: &str, dims: &[u64]) -> Vec<f32> {
     let t = c.tensor(nome).unwrap_or_else(|| panic!("tensor ausente: {nome}"));
     assert_eq!(t.dims, dims, "{nome}: dims");
     f32_de_bytes(t.tipo, &c.ler_tensor_bytes(nome).unwrap_or_else(|e| panic!("{nome}: {e}"))).unwrap_or_else(|e| panic!("{nome}: {e}"))
 }
 
-fn q8_bytes(c: &ConjuntoGguf, nome: &str, dims: &[usize]) -> Vec<u8> {
+pub(crate) fn q8_bytes(c: &ConjuntoGguf, nome: &str, dims: &[usize]) -> Vec<u8> {
     let t = c.tensor(nome).unwrap_or_else(|| panic!("tensor ausente: {nome}"));
     let esp: Vec<u64> = dims.iter().map(|&v| v as u64).collect();
     assert_eq!((t.tipo.0, t.dims.clone()), (8, esp), "{nome}: esperado Q8_0 {dims:?}");
@@ -437,12 +437,12 @@ fn q8_bytes(c: &ConjuntoGguf, nome: &str, dims: &[usize]) -> Vec<u8> {
     b
 }
 
-enum MixerHost {
+pub(crate) enum MixerHost {
     Gdn { qkv: Vec<u8>, gate: Vec<u8>, ssm_out: Vec<u8>, alpha: Vec<f32>, beta: Vec<f32>, conv1d: Vec<f32>, dt_bias: Vec<f32>, ssm_a: Vec<f32>, norm: Vec<f32> },
     Atn { q: Vec<u8>, k: Vec<u8>, v: Vec<u8>, o: Vec<u8>, q_norm: Vec<f32>, k_norm: Vec<f32> },
 }
 
-struct PesosHost {
+pub(crate) struct PesosHost {
     attn_norm: Vec<f32>,
     post_norm: Vec<f32>,
     mixer: MixerHost,
@@ -453,7 +453,7 @@ struct PesosHost {
     down_sh: Vec<u8>,
 }
 
-fn eh_gdn(il: usize) -> bool {
+pub(crate) fn eh_gdn(il: usize) -> bool {
     (il + 1) % INTERVALO_ATENCAO != 0
 }
 
@@ -508,7 +508,7 @@ impl PesosHost {
     }
 }
 
-struct PesosGroot {
+pub(crate) struct PesosGroot {
     embd: Vec<u8>,
     out_norm: Vec<f32>,
     output: Vec<u8>,
@@ -516,7 +516,7 @@ struct PesosGroot {
 }
 
 impl PesosGroot {
-    fn carrega(c: &ConjuntoGguf) -> Self {
+    pub(crate) fn carrega(c: &ConjuntoGguf) -> Self {
         PesosGroot {
             embd: q8_bytes(c, "token_embd.weight", &[D, VOCAB]),
             out_norm: f32_tensor(c, "output_norm.weight", &[D as u64]),
@@ -524,12 +524,12 @@ impl PesosGroot {
             camadas: (0..NCAM).map(|il| PesosHost::carrega(c, il, eh_gdn(il))).collect(),
         }
     }
-    fn pesos(&self) -> PesosModelo<'_> {
+    pub(crate) fn pesos(&self) -> PesosModelo<'_> {
         PesosModelo { token_embd: &self.embd, output_norm: &self.out_norm, output: &self.output, camadas: self.camadas.iter().map(|h| h.pesos()).collect() }
     }
 }
 
-fn dims_modelo(p: &ParamsQwen35Moe, n_vocab: usize, max_len: usize, formato: FormatoKv) -> DimsModelo {
+pub(crate) fn dims_modelo(p: &ParamsQwen35Moe, n_vocab: usize, max_len: usize, formato: FormatoKv) -> DimsModelo {
     let eps = p.rms_eps as f32;
     DimsModelo {
         n_embd: D,
@@ -546,13 +546,13 @@ fn dims_modelo(p: &ParamsQwen35Moe, n_vocab: usize, max_len: usize, formato: For
 // -------------------------------------------------------------------------------------------------------------------------------
 // Dump do llama.cpp (só o que a G4e lê: ids.txt e result_output)
 
-struct IdsDump {
-    prompt: Vec<u32>,
-    argmax: Vec<u32>,
-    margem: Vec<f32>,
+pub(crate) struct IdsDump {
+    pub(crate) prompt: Vec<u32>,
+    pub(crate) argmax: Vec<u32>,
+    pub(crate) margem: Vec<f32>,
 }
 
-fn le_ids(dir: &Path) -> Result<IdsDump, String> {
+pub(crate) fn le_ids(dir: &Path) -> Result<IdsDump, String> {
     let txt = std::fs::read_to_string(dir.join("ids.txt")).map_err(|e| format!("ids.txt: {e}"))?;
     let (mut prompt, mut argmax, mut margem) = (Vec::new(), Vec::new(), Vec::new());
     for l in txt.lines() {
@@ -574,7 +574,7 @@ fn le_ids(dir: &Path) -> Result<IdsDump, String> {
 }
 
 /// `s<passo>-result_output` do dump: `[VOCAB]` floats contíguos (confere `ne` e o tamanho do arquivo).
-fn le_logits_dump(dir: &Path, passo: usize) -> Result<Vec<f32>, String> {
+pub(crate) fn le_logits_dump(dir: &Path, passo: usize) -> Result<Vec<f32>, String> {
     let nome = format!("s{passo}-result_output");
     let shape = std::fs::read_to_string(dir.join(format!("{nome}.shape"))).map_err(|e| format!("{nome}.shape: {e}"))?;
     let campo = |k: &str| shape.split_whitespace().find_map(|t| t.strip_prefix(k)).map(|s| s.to_string()).ok_or_else(|| format!("{nome}: campo {k} ausente"));
@@ -595,7 +595,7 @@ fn le_logits_dump(dir: &Path, passo: usize) -> Result<Vec<f32>, String> {
 // -------------------------------------------------------------------------------------------------------------------------------
 // GPU
 
-fn sessao() -> Option<Arc<cuda_core::Stream>> {
+pub(crate) fn sessao() -> Option<Arc<cuda_core::Stream>> {
     if std::env::var("LASTRO_GPU_TESTES").as_deref() != Ok("1") {
         eprintln!("IGNORADO: LASTRO_GPU_TESTES=1 não definida (o teste de GPU não tocou o device)");
         return None;
@@ -612,22 +612,22 @@ fn sessao() -> Option<Arc<cuda_core::Stream>> {
     }
 }
 
-fn reprova(msg: &str) -> ! {
+pub(crate) fn reprova(msg: &str) -> ! {
     println!("VEREDITO: REPROVA ({msg})");
     panic!("REPROVA: {msg}");
 }
 
-fn sem_prova(msg: &str) -> ! {
+pub(crate) fn sem_prova(msg: &str) -> ! {
     println!("VEREDITO: SEM PROVA ({msg})");
     panic!("SEM PROVA: {msg}");
 }
 
-fn usado() -> u64 {
+pub(crate) fn usado() -> u64 {
     let (livre, total) = DispositivoCuda::memoria_livre_total().unwrap_or_else(|e| reprova(&format!("cuMemGetInfo: {e}")));
     total.saturating_sub(livre)
 }
 
-fn dir_dump(caso: &str) -> PathBuf {
+pub(crate) fn dir_dump(caso: &str) -> PathBuf {
     if let Some(d) = std::env::var_os(format!("G1_DUMP_{}", caso.to_uppercase())) {
         return PathBuf::from(d);
     }
@@ -635,13 +635,13 @@ fn dir_dump(caso: &str) -> PathBuf {
     home.join(format!("g1-{caso}"))
 }
 
-fn argmax_de(l: &[f32]) -> (u32, f32) {
+pub(crate) fn argmax_de(l: &[f32]) -> (u32, f32) {
     let (i, a, b) = top1_top2(l).unwrap_or_else(|| reprova("logits sem argmax (vazios ou não finitos)"));
     (i, a - b)
 }
 
 /// O corpo comum dos dois perfis: `caso` é `p2` (base) ou `p3`. Devolve só depois de imprimir o veredito.
-fn executa(caso: &str, decode_total: usize) {
+pub(crate) fn executa(caso: &str, decode_total: usize) {
     let Some(s) = sessao() else { return };
     let gguf = std::env::var_os("GROOT_GGUF").map(PathBuf::from).filter(|p| p.is_file());
     let calib = std::env::var_os("LASTRO_G4E_CALIB_TSV").map(PathBuf::from);
@@ -839,12 +839,12 @@ fn executa(caso: &str, decode_total: usize) {
 
 #[test]
 #[ignore = "GPU: só com LASTRO_GPU_TESTES=1 (janela controlada, perfil base)"]
-fn gpu_g4e_fechamento() {
+pub(crate) fn gpu_g4e_fechamento() {
     executa("p2", DECODE_BASE);
 }
 
 #[test]
 #[ignore = "GPU: só com LASTRO_GPU_TESTES=1 (janela controlada, perfil p3, teto maior)"]
-fn gpu_g4e_p3() {
+pub(crate) fn gpu_g4e_p3() {
     executa("p3", 4);
 }

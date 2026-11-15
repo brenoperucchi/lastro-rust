@@ -34,6 +34,7 @@ use crate::moe_gpu::DimsMoe;
 use crate::q8_gpu::{bytes_linha, gemv_q8};
 use crate::quant::dequantiza_linha_q8_0;
 use cuda_core::Stream;
+use crate::perfil_g6::{Op as OpPerfil, SyncOp};
 use cutile::prelude::*;
 use cutile::tensor::PartitionMut;
 use std::sync::Arc;
@@ -177,15 +178,15 @@ pub struct PesosModelo<'a> {
 // Ajudantes
 
 fn sobe_bytes(s: &Arc<Stream>, b: &[u8]) -> Result<Tensor<u8>, ErroModeloGpu> {
-    api::copy_host_vec_to_device(&Arc::new(b.to_vec())).sync_on(s).map_err(cuda)
+    api::copy_host_vec_to_device(&Arc::new(b.to_vec())).sync_op(s, OpPerfil::Sobe).map_err(cuda)
 }
 
 fn sobe(s: &Arc<Stream>, v: &[f32]) -> Result<Tensor<f32>, ErroModeloGpu> {
-    api::copy_host_vec_to_device(&Arc::new(v.to_vec())).sync_on(s).map_err(cuda)
+    api::copy_host_vec_to_device(&Arc::new(v.to_vec())).sync_op(s, OpPerfil::Sobe).map_err(cuda)
 }
 
 fn zeros(s: &Arc<Stream>, n: usize) -> Result<Tensor<f32>, ErroModeloGpu> {
-    api::zeros::<f32>(&[n]).sync_on(s).map_err(cuda)
+    api::zeros::<f32>(&[n]).sync_op(s, OpPerfil::Aloca).map_err(cuda)
 }
 
 fn baixa(s: &Arc<Stream>, t: &Tensor<f32>, n: usize) -> Result<Vec<f32>, ErroModeloGpu> {
@@ -193,10 +194,10 @@ fn baixa(s: &Arc<Stream>, t: &Tensor<f32>, n: usize) -> Result<Vec<f32>, ErroMod
     if n == 0 || n > total {
         return Err(forma(format!("leitura de {n} floats de um tensor de {total}")));
     }
-    let tmp = api::zeros::<f32>(&[n]).sync_on(s).map_err(cuda)?;
+    let tmp = api::zeros::<f32>(&[n]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?;
     // SAFETY: `tmp` tem `n` floats e `t` tem `total >= n`; a cópia é na mesma stream e o `sync_on` abaixo espera.
     unsafe { cuda_core::memcpy_dtod_async::<f32>(tmp.device_pointer().cu_deviceptr() as u64, t.device_pointer().cu_deviceptr() as u64, n, s).map_err(cuda)? };
-    api::copy_device_to_host_vec(&Arc::new(tmp)).sync_on(s).map_err(cuda)
+    api::copy_device_to_host_vec(&Arc::new(tmp)).sync_op(s, OpPerfil::Baixa).map_err(cuda)
 }
 
 fn confere_finito(nome: &str, v: &[f32]) -> Result<(), ErroModeloGpu> {
@@ -426,6 +427,7 @@ impl ModeloGpu {
     /// A linha de embedding do token `id`: copia os bytes da linha Q8_0 da tabela da VRAM e dequantiza no host (a conta do CPU). Erro se `id` está fora
     /// do vocabulário. Não muda estado.
     pub fn embedding(&self, s: &Arc<Stream>, id: u32) -> Result<Vec<f32>, ErroModeloGpu> {
+        let _perfil = crate::perfil_g6::escopo(crate::perfil_g6::Comp::Embedding);
         let i = id as usize;
         if i >= self.d.n_vocab {
             return Err(forma(format!("token {id} fora do vocabulário ({})", self.d.n_vocab)));
@@ -440,7 +442,8 @@ impl ModeloGpu {
         // SAFETY: a linha `[off, off + por)` está dentro da tabela (conferido acima, `id < n_vocab`); `tmp` tem `por` bytes; a cópia é na mesma stream e
         // o `sync_on` abaixo espera.
         unsafe { cuda_core::memcpy_dtod_async::<u8>(addr(&tmp), addr(&self.embd) + off as u64, por, s).map_err(cuda)? };
-        let bytes = api::copy_device_to_host_vec(&Arc::new(tmp)).sync_on(s).map_err(cuda)?;
+        let bytes = api::copy_device_to_host_vec(&Arc::new(tmp)).sync_op(s, OpPerfil::Baixa).map_err(cuda)?;
+        let _cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::Embedding);
         dequantiza_linha_q8_0(&bytes, self.d.n_embd).map_err(|e| forma(e.to_string()))
     }
 
@@ -498,6 +501,7 @@ impl ModeloGpu {
 
     /// Um token pelas camadas. Um erro aqui inutiliza o modelo (o estado de parte das camadas já andou).
     fn token(&mut self, s: &Arc<Stream>, cache: &mut CacheExperts<DispositivoCuda>, id: u32, fase: Fase, com_logits: bool) -> Result<SaidaToken, ErroModeloGpu> {
+        let _perfil_token = crate::perfil_g6::mede(crate::perfil_g6::Op::Token);
         let r = self.token_interno(s, cache, id, fase, com_logits);
         if r.is_err() {
             self.inutil = true;
@@ -517,22 +521,30 @@ impl ModeloGpu {
         for il in 0..self.camadas.len() {
             let geracao = self.geracao;
             self.geracao = self.geracao.checked_add(1).ok_or_else(|| forma("contador de gerações transborda"))?;
-            let o = self.camadas[il].passo(s, &mut self.rasc, cache, &x, fase, geracao).map_err(|erro| ErroModeloGpu::Camada { il, erro })?;
+            crate::perfil_g6::define_camada(Some(il));
+            let o = {
+                let _perfil_camada = crate::perfil_g6::mede(crate::perfil_g6::Op::Camada);
+                self.camadas[il].passo(s, &mut self.rasc, cache, &x, fase, geracao).map_err(|erro| ErroModeloGpu::Camada { il, erro })?
+            };
+            let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::Outro);
             x = o.l_out.clone();
             traco.push(TracoCamada { l_out: o.l_out, ids: o.roteamento.ids().to_vec(), probs: o.roteamento.probs().to_vec() });
+            drop(_perfil_cpu);
             if falha_apos == Some(il) {
                 return Err(forma(format!("falha injetada depois da camada {il}")));
             }
         }
+        crate::perfil_g6::define_camada(None);
         self.pos += 1;
         if !com_logits {
             return Ok(SaidaToken { embedding, camadas: traco, result_norm: None, logits: None });
         }
+        let _perfil_head = crate::perfil_g6::escopo(crate::perfil_g6::Comp::LmHead);
         self.x = sobe(s, &x)?;
         // SAFETY: `unchecked_accesses`; `xn`, `x` e `out_norm` têm `n_embd` floats (construção), `n_embd` é potência de dois (`valida`); campos privados;
         // o lançamento espera a stream.
         unsafe {
-            cam_kernels::cam_rms((&mut self.xn).partition([e]), &self.x, &self.out_norm, self.d.eps).generics(vec![e.to_string()]).sync_on(s).map_err(cuda)?;
+            cam_kernels::cam_rms((&mut self.xn).partition([e]), &self.x, &self.out_norm, self.d.eps).generics(vec![e.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
         }
         let result_norm = baixa(s, &self.xn, e)?;
         confere_finito("result_norm", &result_norm)?;
@@ -540,7 +552,9 @@ impl ModeloGpu {
         // `cudaMalloc` é alinhado; `xn` tem `n_embd` floats e `logits` tem `n_vocab`; o lançamento espera a stream.
         unsafe { gemv_q8(s, addr(&self.lm_head), self.d.n_vocab, e, &self.xn, &mut self.logits).map_err(|er| ErroModeloGpu::Cuda(er.to_string()))? };
         let logits = baixa(s, &self.logits, self.d.n_vocab)?;
+        let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::LmHead);
         confere_finito("logits", &logits)?;
+        drop(_perfil_cpu);
         Ok(SaidaToken { embedding, camadas: traco, result_norm: Some(result_norm), logits: Some(logits) })
     }
 }

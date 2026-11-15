@@ -37,6 +37,7 @@ pub mod motor;
 pub mod npy;
 pub mod orcamento_g4;
 pub mod perfil_bloco;
+pub mod perfil_g6;
 pub mod pool;
 pub mod q8_gpu;
 pub mod quant;

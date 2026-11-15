@@ -28,6 +28,7 @@
 #![allow(unsafe_code)]
 use crate::orcamento_g4::FormatoKv;
 use cuda_core::Stream;
+use crate::perfil_g6::{Op as OpPerfil, SyncOp};
 use cutile::prelude::*;
 use cutile::tensor::{PartitionMut, Reshape};
 use std::sync::Arc;
@@ -347,7 +348,7 @@ pub struct PesosAtn<'a> {
 }
 
 fn sobe(s: &Arc<Stream>, v: &[f32], dims: &[usize]) -> Result<Tensor<f32>, ErroAtnGpu> {
-    let t = api::copy_host_vec_to_device(&Arc::new(v.to_vec())).sync_on(s).map_err(cuda)?;
+    let t = api::copy_host_vec_to_device(&Arc::new(v.to_vec())).sync_op(s, OpPerfil::Sobe).map_err(cuda)?;
     if dims.len() == 1 {
         Ok(t)
     } else {
@@ -364,10 +365,10 @@ fn baixa(s: &Arc<Stream>, t: &Tensor<f32>, n: usize) -> Result<Vec<f32>, ErroAtn
     if n > total {
         return Err(forma(format!("leitura de {n} floats de um tensor de {total}")));
     }
-    let tmp = api::zeros::<f32>(&[n.max(1)]).sync_on(s).map_err(cuda)?;
+    let tmp = api::zeros::<f32>(&[n.max(1)]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?;
     // SAFETY: `tmp` tem `n.max(1) >= n` floats e `t` tem `total >= n`; a cópia é na mesma stream e o `sync_on` abaixo espera.
     unsafe { cuda_core::memcpy_dtod_async::<f32>(tmp.device_pointer().cu_deviceptr() as u64, t.device_pointer().cu_deviceptr() as u64, n, s).map_err(cuda)? };
-    let mut v = api::copy_device_to_host_vec(&Arc::new(tmp)).sync_on(s).map_err(cuda)?;
+    let mut v = api::copy_device_to_host_vec(&Arc::new(tmp)).sync_op(s, OpPerfil::Baixa).map_err(cuda)?;
     v.truncate(n);
     Ok(v)
 }
@@ -415,7 +416,7 @@ impl AtnRascunho {
     pub fn novo(s: &Arc<Stream>, d: DimsAtn) -> Result<Self, ErroAtnGpu> {
         d.valida()?;
         let (kvd, h) = (d.kv_dim(), d.head);
-        let z = |dims: &[usize]| api::zeros::<f32>(dims).sync_on(s).map_err(cuda);
+        let z = |dims: &[usize]| api::zeros::<f32>(dims).sync_op(s, OpPerfil::Aloca).map_err(cuda);
         Ok(Self {
             qfull: z(&[d.n_head, 2 * h])?,
             k_in: z(&[d.n_kv, h])?,
@@ -428,7 +429,7 @@ impl AtnRascunho {
             att_porta: z(&[d.n_head, h])?,
             part: z(&[d.n_head * ATTN_NS * 2, h])?,
             tab: z(&[2, d.meio()])?,
-            lens: api::zeros::<i32>(&[1]).sync_on(s).map_err(cuda)?,
+            lens: api::zeros::<i32>(&[1]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?,
             d,
         })
     }
@@ -476,8 +477,8 @@ impl AtnGpu {
             d,
             q_norm: sobe(s, w.q_norm, &[d.head])?,
             k_norm: sobe(s, w.k_norm, &[d.head])?,
-            kc: api::zeros::<f32>(&[d.max_len, kvd]).sync_on(s).map_err(cuda)?,
-            vc: api::zeros::<f32>(&[d.max_len, kvd]).sync_on(s).map_err(cuda)?,
+            kc: api::zeros::<f32>(&[d.max_len, kvd]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?,
+            vc: api::zeros::<f32>(&[d.max_len, kvd]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?,
             pos: 0,
             inutil: false,
         })
@@ -544,8 +545,12 @@ impl AtnGpu {
         scr.qfull = sobe(s, qfull, &[nh, 2 * h])?;
         scr.k_in = sobe(s, k, &[nkv, h])?;
         scr.v_in = sobe(s, v, &[kvd])?;
-        scr.tab = sobe(s, &rope_tabela(self.pos, d.rope_base, d.n_rot, d.sections), &[2, meio])?;
-        scr.lens = api::copy_host_vec_to_device(&Arc::new(vec![(self.pos + 1) as i32])).sync_on(s).map_err(cuda)?;
+        let tabela = {
+            let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::AtnNucleo);
+            rope_tabela(self.pos, d.rope_base, d.n_rot, d.sections)
+        };
+        scr.tab = sobe(s, &tabela, &[2, meio])?;
+        scr.lens = api::copy_host_vec_to_device(&Arc::new(vec![(self.pos + 1) as i32])).sync_op(s, OpPerfil::Sobe).map_err(cuda)?;
         debug_assert_eq!(dim(&scr.qfull), [nh, 2 * h]);
         let nch = h / meio;
         let g = d.grupo();
@@ -556,20 +561,20 @@ impl AtnGpu {
         // `pos * kvd * 4` bytes + `kvd * 4` cabe no cache de `max_len * kvd` floats; `lens = pos + 1 <= max_len`; cada lançamento espera a
         // stream, então nada fica pendente quando um tensor sai de escopo; as cópias são na mesma stream, em ordem.
         unsafe {
-            atn_kernels::atn_norma((&mut scr.q_norm).partition([1, h]), &scr.qfull, &self.q_norm, d.eps, 0i32).generics(vec![h.to_string()]).sync_on(s).map_err(cuda)?;
-            atn_kernels::atn_norma((&mut scr.k_norm).partition([1, h]), &scr.k_in, &self.k_norm, d.eps, 0i32).generics(vec![h.to_string()]).sync_on(s).map_err(cuda)?;
+            atn_kernels::atn_norma((&mut scr.q_norm).partition([1, h]), &scr.qfull, &self.q_norm, d.eps, 0i32).generics(vec![h.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
+            atn_kernels::atn_norma((&mut scr.k_norm).partition([1, h]), &scr.k_in, &self.k_norm, d.eps, 0i32).generics(vec![h.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
             let gen_rope = vec![h.to_string(), meio.to_string(), nch.to_string()];
-            atn_kernels::atn_rope((&mut scr.q_rope).partition([1, h]), &scr.q_norm, &scr.tab).generics(gen_rope.clone()).sync_on(s).map_err(cuda)?;
-            atn_kernels::atn_rope((&mut scr.k_rope).partition([1, h]), &scr.k_norm, &scr.tab).generics(gen_rope).sync_on(s).map_err(cuda)?;
+            atn_kernels::atn_rope((&mut scr.q_rope).partition([1, h]), &scr.q_norm, &scr.tab).generics(gen_rope.clone()).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
+            atn_kernels::atn_rope((&mut scr.k_rope).partition([1, h]), &scr.k_norm, &scr.tab).generics(gen_rope).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
             cuda_core::memcpy_dtod_async::<f32>(self.kc.device_pointer().cu_deviceptr() as u64 + off_bytes as u64, scr.k_rope.device_pointer().cu_deviceptr() as u64, kvd, s).map_err(cuda)?;
             cuda_core::memcpy_dtod_async::<f32>(self.vc.device_pointer().cu_deviceptr() as u64 + off_bytes as u64, scr.v_in.device_pointer().cu_deviceptr() as u64, kvd, s).map_err(cuda)?;
             atn_kernels::atn_split((&mut scr.part).partition([2, h]), &scr.q_rope, &self.kc, &self.vc, &scr.lens, escala, ATTN_NS as i32)
                 .generics(vec![ATTN_BN.to_string(), h.to_string(), g.to_string()])
-                .sync_on(s)
+                .sync_op(s, OpPerfil::Kernel)
                 .map_err(cuda)?;
-            atn_kernels::atn_combine((&mut scr.att).partition([1, h]), &scr.part, &scr.lens, ATTN_NS as i32).generics(vec![ATTN_BN.to_string(), h.to_string()]).sync_on(s).map_err(cuda)?;
-            atn_kernels::atn_porta((&mut scr.att_porta).partition([1, h]), &scr.att, &scr.qfull).generics(vec![h.to_string()]).sync_on(s).map_err(cuda)?;
-            s.synchronize().map_err(cuda)?;
+            atn_kernels::atn_combine((&mut scr.att).partition([1, h]), &scr.part, &scr.lens, ATTN_NS as i32).generics(vec![ATTN_BN.to_string(), h.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
+            atn_kernels::atn_porta((&mut scr.att_porta).partition([1, h]), &scr.att, &scr.qfull).generics(vec![h.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
+            crate::perfil_g6::sincroniza(s).map_err(cuda)?;
         }
         Ok(())
     }

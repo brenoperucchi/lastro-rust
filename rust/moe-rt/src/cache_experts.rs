@@ -398,13 +398,20 @@ impl Dispositivo for DispositivoCuda {
                 let r = self.prox;
                 self.prox = (self.prox + 1) % REGIOES;
                 if self.gravado[r] {
+                    let _perfil = crate::perfil_g6::cache(crate::perfil_g6::Op::CacheEspera);
                     ck!(cuda_core::sys::cuEventSynchronize(self.eventos[r]));
                 }
                 // SAFETY: a região `r` tem `regiao >= n` bytes pinned, e a cópia anterior que a usava já terminou (evento).
                 let reg = unsafe { self.staging.add(r * self.regiao) };
-                unsafe { std::ptr::copy_nonoverlapping(resto.as_ptr(), reg, n) };
-                ck!(cuda_core::sys::cuMemcpyHtoDAsync_v2(dst as cuda_core::sys::CUdeviceptr, reg as *const c_void, n, self.stream.cu_stream()));
-                ck!(cuda_core::sys::cuEventRecord(self.eventos[r], self.stream.cu_stream()));
+                {
+                    let _perfil = crate::perfil_g6::cache(crate::perfil_g6::Op::CacheMemcpy);
+                    unsafe { std::ptr::copy_nonoverlapping(resto.as_ptr(), reg, n) };
+                }
+                {
+                    let _perfil = crate::perfil_g6::cache(crate::perfil_g6::Op::CacheH2D);
+                    ck!(cuda_core::sys::cuMemcpyHtoDAsync_v2(dst as cuda_core::sys::CUdeviceptr, reg as *const c_void, n, self.stream.cu_stream()));
+                    ck!(cuda_core::sys::cuEventRecord(self.eventos[r], self.stream.cu_stream()));
+                }
                 self.gravado[r] = true;
                 self.bytes_copiados += n as u64;
                 self.copias += 1;
@@ -415,6 +422,7 @@ impl Dispositivo for DispositivoCuda {
         Ok(())
     }
     fn sincronizar(&mut self) -> Result<(), ErroCache> {
+        let _perfil = crate::perfil_g6::cache(crate::perfil_g6::Op::CacheSync);
         ck!(cuda_core::sys::cuStreamSynchronize(self.stream.cu_stream()));
         Ok(())
     }

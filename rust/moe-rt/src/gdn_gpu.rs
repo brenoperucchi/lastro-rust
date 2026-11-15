@@ -25,6 +25,7 @@
 //! critério da janela mede, com limite tirado da calibração em CPU (ver `CRITERIO.md`).
 #![allow(unsafe_code)]
 use cuda_core::Stream;
+use crate::perfil_g6::{Op as OpPerfil, SyncOp};
 use cutile::prelude::*;
 use cutile::tensor::{PartitionMut, Reshape};
 use std::sync::Arc;
@@ -348,7 +349,7 @@ impl GdnRascunho {
     }
     pub fn novo(s: &Arc<Stream>, d: DimsGdn) -> Result<Self, ErroGdnGpu> {
         d.valida()?;
-        let z = |dims: &[usize]| api::zeros::<f32>(dims).sync_on(s).map_err(cuda);
+        let z = |dims: &[usize]| api::zeros::<f32>(dims).sync_op(s, OpPerfil::Aloca).map_err(cuda);
         Ok(Self {
             conv_bloco: z(&[4, d.canais()])?,
             ssm_novo: z(&[d.n_v * d.head, d.head])?,
@@ -375,7 +376,7 @@ pub struct GdnGpu {
 }
 
 fn sobe(s: &Arc<Stream>, v: &[f32], dims: &[usize]) -> Result<Tensor<f32>, ErroGdnGpu> {
-    let t = api::copy_host_vec_to_device(&Arc::new(v.to_vec())).sync_on(s).map_err(cuda)?;
+    let t = api::copy_host_vec_to_device(&Arc::new(v.to_vec())).sync_op(s, OpPerfil::Sobe).map_err(cuda)?;
     if dims.len() == 1 {
         Ok(t)
     } else {
@@ -406,27 +407,27 @@ impl GdnGpu {
             dt_bias: sobe(s, w.dt_bias, &[nv])?,
             ssm_a: sobe(s, w.ssm_a, &[nv])?,
             norma: sobe(s, w.norm, &[h])?,
-            conv_st: Arc::new(api::zeros::<f32>(&[3, c]).sync_on(s).map_err(cuda)?),
-            ssm: Arc::new(api::zeros::<f32>(&[nv * h, h]).sync_on(s).map_err(cuda)?),
+            conv_st: Arc::new(api::zeros::<f32>(&[3, c]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?),
+            ssm: Arc::new(api::zeros::<f32>(&[nv * h, h]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?),
         })
     }
 
     /// Volta o estado a zero (sequência nova).
     pub fn reset(&mut self, s: &Arc<Stream>) -> Result<(), ErroGdnGpu> {
-        self.conv_st = Arc::new(api::zeros::<f32>(&[3, self.d.canais()]).sync_on(s).map_err(cuda)?);
-        self.ssm = Arc::new(api::zeros::<f32>(&[self.d.n_v * self.d.head, self.d.head]).sync_on(s).map_err(cuda)?);
+        self.conv_st = Arc::new(api::zeros::<f32>(&[3, self.d.canais()]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?);
+        self.ssm = Arc::new(api::zeros::<f32>(&[self.d.n_v * self.d.head, self.d.head]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?);
         Ok(())
     }
 
     /// Estado da convolução no layout do CPU (`[canal][3]`).
     pub fn le_conv(&self, s: &Arc<Stream>) -> Result<Vec<f32>, ErroGdnGpu> {
-        let p = api::copy_device_to_host_vec(&self.conv_st).sync_on(s).map_err(cuda)?;
+        let p = api::copy_device_to_host_vec(&self.conv_st).sync_op(s, OpPerfil::Baixa).map_err(cuda)?;
         Ok(conv_estado_de_planos(&p, self.d.canais(), 3))
     }
 
     /// Estado recorrente (`[n_v * head * head]`, o layout do `new_state`).
     pub fn le_ssm(&self, s: &Arc<Stream>) -> Result<Vec<f32>, ErroGdnGpu> {
-        api::copy_device_to_host_vec(&self.ssm).sync_on(s).map_err(cuda)
+        api::copy_device_to_host_vec(&self.ssm).sync_op(s, OpPerfil::Baixa).map_err(cuda)
     }
 
     /// Um token: do `qkv`, `z`, `alpha` e `beta` (brutos, antes de sigmoid e softplus) até `scr.gn`, atualizando o estado da camada.
@@ -444,17 +445,18 @@ impl GdnGpu {
             }
         }
         let cb = d.cb();
+        let _perfil = crate::perfil_g6::escopo(crate::perfil_g6::Comp::GdnNucleo);
         // SAFETY (todos os lançamentos e cópias): `unchecked_accesses`: as formas foram conferidas acima e na construção (múltiplos dos
         // tiles); cada lançamento espera a stream, então nada fica pendente quando um tensor sai de escopo; as cópias são na mesma
         // stream, em ordem, e os tamanhos são os das alocações.
         unsafe {
             gdn_kernels::gdn_gates((&mut scr.portas).partition([2, nv]), alpha, beta, &self.dt_bias, &self.ssm_a)
                 .generics(vec![nv.to_string()])
-                .sync_on(s)
+                .sync_op(s, OpPerfil::Kernel)
                 .map_err(cuda)?;
             gdn_kernels::gdn_conv((&mut scr.conv_bloco).partition([4, cb]), &self.conv_st, &self.conv_w, qkv)
                 .generics(vec![cb.to_string()])
-                .sync_on(s)
+                .sync_op(s, OpPerfil::Kernel)
                 .map_err(cuda)?;
             let blk = scr.conv_bloco.device_pointer().cu_deviceptr() as u64;
             cuda_core::memcpy_dtod_async::<f32>(self.conv_st.device_pointer().cu_deviceptr() as u64, blk, 3 * c, s).map_err(cuda)?;
@@ -467,26 +469,26 @@ impl GdnGpu {
             let (rb, hk, nk, svb, voff) = (RB, h, d.n_k, d.svb(), d.voff());
             gdn_kernels::gdn_estado((&mut scr.ssm_novo).partition([rb, hk]), &self.ssm, &scr.conv_silu, &scr.gate, &scr.bsig, d.eps)
                 .generics(vec![rb.to_string(), hk.to_string(), nk.to_string(), svb.to_string(), voff.to_string()])
-                .sync_on(s)
+                .sync_op(s, OpPerfil::Kernel)
                 .map_err(cuda)?;
             cuda_core::memcpy_dtod_async::<f32>(self.ssm.device_pointer().cu_deviceptr() as u64, scr.ssm_novo.device_pointer().cu_deviceptr() as u64, nv * h * h, s).map_err(cuda)?;
             gdn_kernels::gdn_saida((&mut scr.gdn_out).partition([rb]), &self.ssm, &scr.conv_silu, d.eps, 1.0f32 / (h as f32).sqrt())
                 .generics(vec![rb.to_string(), hk.to_string(), nk.to_string(), svb.to_string()])
-                .sync_on(s)
+                .sync_op(s, OpPerfil::Kernel)
                 .map_err(cuda)?;
             gdn_kernels::gdn_norma_porta((&mut scr.gn).partition([h]), &scr.gdn_out, z, &self.norma, d.eps)
                 .generics(vec![h.to_string()])
-                .sync_on(s)
+                .sync_op(s, OpPerfil::Kernel)
                 .map_err(cuda)?;
-            s.synchronize().map_err(cuda)?;
+            crate::perfil_g6::sincroniza(s).map_err(cuda)?;
         }
         Ok(())
     }
 
     /// `(gate, sigmoid(beta))` do último passo.
     pub fn le_portas(&self, s: &Arc<Stream>, scr: &GdnRascunho) -> Result<(Vec<f32>, Vec<f32>), ErroGdnGpu> {
-        let g = api::copy_device_to_host_vec(&scr.gate).sync_on(s).map_err(cuda)?;
-        let b = api::copy_device_to_host_vec(&scr.bsig).sync_on(s).map_err(cuda)?;
+        let g = api::copy_device_to_host_vec(&scr.gate).sync_op(s, OpPerfil::Baixa).map_err(cuda)?;
+        let b = api::copy_device_to_host_vec(&scr.bsig).sync_op(s, OpPerfil::Baixa).map_err(cuda)?;
         Ok((g, b))
     }
 }

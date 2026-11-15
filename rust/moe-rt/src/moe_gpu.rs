@@ -28,6 +28,7 @@ use crate::cache_experts::{CacheExperts, Dispositivo, DispositivoCuda, ErroCache
 use crate::cache_sim::Fase;
 use crate::q8_gpu::{gemv_q8, gemv_q8_expert, LayoutExpert, Mat};
 use cuda_core::Stream;
+use crate::perfil_g6::{Op as OpPerfil, SyncOp};
 use cutile::prelude::*;
 use cutile::tensor::{PartitionMut, Reshape};
 use std::collections::BTreeSet;
@@ -277,12 +278,29 @@ pub fn com_lote<D: Dispositivo, R>(
     geracao: u64,
     trabalho: impl FnOnce(&Lote) -> Result<R, ErroMoeGpu>,
 ) -> Result<R, ErroMoeGpu> {
-    let lote = cache.pedir(camada, experts, fase, geracao).map_err(ErroMoeGpu::Cache)?;
+    let lote = {
+        let _perfil = crate::perfil_g6::cache(crate::perfil_g6::Op::CachePedir);
+        cache.pedir(camada, experts, fase, geracao).map_err(ErroMoeGpu::Cache)?
+    };
+    if crate::perfil_g6::modo() != crate::perfil_g6::Modo::Desligado {
+        let (mut h, mut m, mut b) = (0u64, 0u64, 0u64);
+        for e in lote.entradas() {
+            if e.acerto() {
+                h += 1;
+            } else if matches!(e.onde(), crate::cache_experts::Onde::Pouso { .. }) {
+                b += 1;
+            } else {
+                m += 1;
+            }
+        }
+        crate::perfil_g6::conta_lote(camada, h, m, b, (m + b) * cache.fonte().bytes_expert(camada));
+    }
     let r = if lote.entradas().len() != experts.len() || lote.entradas().iter().any(|e| !cache.valida(e)) {
         Err(forma("o lote devolvido pelo cache não bate com o pedido ou tem entrada inválida"))
     } else {
         trabalho(&lote)
     };
+    let _perfil_liberar = crate::perfil_g6::cache(crate::perfil_g6::Op::CacheLiberar);
     match cache.liberar(lote) {
         Ok(()) => r,
         Err((erro, lote)) => Err(ErroMoeGpu::LiberarFalhou { erro, lote, anterior: r.err().map(|e| e.to_string()) }),
@@ -293,7 +311,7 @@ pub fn com_lote<D: Dispositivo, R>(
 // GPU
 
 fn sobe(s: &Arc<Stream>, v: &[f32], dims: &[usize]) -> Result<Tensor<f32>, ErroMoeGpu> {
-    let t = api::copy_host_vec_to_device(&Arc::new(v.to_vec())).sync_on(s).map_err(cuda)?;
+    let t = api::copy_host_vec_to_device(&Arc::new(v.to_vec())).sync_op(s, OpPerfil::Sobe).map_err(cuda)?;
     if dims.len() == 1 {
         Ok(t)
     } else {
@@ -309,14 +327,14 @@ fn baixa(s: &Arc<Stream>, t: &Tensor<f32>, n: usize) -> Result<Vec<f32>, ErroMoe
     if n > total {
         return Err(forma(format!("leitura de {n} floats de um tensor de {total}")));
     }
-    let tmp = api::zeros::<f32>(&[n]).sync_on(s).map_err(cuda)?;
+    let tmp = api::zeros::<f32>(&[n]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?;
     // SAFETY: `tmp` tem `n` floats e `t` tem `total >= n`; a cópia é na mesma stream e o `sync_on` abaixo espera.
     unsafe { cuda_core::memcpy_dtod_async::<f32>(tmp.device_pointer().cu_deviceptr() as u64, t.device_pointer().cu_deviceptr() as u64, n, s).map_err(cuda)? };
-    api::copy_device_to_host_vec(&Arc::new(tmp)).sync_on(s).map_err(cuda)
+    api::copy_device_to_host_vec(&Arc::new(tmp)).sync_op(s, OpPerfil::Baixa).map_err(cuda)
 }
 
 fn zeros(s: &Arc<Stream>, n: usize) -> Result<Tensor<f32>, ErroMoeGpu> {
-    api::zeros::<f32>(&[n]).sync_on(s).map_err(cuda)
+    api::zeros::<f32>(&[n]).sync_op(s, OpPerfil::Aloca).map_err(cuda)
 }
 
 fn finito(v: &[f32]) -> bool {
@@ -417,7 +435,7 @@ impl MoeGpu {
                 return Err(forma(format!("{nome} com {} bytes, esperado {esp}", b.len())));
             }
         }
-        let bytes = |b: &[u8]| api::copy_host_vec_to_device(&Arc::new(b.to_vec())).sync_on(s).map_err(cuda);
+        let bytes = |b: &[u8]| api::copy_host_vec_to_device(&Arc::new(b.to_vec())).sync_op(s, OpPerfil::Sobe).map_err(cuda);
         Ok(Self {
             d,
             camada,
@@ -454,12 +472,13 @@ impl MoeGpu {
     pub fn logits(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, xn: &[f32]) -> Result<Vec<f32>, ErroMoeGpu> {
         self.confere_x(scr, xn)?;
         let d = self.d;
+        let _perfil = crate::perfil_g6::escopo(crate::perfil_g6::Comp::Roteador);
         scr.x = sobe(s, xn, &[d.n_embd])?;
         let gen = vec![ROUTER_BM.to_string(), ROUTER_BK.to_string(), (d.n_embd / ROUTER_BK).to_string()];
         // SAFETY: `unchecked_accesses`; `router` é `[n_expert, n_embd]` (fixado em `novo`), `x` tem `n_embd`, `logits` tem `n_expert` (múltiplo de
         // `ROUTER_BM`, `n_embd` múltiplo de `ROUTER_BK`: `valida`); campos privados; o lançamento espera a stream.
         unsafe {
-            moe_kernels::moe_router((&mut scr.logits).partition([ROUTER_BM]), &self.router, &scr.x).generics(gen).sync_on(s).map_err(cuda)?;
+            moe_kernels::moe_router((&mut scr.logits).partition([ROUTER_BM]), &self.router, &scr.x).generics(gen).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
         }
         baixa(s, &scr.logits, d.n_expert)
     }
@@ -467,6 +486,7 @@ impl MoeGpu {
     /// Roteador completo de um token: logits na GPU, depois [`decide`] no host.
     pub fn roteia(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, xn: &[f32]) -> Result<Roteamento, ErroMoeGpu> {
         let l = self.logits(s, scr, xn)?;
+        let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::Roteador);
         decide(&l, self.d.n_usados)
     }
 
@@ -525,6 +545,7 @@ impl MoeGpu {
         if self.camada >= fonte.n_camadas() || fonte.n_experts() != d.n_expert || fonte.layout(self.camada) != d.layout() {
             return Err(forma(format!("o cache não bate com a camada {} (experts, layout ou camadas)", self.camada)));
         }
+        let perfil_exp = crate::perfil_g6::escopo(crate::perfil_g6::Comp::Experts);
         scr.x = sobe(s, xn, &[d.n_embd])?;
         scr.acc_a = zeros(s, d.n_embd)?;
         let lay = d.layout();
@@ -542,6 +563,7 @@ impl MoeGpu {
             let _ = unsafe { s.synchronize() };
         }
         r?;
+        drop(perfil_exp);
         let r = self.shared(s, scr);
         if r.is_err() {
             // SAFETY: só espera a stream.
@@ -549,8 +571,9 @@ impl MoeGpu {
         }
         r?;
         let n = d.n_embd;
+        let _perfil_soma = crate::perfil_g6::escopo(crate::perfil_g6::Comp::MoeSoma);
         // SAFETY: `unchecked_accesses`; `out`, `acc_a` e `shg` têm `n_embd` floats (rascunho validado), N = `n_embd` potência de dois; espera a stream.
-        let r = unsafe { moe_kernels::moe_soma((&mut scr.out).partition([n]), &scr.acc_a, &scr.shg).generics(vec![n.to_string()]).sync_on(s).map_err(cuda) };
+        let r = unsafe { moe_kernels::moe_soma((&mut scr.out).partition([n]), &scr.acc_a, &scr.shg).generics(vec![n.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda) };
         r?;
         Ok(SaidasMoe { moe_out: baixa(s, &scr.acc_a, n)?, shexp_gated: baixa(s, &scr.shg, n)?, ffn_out: baixa(s, &scr.out, n)? })
     }
@@ -578,9 +601,9 @@ impl MoeGpu {
             unsafe {
                 gemv_q8_expert(s, ent.addr(), lay, 0, Mat::Gate, &scr.x, &mut scr.g).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
                 gemv_q8_expert(s, ent.addr(), lay, 0, Mat::Up, &scr.x, &mut scr.u).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
-                moe_kernels::moe_silu_mul((&mut scr.h).partition([f]), &scr.g, &scr.u).generics(vec![f.to_string()]).sync_on(s).map_err(cuda)?;
+                moe_kernels::moe_silu_mul((&mut scr.h).partition([f]), &scr.g, &scr.u).generics(vec![f.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
                 gemv_q8_expert(s, ent.addr(), lay, 0, Mat::Down, &scr.h, &mut scr.dn).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
-                moe_kernels::moe_acc((&mut scr.acc_b).partition([n]), &scr.acc_a, &scr.dn, rot.pesos[slot]).generics(vec![n.to_string()]).sync_on(s).map_err(cuda)?;
+                moe_kernels::moe_acc((&mut scr.acc_b).partition([n]), &scr.acc_a, &scr.dn, rot.pesos[slot]).generics(vec![n.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
             }
             std::mem::swap(&mut scr.acc_a, &mut scr.acc_b);
         }
@@ -589,6 +612,7 @@ impl MoeGpu {
 
     /// Shared expert com a porta: `shg = down(silu(gate x) * up x) * sigmoid(dot(porta, x))`.
     fn shared(&self, s: &Arc<Stream>, scr: &mut MoeRascunho) -> Result<(), ErroMoeGpu> {
+        let _perfil = crate::perfil_g6::escopo(crate::perfil_g6::Comp::Shared);
         let d = self.d;
         let (n, sx) = (d.n_embd, d.n_ff_shexp);
         let addr = |t: &Tensor<u8>| t.device_pointer().cu_deviceptr() as u64;
@@ -598,11 +622,11 @@ impl MoeGpu {
         unsafe {
             gemv_q8(s, addr(&self.gate_sh), sx, n, &scr.x, &mut scr.sg).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
             gemv_q8(s, addr(&self.up_sh), sx, n, &scr.x, &mut scr.su).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
-            moe_kernels::moe_silu_mul((&mut scr.sh).partition([sx]), &scr.sg, &scr.su).generics(vec![sx.to_string()]).sync_on(s).map_err(cuda)?;
+            moe_kernels::moe_silu_mul((&mut scr.sh).partition([sx]), &scr.sg, &scr.su).generics(vec![sx.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
             gemv_q8(s, addr(&self.down_sh), n, sx, &scr.sh, &mut scr.shd).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
             // a porta é uma linha só do mesmo produto F32 do roteador (`BM` = 1)
-            moe_kernels::moe_router((&mut scr.porta).partition([1]), &self.porta_w, &scr.x).generics(vec!["1".to_string(), ROUTER_BK.to_string(), gen[2].clone()]).sync_on(s).map_err(cuda)?;
-            moe_kernels::moe_porta((&mut scr.shg).partition([n]), &scr.shd, &scr.porta).generics(vec![n.to_string()]).sync_on(s).map_err(cuda)?;
+            moe_kernels::moe_router((&mut scr.porta).partition([1]), &self.porta_w, &scr.x).generics(vec!["1".to_string(), ROUTER_BK.to_string(), gen[2].clone()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
+            moe_kernels::moe_porta((&mut scr.shg).partition([n]), &scr.shd, &scr.porta).generics(vec![n.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
         }
         Ok(())
     }

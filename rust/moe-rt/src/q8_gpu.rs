@@ -28,6 +28,7 @@
 //! Este módulo NÃO integra o produto à camada de atenção nem ao motor; `gpu_model` segue com o caminho BF16.
 #![allow(unsafe_code)]
 use cuda_core::Stream;
+use crate::perfil_g6::{Op as OpPerfil, SyncOp};
 use cutile::prelude::*;
 use cutile::tensor::PartitionMut;
 use cutile::tile_kernel::DevicePointer;
@@ -144,7 +145,7 @@ pub unsafe fn gemv_q8(s: &Arc<Stream>, w_addr: u64, linhas: usize, colunas: usiz
     unsafe {
         q8_kernels::gemv_q8(y.partition([bm]), w, x)
             .generics(vec![bm.to_string(), colunas.to_string()])
-            .sync_on(s)
+            .sync_op(s, OpPerfil::Kernel)
             .map_err(|e| ErroQ8Gpu::Cuda(format!("{e:?}")))?;
     }
     Ok(())
