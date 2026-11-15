@@ -41,3 +41,9 @@ Critério: `CRITERIO.md` (congelado e NÃO alterado), sha256 `8f4a9e64a4e6ac204b
 - O dispositivo CUDA usa a stream do chamador e exige o contexto ativo na thread. Não há trava de UUID dentro do código (a janela fixa o UUID).
 - Uma classe só foi testada na GPU real; classes mistas só com GGUF sintético (CPU).
 - Revisão nível 2 e commit: por conta do Breno.
+
+## Janela adicional do critério v2 (14/11/2026, 22:55:57 a 22:55:58)
+
+Autorizada pelo Breno às 22:55 (decisão registrada pelo coordenador). Uma execução, `CRITERIO-v2.md` (sha256 `a6be37ac…04a8`) congelado antes, roteiro `janela-g3b.sh` (sha256 `37c82ef3…b71d`), binário `98f3d066…0dcf`, RTX 3080 Ti a 370 W, voxtype parado e religado (`active` antes e depois), ocupação vazia depois do stop. Log: `resultado-gpu-v2-20261114.log`.
+
+Resultado: `1 passed; 0 failed; 0 ignored`, sem linha `IGNORADO`. Os 8 acertos tiveram `addr` igual ao do slot admitido, `valida` verdadeiro e bytes idênticos ao arquivo; o produto Q8_0 do kernel G1g sobre 3 experts x 3 matrizes ficou em 3,27e-8 da soma dos |termos|, dentro da regra do G1g. Veredito do critério v2: **APROVA**. Com isso a parte "acerto" da condição 2, que estava SEM PROVA, passa a valer, e o G3b fica APROVA completo para correção. Desempenho (PCIe, mmap, faltas de página) continua não medido.

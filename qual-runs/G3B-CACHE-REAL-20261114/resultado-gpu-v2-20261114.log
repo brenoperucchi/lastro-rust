@@ -1,0 +1,19 @@
+criterio sha256: a6be37acfd7dd9fd0629b30b853ad4fac4a16c54e935c3cf6a2c50be1f8904a8
+roteiro sha256: 37c82ef391cab377e47ad2acbbaed33b1452b382fb987339e2c74466ec3cb71d
+groot: <dir>/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf 20230129536 bytes
+teste: gpu_cache_acerto_bytes_e_produto --exact --ignored --nocapture --test-threads=1 (teto 300 s)
+placa: GPU-[uuid mascarado], NVIDIA GeForce RTX 3080 Ti, 370.00 W
+ocupacao (antes-do-stop): 1 processo(s) de computacao, 0 nao tolerado(s)
+voxtype inicial=active
+ocupacao (depois-do-stop): 0 processo(s) de computacao, 0 nao tolerado(s)
+binario sha256: 98f3d0666714cca71968729ae89d8ee18cb851fb212ceedb9446fc445d330dcf
+inicio 22:55:57
+
+running 1 test
+test gpu_cache_acerto_bytes_e_produto ... OK GPU: 8 acertos com bytes bit a bit e 3 experts x 3 matrizes pelo kernel G1g (pior erro / soma|termos| 3.27e-8)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 26 filtered out; finished in 0.74s
+
+teste rc=0 fim 22:55:58
+voxtype religado: active
