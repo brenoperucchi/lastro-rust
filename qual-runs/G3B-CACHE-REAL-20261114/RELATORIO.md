@@ -49,3 +49,5 @@ Autorizada pelo Breno às 22:55 (decisão registrada pelo coordenador). Uma exec
 Resultado: `1 passed; 0 failed; 0 ignored`, sem linha `IGNORADO`. Os 8 acertos tiveram `addr` igual ao do slot admitido, `valida` verdadeiro e bytes idênticos ao arquivo; o produto Q8_0 do kernel G1g sobre 3 experts x 3 matrizes ficou em 3,27e-8 da soma dos |termos|, dentro da regra do G1g. Veredito do critério v2: **APROVA**. Com isso a parte "acerto" da condição 2, que estava SEM PROVA, passa a valer, e o G3b fica APROVA completo para correção. Desempenho (PCIe, mmap, faltas de página) continua não medido.
 
 Decidido por delegação de 14/11 (22:57), item 2: janela extra do critério v2 na 3080 Ti, execução única, critério e roteiro congelados por sha256, sem repetição após REPROVA/SEM PROVA (autorizada também pelo Breno às 22:55).
+
+Nota de manifesto (15/11): este RELATORIO.md foi editado depois do congelamento (registro da janela extra e da delegação), por isso é a única entrada do CONGELADO.sha256 que não confere hoje; CRITERIO.md, CRITERIO-v2.md, o roteiro, o código e o teste conferem. A versão congelada do relatório está no commit 702d228.
