@@ -32,4 +32,13 @@ bin_ok() {  # $1 = BIN, $2 = BUILD
 bin_ok "$T/A/bin/llama-server" "$T/A"; [ $? = 0 ] && echo "ok   bin proprio" || { echo "FALHA bin proprio"; FALHAS=$((FALHAS+1)); }
 bin_ok "$T/alias-A" "$T/A"; [ $? = 0 ] && echo "ok   alias do proprio" || { echo "FALHA alias"; FALHAS=$((FALHAS+1)); }
 bin_ok "$T/B/bin/llama-server" "$T/A"; [ $? = 2 ] && echo "ok   build A com bin de B recusa" || { echo "FALHA bin de B"; FALHAS=$((FALHAS+1)); }
+# prova I6 (PID na lista de processos de computacao + VRAM acima da base B), com nvidia-smi falso
+i6() {  # $1 = lista falsa, $2 = vram, $3 = pid
+  ( UUID=x; BASE_MIB=500; recusa() { exit 2; }; nvidia-smi() { printf '%s' "$1_LISTA"; }; vram() { echo "$VRAM"; }
+    LISTA_=$1; nvidia-smi() { printf '%s\n' "$LISTA_"; }; VRAM=$2; source "$T/funcs.sh"; confere_i6 "$3" ); }
+i6 $'111, /usr/bin/algo\n222, llama-server' 9000 222; [ $? = 0 ] && echo "ok   I6 PID presente e VRAM acima da base" || { echo "FALHA I6 presente"; FALHAS=$((FALHAS+1)); }
+i6 $'111, /usr/bin/algo' 9000 222; [ $? != 0 ] && echo "ok   I6 PID ausente recusa" || { echo "FALHA I6 ausente"; FALHAS=$((FALHAS+1)); }
+i6 $'' 9000 222; [ $? != 0 ] && echo "ok   I6 lista vazia recusa" || { echo "FALHA I6 vazia"; FALHAS=$((FALHAS+1)); }
+i6 $'222, llama-server' 400 222; [ $? != 0 ] && echo "ok   I6 VRAM abaixo da base recusa" || { echo "FALHA I6 vram"; FALHAS=$((FALHAS+1)); }
+i6 $'2222, llama-server' 9000 222; [ $? != 0 ] && echo "ok   I6 PID parecido (2222) nao conta" || { echo "FALHA I6 parecido"; FALHAS=$((FALHAS+1)); }
 [ $FALHAS = 0 ] && echo "test-janela-g4f: OK" || { echo "test-janela-g4f: $FALHAS falha(s)"; exit 1; }

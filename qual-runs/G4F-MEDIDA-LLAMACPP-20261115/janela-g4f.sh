@@ -80,10 +80,10 @@ mkdir -p "$BRUTO" || recusa "nao consegui criar a pasta de bruto"
 BRUTO=$(cd "$BRUTO" && pwd -P)
 MEM_KB=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo); [ "${MEM_KB:-0}" -ge $((24 * 1048576)) ] || recusa "memoria disponivel ${MEM_KB:-0} kB < 24 GiB (o -lm none traz os pesos para a RAM)"
 # argumentos das series (os mesmos da execucao e da defesa de parse)
-COMUM=(-t 8 -np 1 -c 32768 -lm none --no-webui --host 127.0.0.1 --fit on --fit-target 1280)
+COMUM=(-t 8 -np 1 -c 32768 -lm none --no-webui --host 127.0.0.1 --fit on --fit-target 1280 -lv 4)
 ARGS_S1=(--cache-type-k f32 --cache-type-v f32 -b 2048 -ub 512)
 ARGS_S3=(--cache-type-k f16 --cache-type-v f16 -b 2048 -ub 512)
-ARGS_S2=(--cache-type-k f32 --cache-type-v f32 -b 1 -ub 1)
+ARGS_S2=(--cache-type-k f32 --cache-type-v f32 -b 2 -ub 1)  # -b 1 aborta na carga (sonda de 2 tokens, common.cpp get_sub_batch); -b 2 -ub 1 carrega e calcula token a token
 # defesa de parse (GPU escondida, --version no FIM): QUALQUER falha de parse (rc diferente de 0, inclusive timeout, ou sem linha 'version: ') recusa ANTES do stop do voxtype
 #FUNC-INICIO
 confere_parse() {  # $1 = rotulo da serie, demais = argumentos proprios da serie
@@ -92,6 +92,11 @@ confere_parse() {  # $1 = rotulo da serie, demais = argumentos proprios da serie
   [ "$prc" = 0 ] || recusa "parse $s: rc=$prc $(echo "$out" | grep -iE 'error|invalid' | head -n1 | limpa)"
   echo "$out" | grep -q '^version: ' || recusa "parse $s: saida sem linha 'version:' $(echo "$out" | grep -iE 'error|invalid' | head -n1 | limpa)"
   registra "parse $s: ok"
+}
+confere_i6() {  # I6: prova de que o servidor subido por este roteiro usa a placa certa: o PID dele esta na lista de processos de computacao da placa $UUID e a VRAM esta acima da base B
+  local l v; l=$(nvidia-smi -i "$UUID" --query-compute-apps=pid,name --format=csv,noheader 2>/dev/null) || return 1
+  echo "$l" | awk -F, -v p="$1" '$1+0 == p {f=1} END {exit !f}' || return 1
+  v=$(vram); [ "${v:-0}" -gt "$BASE_MIB" ] 2>/dev/null
 }
 confere_bin() {  # o binario executado tem de ser o llama-server do build conferido (I2/I3)
   [ "$(realpath -e -- "$BIN" 2>/dev/null)" = "$(realpath -e -- "$BUILD/bin/llama-server" 2>/dev/null)" ] || recusa "LASTRO_G4F_BIN nao e o bin/llama-server de LASTRO_G4F_BUILD"
@@ -180,8 +185,9 @@ serie() {
     sleep 0.5
   done
   registra "carga $S: $(( ($(date +%s%N) - t0) / 1000000 )) ms; VRAM depois da carga menos B: $(( $(vram) - BASE_MIB )) MiB"
-  grep -iE 'fit|offload|layers|buffer size|KV|n_ctx|flash|compute capability|ggml_cuda_init|Device|n_batch|n_ubatch|model loaded|load' "$bruto" | head -n 120 | limpa | tee -a "$LOG" > /dev/null
-  grep -q 'compute capability 8.6' "$bruto" && grep -q 'RTX 3080 Ti' "$bruto" || { registra "SEM PROVA $S: I6 o log do servidor nao mostra a 3080 Ti com capacidade 8.6"; RC=3; derruba; return; }
+  grep -iE 'fit|offload|layers|buffer size|KV|n_ctx|flash|compute capability|ggml_cuda_init|Device|n_batch|n_ubatch|model loaded|load' "$bruto" | head -n 300 | limpa | tee -a "$LOG" > /dev/null
+  confere_i6 "$SERVIDOR_PID" || { registra "SEM PROVA $S: I6 o PID do servidor nao aparece na lista de processos de computacao da placa, ou a VRAM nao passou da base B"; RC=3; derruba; return; }
+  registra "I6 $S: PID do servidor na lista de processos de computacao da placa, VRAM acima da base B"
   for seq in $(seq 0 "$N"); do
     if [ "$seq" = 0 ]; then descarta=1; ids=$IDS_DESCARTE; else descarta=0; ids=$IDS_MEDIDA; fi
     rest=$(restante); [ "$rest" -gt 15 ] || { registra "SEM PROVA $S: teto estourado antes do pedido $seq"; RC=3; break; }
@@ -198,7 +204,7 @@ serie() {
   derruba
   registra "== fim da serie $S"
 }
-# ordem fixa S1, S3, S2: a serie cara (token a token) por ultimo, um estouro do teto so a afeta
+# ordem fixa S1, S3, S2: a serie cara (ub 1) por ultimo, um estouro do teto so a afeta
 serie S1 "$N_S1" "${ARGS_S1[@]}"
 serie S3 "$N_S3" "${ARGS_S3[@]}"
 serie S2 "$N_S2" "${ARGS_S2[@]}"
