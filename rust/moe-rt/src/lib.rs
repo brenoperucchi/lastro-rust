@@ -30,6 +30,7 @@ pub mod lastro_servidor;
 pub mod model;
 pub mod motor;
 pub mod npy;
+pub mod orcamento_g4;
 pub mod perfil_bloco;
 pub mod pool;
 pub mod q8_gpu;
