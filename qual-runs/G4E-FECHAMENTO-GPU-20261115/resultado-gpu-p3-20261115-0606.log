@@ -1,0 +1,40 @@
+git HEAD: 6a2a13e1f7f18e9835a0591956c462a43d1546a4
+git status --porcelain (linhas): 126
+perfil: p3
+criterio sha256: 9b001b9716dc1627b11d431e4b4203ee50a3755040343d546149411b8546fb89
+roteiro sha256: 30c311b44daeb7f698699c303a25cc71aa766aacd378cd4b5d714787f7d77596
+groot: <dir>/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf 20230129536 bytes
+teste: gpu_g4e_p3 --ignored --nocapture --test-threads=1 (teto 600 s)
+placa: GPU-[uuid mascarado], NVIDIA GeForce RTX 3080 Ti, 370.00 W
+ocupacao (antes-do-stop): 1 processo(s) de computacao, 0 nao tolerado(s)
+voxtype inicial=active
+ocupacao (depois-do-stop): 0 processo(s) de computacao, 0 nao tolerado(s)
+memoria usada pela placa sem processo de computacao (base de outros): 2 MiB; total 12288 MiB
+binario sha256: 2c4c68bdee96e709d633f36e31921a3c17e168919a633046dc5157972a13ba59
+inicio 06:06:41
+
+running 1 test
+test gpu_g4e_p3 ... ORCAMENTO: vram_total=12746948608 kv=1342177280 estado_gdn=65863680 workspace=104146944 folga=1073741824 pouso=268435456 residente=5490602496 sobra_cache=7256346112 base_outros=2097152 ctx=32768
+CARGA: modelo na GPU em 2.0 s, pesos medidos 2636237312 bytes
+CACHE: orcamento 7256346112 bytes, alocado 7523598336 bytes (2251 slots do tamanho do expert da camada 0)
+PASSO p3 0: argmax gpu 735 dump 735 margem 3.4162; logits L2 3.672e-2 (limite 1.528e-1); logit_abs 1.236e0 (limite 2.333e0)
+PASSO p3 1: argmax gpu 1586 dump 1586 margem 3.0741; logits L2 4.948e-2 (limite 1.528e-1); logit_abs 7.990e-1 (limite 2.333e0)
+PASSO p3 2: argmax gpu 735 dump 735 margem 4.1441; logits L2 7.844e-2 (limite 1.528e-1); logit_abs 1.333e0 (limite 2.333e0)
+PASSO p3 3: argmax gpu 224094 dump 224094 margem 2.1364; logits L2 7.673e-2 (limite 1.528e-1); logit_abs 1.947e0 (limite 2.333e0)
+PASSO p3 4: argmax gpu 735 dump 735 margem 4.5169; logits L2 5.180e-2 (limite 1.528e-1); logit_abs 6.538e-1 (limite 2.333e0)
+VRAM: base_outros=2097152 u0=269418496 u1=4331601920 u2=11858280448 pico=11858280448 pico_processo=11856183296 sobrecusto_real=288306688 aux_do_modelo=17905152 (folga declarada 1073741824, workspace declarado 104146944)
+VRAM-CONTEXTO-CUDA: u0 - base_outros = 267321344 bytes
+VELOCIDADE-PREFILL-RELATO p3: primeiro token 4.733 s (frio); tokens 2..2217: 15.41 tok/s
+VRAM-RELATO: aux_do_modelo=17905152 (workspace declarado 104146944); sem limite
+VELOCIDADE p3: prefill 2217 tokens em 148.50 s = 14.93 tok/s; decode 4 passos em 0.28 s = 14.34 tok/s (mediana 67.3 ms/passo, primeiro 82.4 ms)
+VELOCIDADE-LIMITE: nenhum (medida registrada; ver CRITERIO.md seção 3)
+CACHE-METRICAS: Metricas { acessos: 710720, hits: 460549, misses: 250171, bypass: 247625, bytes_transferidos: 836155539456, despejos: 375, ondas: 0 }
+ARGMAX gpu: [735, 1586, 735, 224094, 735]
+CACHE-DIAGNOSTICO: Diagnostico { pools: [DiagPool { classe_bytes_por_item: 3342336, orcamento_do_pool_bytes: 7256346112, slots: 2171, ocupados: 2171, bytes_alocados: 7256211456 }], pouso_slots: 80, pouso_ocupados: 0, lotes_abertos: 0, pinos: 0 }
+VEREDITO: PASSA (p3: VRAM dentro do orçamento e logits dentro do limite D; velocidade só medida)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 151.66s
+
+teste rc=0 fim 06:09:13 (152 s desde o inicio)
+voxtype religado: active
