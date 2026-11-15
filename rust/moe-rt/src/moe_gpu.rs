@@ -1,0 +1,682 @@
+//! G4c: o bloco MoE do Qwen3.5 (`qwen35moe`, Groot) na GPU, em F32 nas ativações: roteador, top-k, normalização dos pesos, os `k` experts
+//! (gate/up/down Q8_0 vindos dos slots do [`CacheExperts`] do G3b, kernel Q8_0 do G1g), SwiGLU, soma ponderada, shared expert com porta
+//! sigmoide e a soma final. Plano e critério: `qual-runs/G4C-MOE-GPU-20261115/`.
+//!
+//! # Divisão entre GPU e host (decisão do G4c)
+//! - GPU: os logits do roteador (produto F32 `[n_expert, n_embd] x [n_embd]`), os produtos Q8_0 dos experts e do shared expert, `silu * up`,
+//!   a soma ponderada, a porta do shared expert (`sigmoid(dot(gate_inp_shexp, x))`) e a soma final.
+//! - Host: softmax dos logits, top-k (empate: o menor índice) e normalização dos pesos ([`decide`]), em F32, com as MESMAS contas de
+//!   `qwen35.rs` (cópias locais, provadas bit a bit contra o CPU no teste). O host precisa dos ids de qualquer jeito para pedir os experts ao
+//!   cache; assim o top-k é uma função determinística dos logits e a única diferença possível entre CPU e GPU na escolha dos experts vem dos
+//!   logits (o critério mede isso à parte, com a regra do quase-empate do G2a).
+//!
+//! # Cache
+//! [`com_lote`] pede o lote ao cache, confere cada entrada com [`CacheExperts::valida`], roda o trabalho e SEMPRE libera o lote, também no
+//! erro (se o cache recusar a liberação o lote volta dentro do erro, [`ErroMoeGpu::LiberarFalhou`]). Os experts são acumulados na ordem do
+//! top-k (a ordem do CPU); a entrada de cada expert é achada por `Entrada::expert()` (o lote lista os acertos primeiro).
+//!
+//! # Segurança
+//! Os kernels usam `unchecked_accesses`; as formas de tudo que eles tocam são fixadas na construção ([`DimsMoe::valida`]) e os buffers e
+//! pesos são campos PRIVADOS. [`Roteamento`] só se constrói por [`decide`] e é conferido de novo em [`MoeGpu::bloco`]. Divisões dos kernels são
+//! `/` (IEEE), nunca `true_div`. Aritmética de tamanhos com `checked_*`. A ordem das somas da GPU não é fixada; o critério mede o efeito.
+//!
+//! # Fora do escopo
+//! Velocidade (cada lançamento espera a stream), sobreposição de cópia com cálculo, desempenho do cache, prefill em lote, integração ao
+//! motor (G4d/G4e).
+#![allow(unsafe_code)]
+use crate::cache_experts::{CacheExperts, Dispositivo, DispositivoCuda, ErroCache, Lote};
+use crate::cache_sim::Fase;
+use crate::q8_gpu::{gemv_q8, gemv_q8_expert, LayoutExpert, Mat};
+use cuda_core::Stream;
+use cutile::prelude::*;
+use cutile::tensor::{PartitionMut, Reshape};
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+/// Colunas por passo do produto do roteador (o kernel percorre `n_embd / ROUTER_BK` fatias).
+pub const ROUTER_BK: usize = 256;
+/// Linhas por bloco do produto do roteador.
+pub const ROUTER_BM: usize = 8;
+
+#[cutile::module]
+pub mod moe_kernels {
+    use cutile::core::*;
+
+    /// `y[r] = sum_c W[r][c] * x[c]` em F32, `BM` linhas por bloco, colunas em `NK` fatias de `BK`. A soma por pista é sequencial nas fatias e a
+    /// redução das `BK` pistas é a do compilador (a ordem não é fixada).
+    #[cutile::entry(unchecked_accesses = true)]
+    unsafe fn moe_router<const BM: i32, const BK: i32, const NK: i32>(y: &mut Tensor<f32, { [BM] }>, w: &Tensor<f32, { [-1, -1] }>, x: &Tensor<f32, { [-1] }>) {
+        let pid: (i32, i32, i32) = get_tile_block_id();
+        let pw = w.partition(const_shape![BM, BK]);
+        let px = x.partition(const_shape![BK]);
+        let mut acc: Tile<f32, { [BM, BK] }> = constant(0.0f32, const_shape![BM, BK]);
+        for j in 0i32..NK {
+            let tw: Tile<f32, { [BM, BK] }> = pw.load([pid.0, j]);
+            let tx: Tile<f32, { [BK] }> = px.load([j]);
+            let tx: Tile<f32, { [1, BK] }> = tx.reshape(const_shape![1, BK]);
+            acc = acc + tw * tx.broadcast(const_shape![BM, BK]);
+        }
+        let r: Tile<f32, { [BM] }> = reduce_sum(acc, 1i32);
+        y.store(r.reshape(const_shape![BM]));
+    }
+
+    /// `out = silu(g) * u` com `silu(x) = x / (1 + exp(-x))` (divisão IEEE).
+    #[cutile::entry(unchecked_accesses = true)]
+    unsafe fn moe_silu_mul<const N: i32>(out: &mut Tensor<f32, { [N] }>, g: &Tensor<f32, { [-1] }>, u: &Tensor<f32, { [-1] }>) {
+        let tg: Tile<f32, { [N] }> = g.partition(const_shape![N]).load([0i32]);
+        let tu: Tile<f32, { [N] }> = u.partition(const_shape![N]).load([0i32]);
+        let one: Tile<f32, { [N] }> = constant(1.0f32, const_shape![N]);
+        out.store((tg / (one + exp(negf(tg)))) * tu);
+    }
+
+    /// `out = a + dn * w` (a soma ponderada de um expert; `w` é o peso normalizado do expert).
+    #[cutile::entry(unchecked_accesses = true)]
+    unsafe fn moe_acc<const N: i32>(out: &mut Tensor<f32, { [N] }>, a: &Tensor<f32, { [-1] }>, dn: &Tensor<f32, { [-1] }>, w: f32) {
+        let ta: Tile<f32, { [N] }> = a.partition(const_shape![N]).load([0i32]);
+        let td: Tile<f32, { [N] }> = dn.partition(const_shape![N]).load([0i32]);
+        out.store(ta + td * w.broadcast(const_shape![N]));
+    }
+
+    /// `out = sh * sigmoid(p)` com `p` o escalar de `porta` (tensor de um elemento): a porta do shared expert.
+    #[cutile::entry(unchecked_accesses = true)]
+    unsafe fn moe_porta<const N: i32>(out: &mut Tensor<f32, { [N] }>, sh: &Tensor<f32, { [-1] }>, porta: &Tensor<f32, { [-1] }>) {
+        let ts: Tile<f32, { [N] }> = sh.partition(const_shape![N]).load([0i32]);
+        let p: Tile<f32, { [1] }> = porta.partition(const_shape![1]).load([0i32]);
+        let p: f32 = tile_to_scalar(p.reshape(const_shape![]));
+        let pb: Tile<f32, { [N] }> = p.broadcast(const_shape![N]);
+        let one: Tile<f32, { [N] }> = constant(1.0f32, const_shape![N]);
+        out.store(ts * (one / (one + exp(negf(pb)))));
+    }
+
+    /// `out = a + b`.
+    #[cutile::entry(unchecked_accesses = true)]
+    unsafe fn moe_soma<const N: i32>(out: &mut Tensor<f32, { [N] }>, a: &Tensor<f32, { [-1] }>, b: &Tensor<f32, { [-1] }>) {
+        let ta: Tile<f32, { [N] }> = a.partition(const_shape![N]).load([0i32]);
+        let tb: Tile<f32, { [N] }> = b.partition(const_shape![N]).load([0i32]);
+        out.store(ta + tb);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Erros
+
+/// Erro do módulo: forma recusada no host, falha do cutile/CUDA, erro do cache ou liberação recusada (o lote volta no erro).
+#[derive(Debug)]
+pub enum ErroMoeGpu {
+    Forma(String),
+    Cuda(String),
+    Cache(ErroCache),
+    /// O cache recusou `liberar`; o lote é devolvido para o chamador levá-lo ao cache dono. `anterior` é o erro do trabalho, se houve.
+    LiberarFalhou { erro: ErroCache, lote: Lote, anterior: Option<String> },
+}
+
+impl std::fmt::Display for ErroMoeGpu {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ErroMoeGpu::Forma(m) => write!(f, "moe_gpu: {m}"),
+            ErroMoeGpu::Cuda(e) => write!(f, "moe_gpu: {e}"),
+            ErroMoeGpu::Cache(e) => write!(f, "moe_gpu: {e}"),
+            ErroMoeGpu::LiberarFalhou { erro, anterior, .. } => write!(f, "moe_gpu: o cache recusou liberar o lote ({erro}); erro anterior: {anterior:?}"),
+        }
+    }
+}
+
+impl std::error::Error for ErroMoeGpu {}
+
+fn cuda<E: std::fmt::Debug>(e: E) -> ErroMoeGpu {
+    ErroMoeGpu::Cuda(format!("{e:?}"))
+}
+
+fn forma(m: impl Into<String>) -> ErroMoeGpu {
+    ErroMoeGpu::Forma(m.into())
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Dimensões
+
+/// Dimensões do bloco MoE (lidas do GGUF pelo chamador; Groot: 2048, 128 experts, 8 usados, 512 por expert).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DimsMoe {
+    pub n_embd: usize,
+    pub n_expert: usize,
+    pub n_usados: usize,
+    pub n_ff_exp: usize,
+    pub n_ff_shexp: usize,
+}
+
+impl DimsMoe {
+    /// Confere o que os kernels e o host supõem; erro (nunca pânico) se não vale.
+    pub fn valida(&self) -> Result<(), ErroMoeGpu> {
+        let p2 = |v: usize| v > 0 && v.is_power_of_two();
+        if !p2(self.n_embd) || !p2(self.n_ff_exp) || !p2(self.n_ff_shexp) {
+            return Err(forma(format!("n_embd {}, n_ff_exp {} e n_ff_shexp {} precisam ser potências de dois (o tile do kernel)", self.n_embd, self.n_ff_exp, self.n_ff_shexp)));
+        }
+        if self.n_embd < ROUTER_BK || self.n_embd % ROUTER_BK != 0 || self.n_ff_exp % 32 != 0 || self.n_ff_shexp % 32 != 0 || self.n_embd % 32 != 0 {
+            return Err(forma(format!("n_embd {} precisa ser múltiplo de {ROUTER_BK}; n_ff_* múltiplos de 32 (blocos Q8_0)", self.n_embd)));
+        }
+        if self.n_expert == 0 || self.n_expert % ROUTER_BM != 0 {
+            return Err(forma(format!("n_expert {} precisa ser múltiplo de {ROUTER_BM}", self.n_expert)));
+        }
+        if self.n_usados == 0 || self.n_usados > self.n_expert {
+            return Err(forma(format!("n_usados {} fora de 1..={}", self.n_usados, self.n_expert)));
+        }
+        if self.n_expert > (1 << 20) || self.n_embd > (1 << 20) || self.n_ff_exp > (1 << 20) || self.n_ff_shexp > (1 << 20) {
+            return Err(forma("dimensão grande demais (limite 2^20)"));
+        }
+        self.bytes_pesos().ok_or_else(|| forma("bytes dos pesos transbordam"))?;
+        Ok(())
+    }
+
+    /// `(bytes do roteador F32, bytes da porta F32, bytes de gate/up do shared, bytes do down do shared)`; `None` se transborda.
+    fn bytes_pesos(&self) -> Option<(usize, usize, usize, usize)> {
+        let router = self.n_expert.checked_mul(self.n_embd)?.checked_mul(4)?;
+        let porta = self.n_embd.checked_mul(4)?;
+        let gu = self.n_ff_shexp.checked_mul(self.n_embd / 32)?.checked_mul(34)?;
+        let dn = self.n_embd.checked_mul(self.n_ff_shexp / 32)?.checked_mul(34)?;
+        // as matrizes do shared expert passam pelo kernel Q8_0 com índices de byte `i32`
+        if gu > i32::MAX as usize || dn > i32::MAX as usize {
+            return None;
+        }
+        Some((router, porta, gu, dn))
+    }
+
+    /// Layout do slot de um expert (`gate`, `up`, `down` contíguos).
+    pub fn layout(&self) -> LayoutExpert {
+        LayoutExpert { hidden: self.n_embd, inter: self.n_ff_exp }
+    }
+
+    /// Bytes de VRAM dos pesos de UMA camada que o módulo guarda (roteador, porta e as três matrizes do shared expert).
+    pub fn bytes_vram_pesos(&self) -> Option<usize> {
+        let (r, p, gu, dn) = self.bytes_pesos()?;
+        r.checked_add(p)?.checked_add(gu.checked_mul(2)?)?.checked_add(dn)
+    }
+
+    /// Bytes de VRAM do rascunho (todos os tensores F32 de [`MoeRascunho`]).
+    pub fn bytes_rascunho(&self) -> Option<usize> {
+        let (e, f, s) = (self.n_embd, self.n_ff_exp, self.n_ff_shexp);
+        // x, logits, g, u, h, dn, acc_a, acc_b, sg, su, sh, shd, porta, shg, out
+        let soma = [e, self.n_expert, f, f, f, e, e, e, s, s, s, e, 1, e, e].iter().try_fold(0usize, |a, &v| a.checked_add(v))?;
+        soma.checked_mul(4)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Decisão do roteador no host (as contas de `qwen35.rs::ffn_impl`, fora do modo emulado)
+
+/// Probabilidades, ids e pesos normalizados de um token.
+#[derive(Clone, Debug)]
+pub struct Roteamento {
+    probs: Vec<f32>,
+    ids: Vec<usize>,
+    pesos: Vec<f32>,
+}
+
+impl Roteamento {
+    /// Softmax dos logits, `[n_expert]`.
+    pub fn probs(&self) -> &[f32] {
+        &self.probs
+    }
+    /// Os `n_usados` experts escolhidos, em ordem decrescente de probabilidade (empate: o menor índice primeiro).
+    pub fn ids(&self) -> &[usize] {
+        &self.ids
+    }
+    /// Pesos normalizados, um por id.
+    pub fn pesos(&self) -> &[f32] {
+        &self.pesos
+    }
+}
+
+/// Cópia local de `qwen35.rs::softmax`: máximo, `exp(x - max)`, soma em f64, inverso em f64 convertido para f32.
+fn softmax(x: &mut [f32]) {
+    let mx = x.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+    let mut soma = 0f64;
+    for v in x.iter_mut() {
+        *v = (*v - mx).exp();
+        soma += *v as f64;
+    }
+    let inv = (1.0 / soma) as f32;
+    for v in x.iter_mut() {
+        *v *= inv;
+    }
+}
+
+/// Dos logits do roteador (`[n_expert]`, finitos) ao top-`n_usados`: softmax, ordenação decrescente com desempate pelo menor índice, soma dos
+/// pesos em F32 (mínimo `6,103515625e-5`) e divisão IEEE.
+pub fn decide(logits: &[f32], n_usados: usize) -> Result<Roteamento, ErroMoeGpu> {
+    if logits.is_empty() || n_usados == 0 || n_usados > logits.len() {
+        return Err(forma(format!("decide: {} logits e {n_usados} usados", logits.len())));
+    }
+    if let Some(i) = logits.iter().position(|v| !v.is_finite()) {
+        return Err(forma(format!("decide: logit não finito no índice {i}")));
+    }
+    let mut probs = logits.to_vec();
+    softmax(&mut probs);
+    if let Some(i) = probs.iter().position(|v| !v.is_finite()) {
+        return Err(forma(format!("decide: probabilidade não finita no índice {i}")));
+    }
+    let mut ordem: Vec<usize> = (0..probs.len()).collect();
+    ordem.sort_by(|&a, &b| probs[b].partial_cmp(&probs[a]).unwrap_or(std::cmp::Ordering::Equal).then(a.cmp(&b)));
+    let ids: Vec<usize> = ordem[..n_usados].to_vec();
+    let mut pesos: Vec<f32> = ids.iter().map(|&i| probs[i]).collect();
+    let soma = pesos.iter().sum::<f32>().max(6.103515625e-5);
+    pesos.iter_mut().for_each(|p| *p /= soma);
+    Ok(Roteamento { probs, ids, pesos })
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Cache: pedir, conferir, trabalhar, liberar sempre
+
+/// Pede `experts` da `camada` ao cache, confere as entradas, roda `trabalho` e libera o lote em QUALQUER saída (sucesso ou erro do trabalho).
+/// O `trabalho` tem de ter esperado todos os lançamentos que leem o lote antes de devolver (o `liberar` do cache é só contabilidade no host).
+/// Um panic do `trabalho` não é capturado (o lote ficaria preso; os kernels deste módulo não entram em pânico).
+pub fn com_lote<D: Dispositivo, R>(
+    cache: &mut CacheExperts<D>,
+    camada: usize,
+    experts: &[usize],
+    fase: Fase,
+    geracao: u64,
+    trabalho: impl FnOnce(&Lote) -> Result<R, ErroMoeGpu>,
+) -> Result<R, ErroMoeGpu> {
+    let lote = cache.pedir(camada, experts, fase, geracao).map_err(ErroMoeGpu::Cache)?;
+    let r = if lote.entradas().len() != experts.len() || lote.entradas().iter().any(|e| !cache.valida(e)) {
+        Err(forma("o lote devolvido pelo cache não bate com o pedido ou tem entrada inválida"))
+    } else {
+        trabalho(&lote)
+    };
+    match cache.liberar(lote) {
+        Ok(()) => r,
+        Err((erro, lote)) => Err(ErroMoeGpu::LiberarFalhou { erro, lote, anterior: r.err().map(|e| e.to_string()) }),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// GPU
+
+fn sobe(s: &Arc<Stream>, v: &[f32], dims: &[usize]) -> Result<Tensor<f32>, ErroMoeGpu> {
+    let t = api::copy_host_vec_to_device(&Arc::new(v.to_vec())).sync_on(s).map_err(cuda)?;
+    if dims.len() == 1 {
+        Ok(t)
+    } else {
+        t.reshape(dims).map_err(cuda)
+    }
+}
+
+fn baixa(s: &Arc<Stream>, t: &Tensor<f32>, n: usize) -> Result<Vec<f32>, ErroMoeGpu> {
+    let total: usize = t.shape().iter().map(|&v| v as usize).product();
+    if n == 0 {
+        return Ok(Vec::new());
+    }
+    if n > total {
+        return Err(forma(format!("leitura de {n} floats de um tensor de {total}")));
+    }
+    let tmp = api::zeros::<f32>(&[n]).sync_on(s).map_err(cuda)?;
+    // SAFETY: `tmp` tem `n` floats e `t` tem `total >= n`; a cópia é na mesma stream e o `sync_on` abaixo espera.
+    unsafe { cuda_core::memcpy_dtod_async::<f32>(tmp.device_pointer().cu_deviceptr() as u64, t.device_pointer().cu_deviceptr() as u64, n, s).map_err(cuda)? };
+    api::copy_device_to_host_vec(&Arc::new(tmp)).sync_on(s).map_err(cuda)
+}
+
+fn zeros(s: &Arc<Stream>, n: usize) -> Result<Tensor<f32>, ErroMoeGpu> {
+    api::zeros::<f32>(&[n]).sync_on(s).map_err(cuda)
+}
+
+fn finito(v: &[f32]) -> bool {
+    v.iter().all(|x| x.is_finite())
+}
+
+/// Pesos de uma camada MoE no layout do GGUF: roteador `[n_expert][n_embd]` (F32), porta do shared expert `[n_embd]` (F32) e as três matrizes
+/// Q8_0 do shared expert (gate e up `n_ff_shexp` linhas de `n_embd`, down `n_embd` linhas de `n_ff_shexp`).
+pub struct PesosMoe<'a> {
+    pub router: &'a [f32],
+    pub gate_inp_shexp: &'a [f32],
+    pub gate_shexp: &'a [u8],
+    pub up_shexp: &'a [u8],
+    pub down_shexp: &'a [u8],
+}
+
+/// Saídas de um token (cópias no host).
+#[derive(Clone, Debug)]
+pub struct SaidasMoe {
+    /// Soma ponderada dos experts (`lastro.ffn_moe_out`).
+    pub moe_out: Vec<f32>,
+    /// Shared expert vezes a porta (`ffn_shexp_gated`).
+    pub shexp_gated: Vec<f32>,
+    /// `moe_out + shexp_gated` (`ffn_out`).
+    pub ffn_out: Vec<f32>,
+}
+
+/// Rascunho dos lançamentos (um por motor, compartilhável entre as camadas: cada passo o usa e termina antes do próximo). Campos privados.
+pub struct MoeRascunho {
+    x: Tensor<f32>,
+    logits: Tensor<f32>,
+    g: Tensor<f32>,
+    u: Tensor<f32>,
+    h: Tensor<f32>,
+    dn: Tensor<f32>,
+    acc_a: Tensor<f32>,
+    acc_b: Tensor<f32>,
+    sg: Tensor<f32>,
+    su: Tensor<f32>,
+    sh: Tensor<f32>,
+    shd: Tensor<f32>,
+    porta: Tensor<f32>,
+    shg: Tensor<f32>,
+    out: Tensor<f32>,
+    d: DimsMoe,
+}
+
+impl MoeRascunho {
+    pub fn novo(s: &Arc<Stream>, d: DimsMoe) -> Result<Self, ErroMoeGpu> {
+        d.valida()?;
+        let (e, f, sx) = (d.n_embd, d.n_ff_exp, d.n_ff_shexp);
+        Ok(Self {
+            x: zeros(s, e)?,
+            logits: zeros(s, d.n_expert)?,
+            g: zeros(s, f)?,
+            u: zeros(s, f)?,
+            h: zeros(s, f)?,
+            dn: zeros(s, e)?,
+            acc_a: zeros(s, e)?,
+            acc_b: zeros(s, e)?,
+            sg: zeros(s, sx)?,
+            su: zeros(s, sx)?,
+            sh: zeros(s, sx)?,
+            shd: zeros(s, e)?,
+            porta: zeros(s, 1)?,
+            shg: zeros(s, e)?,
+            out: zeros(s, e)?,
+            d,
+        })
+    }
+}
+
+/// Uma camada MoE na GPU: o roteador, a porta e o shared expert (os experts vêm do cache). Campos privados.
+pub struct MoeGpu {
+    d: DimsMoe,
+    camada: usize,
+    router: Tensor<f32>,
+    porta_w: Tensor<f32>,
+    gate_sh: Tensor<u8>,
+    up_sh: Tensor<u8>,
+    down_sh: Tensor<u8>,
+}
+
+impl MoeGpu {
+    /// Sobe os pesos da camada `camada` (o índice que o cache usa para os experts desta camada).
+    pub fn novo(s: &Arc<Stream>, d: DimsMoe, camada: usize, w: &PesosMoe) -> Result<Self, ErroMoeGpu> {
+        d.valida()?;
+        let (_, _, gu, dn) = d.bytes_pesos().ok_or_else(|| forma("bytes dos pesos transbordam"))?;
+        let rtam = d.n_expert.checked_mul(d.n_embd).ok_or_else(|| forma("roteador transborda"))?;
+        if w.router.len() != rtam || w.gate_inp_shexp.len() != d.n_embd {
+            return Err(forma(format!("roteador com {} valores (esperado {rtam}) ou porta com {} (esperado {})", w.router.len(), w.gate_inp_shexp.len(), d.n_embd)));
+        }
+        if !finito(w.router) || !finito(w.gate_inp_shexp) {
+            return Err(forma("peso do roteador ou da porta não finito"));
+        }
+        for (nome, b, esp) in [("gate_shexp", w.gate_shexp, gu), ("up_shexp", w.up_shexp, gu), ("down_shexp", w.down_shexp, dn)] {
+            if b.len() != esp {
+                return Err(forma(format!("{nome} com {} bytes, esperado {esp}", b.len())));
+            }
+        }
+        let bytes = |b: &[u8]| api::copy_host_vec_to_device(&Arc::new(b.to_vec())).sync_on(s).map_err(cuda);
+        Ok(Self {
+            d,
+            camada,
+            router: sobe(s, w.router, &[d.n_expert, d.n_embd])?,
+            porta_w: sobe(s, w.gate_inp_shexp, &[1, d.n_embd])?,
+            gate_sh: bytes(w.gate_shexp)?,
+            up_sh: bytes(w.up_shexp)?,
+            down_sh: bytes(w.down_shexp)?,
+        })
+    }
+
+    pub fn dims(&self) -> DimsMoe {
+        self.d
+    }
+
+    pub fn camada(&self) -> usize {
+        self.camada
+    }
+
+    fn confere_x(&self, scr: &MoeRascunho, xn: &[f32]) -> Result<(), ErroMoeGpu> {
+        if scr.d != self.d {
+            return Err(forma("rascunho de outras dimensões"));
+        }
+        if xn.len() != self.d.n_embd {
+            return Err(forma(format!("entrada com {} valores, esperado {}", xn.len(), self.d.n_embd)));
+        }
+        if !finito(xn) {
+            return Err(forma("entrada não finita"));
+        }
+        Ok(())
+    }
+
+    /// Logits do roteador (`[n_expert]`) do `xn` (a entrada já normalizada por `attn_post_norm`).
+    pub fn logits(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, xn: &[f32]) -> Result<Vec<f32>, ErroMoeGpu> {
+        self.confere_x(scr, xn)?;
+        let d = self.d;
+        scr.x = sobe(s, xn, &[d.n_embd])?;
+        let gen = vec![ROUTER_BM.to_string(), ROUTER_BK.to_string(), (d.n_embd / ROUTER_BK).to_string()];
+        // SAFETY: `unchecked_accesses`; `router` é `[n_expert, n_embd]` (fixado em `novo`), `x` tem `n_embd`, `logits` tem `n_expert` (múltiplo de
+        // `ROUTER_BM`, `n_embd` múltiplo de `ROUTER_BK`: `valida`); campos privados; o lançamento espera a stream.
+        unsafe {
+            moe_kernels::moe_router((&mut scr.logits).partition([ROUTER_BM]), &self.router, &scr.x).generics(gen).sync_on(s).map_err(cuda)?;
+        }
+        baixa(s, &scr.logits, d.n_expert)
+    }
+
+    /// Roteador completo de um token: logits na GPU, depois [`decide`] no host.
+    pub fn roteia(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, xn: &[f32]) -> Result<Roteamento, ErroMoeGpu> {
+        let l = self.logits(s, scr, xn)?;
+        decide(&l, self.d.n_usados)
+    }
+
+    /// Os experts do roteamento (pelo cache), o shared expert, a porta e a soma, para o `xn` (enviado ao rascunho de novo a cada chamada).
+    /// Cada lançamento espera a stream. O lote do cache é liberado em qualquer saída.
+    /// Só aceita o cache com o dispositivo CUDA REAL: os endereços dos slots vão para kernels `unsafe` que não conferem limites, e um
+    /// backend simulado (`Dispositivo` é um trait seguro) devolveria endereços que não são de device (achado P1 da revisão 226).
+    ///
+    /// ```compile_fail
+    /// use moe_rt::cache_experts::{CacheExperts, Dispositivo, ErroCache};
+    /// use moe_rt::cache_sim::Fase;
+    /// use moe_rt::moe_gpu::{MoeGpu, MoeRascunho};
+    /// struct Falso;
+    /// impl Dispositivo for Falso {
+    ///     fn alocar(&mut self, _: u64) -> Result<u64, ErroCache> { Ok(0) }
+    ///     fn staging_bytes(&self) -> u64 { 0 }
+    ///     fn copiar_para_device(&mut self, _: u64, _: &[&[u8]]) -> Result<(), ErroCache> { Ok(()) }
+    ///     fn sincronizar(&mut self) -> Result<(), ErroCache> { Ok(()) }
+    ///     fn ler_device(&mut self, _: u64, _: &mut [u8]) -> Result<(), ErroCache> { Ok(()) }
+    /// }
+    /// fn f(g: &MoeGpu, s: &std::sync::Arc<cuda_core::Stream>, r: &mut MoeRascunho, c: &mut CacheExperts<Falso>, x: &[f32]) {
+    ///     let _ = g.passo(s, r, c, x, Fase::Decode, 0);
+    /// }
+    /// ```
+    ///
+    /// O mesmo cache com o backend simulado continua aceito por [`com_lote`] (a prova de que o erro acima vem do tipo do dispositivo):
+    ///
+    /// ```no_run
+    /// use moe_rt::cache_experts::{CacheExperts, Dispositivo, ErroCache};
+    /// use moe_rt::cache_sim::Fase;
+    /// use moe_rt::moe_gpu::com_lote;
+    /// struct Falso;
+    /// impl Dispositivo for Falso {
+    ///     fn alocar(&mut self, _: u64) -> Result<u64, ErroCache> { Ok(0) }
+    ///     fn staging_bytes(&self) -> u64 { 0 }
+    ///     fn copiar_para_device(&mut self, _: u64, _: &[&[u8]]) -> Result<(), ErroCache> { Ok(()) }
+    ///     fn sincronizar(&mut self) -> Result<(), ErroCache> { Ok(()) }
+    ///     fn ler_device(&mut self, _: u64, _: &mut [u8]) -> Result<(), ErroCache> { Ok(()) }
+    /// }
+    /// fn f(c: &mut CacheExperts<Falso>) {
+    ///     let _ = com_lote(c, 0, &[0], Fase::Decode, 0, |_| Ok(()));
+    /// }
+    /// ```
+    #[allow(clippy::too_many_arguments)]
+    pub fn bloco(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, cache: &mut CacheExperts<DispositivoCuda>, xn: &[f32], rot: &Roteamento, fase: Fase, geracao: u64) -> Result<SaidasMoe, ErroMoeGpu> {
+        self.confere_x(scr, xn)?;
+        let d = self.d;
+        if rot.ids.len() != d.n_usados || rot.pesos.len() != d.n_usados || !finito(&rot.pesos) {
+            return Err(forma("roteamento com tamanho errado ou pesos não finitos"));
+        }
+        let mut vistos = BTreeSet::new();
+        if rot.ids.iter().any(|&e| e >= d.n_expert || !vistos.insert(e)) {
+            return Err(forma("roteamento com expert fora do intervalo ou repetido"));
+        }
+        let fonte = cache.fonte().clone();
+        if self.camada >= fonte.n_camadas() || fonte.n_experts() != d.n_expert || fonte.layout(self.camada) != d.layout() {
+            return Err(forma(format!("o cache não bate com a camada {} (experts, layout ou camadas)", self.camada)));
+        }
+        scr.x = sobe(s, xn, &[d.n_embd])?;
+        scr.acc_a = zeros(s, d.n_embd)?;
+        let lay = d.layout();
+        let camada = self.camada;
+        let r = com_lote(cache, camada, &rot.ids, fase, geracao, |lote| {
+            let r = self.experts(s, scr, lote, rot, lay);
+            if r.is_err() {
+                // SAFETY: só espera a stream; lançamentos pendentes não podem ler o slot depois do `liberar`.
+                let _ = unsafe { s.synchronize() };
+            }
+            r
+        });
+        if r.is_err() {
+            // SAFETY: idem; também cobre o erro do próprio pedido.
+            let _ = unsafe { s.synchronize() };
+        }
+        r?;
+        let r = self.shared(s, scr);
+        if r.is_err() {
+            // SAFETY: só espera a stream.
+            let _ = unsafe { s.synchronize() };
+        }
+        r?;
+        let n = d.n_embd;
+        // SAFETY: `unchecked_accesses`; `out`, `acc_a` e `shg` têm `n_embd` floats (rascunho validado), N = `n_embd` potência de dois; espera a stream.
+        let r = unsafe { moe_kernels::moe_soma((&mut scr.out).partition([n]), &scr.acc_a, &scr.shg).generics(vec![n.to_string()]).sync_on(s).map_err(cuda) };
+        r?;
+        Ok(SaidasMoe { moe_out: baixa(s, &scr.acc_a, n)?, shexp_gated: baixa(s, &scr.shg, n)?, ffn_out: baixa(s, &scr.out, n)? })
+    }
+
+    /// Roteador e bloco de um token (o caminho real). Devolve o roteamento junto das saídas.
+    #[allow(clippy::too_many_arguments)]
+    pub fn passo(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, cache: &mut CacheExperts<DispositivoCuda>, xn: &[f32], fase: Fase, geracao: u64) -> Result<(Roteamento, SaidasMoe), ErroMoeGpu> {
+        let rot = self.roteia(s, scr, xn)?;
+        let out = self.bloco(s, scr, cache, xn, &rot, fase, geracao)?;
+        Ok((rot, out))
+    }
+
+    /// Os `n_usados` experts, na ordem do top-k, acumulando em `acc_a` (ping-pong com `acc_b`).
+    fn experts(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert) -> Result<(), ErroMoeGpu> {
+        let d = self.d;
+        let (n, f) = (d.n_embd, d.n_ff_exp);
+        for (slot, &e) in rot.ids.iter().enumerate() {
+            let ent = lote.entradas().iter().find(|en| en.expert() == e).ok_or_else(|| forma(format!("o lote não tem o expert {e}")))?;
+            if ent.camada() != self.camada || ent.addr() % 2 != 0 {
+                return Err(forma(format!("entrada do expert {e}: camada {} ou endereço {:#x} inválidos", ent.camada(), ent.addr())));
+            }
+            // SAFETY (todos os lançamentos): o slot tem os bytes de um expert inteiro (`bytes_expert`, layout conferido em `bloco`), a entrada foi
+            // validada por `com_lote` e fica em uso até o `liberar` que vem DEPOIS de o trabalho esperar a stream; formas dos tensores fixadas na
+            // construção; `unchecked_accesses`: tamanhos de tile potências de dois e múltiplos conferidos em `valida`.
+            unsafe {
+                gemv_q8_expert(s, ent.addr(), lay, 0, Mat::Gate, &scr.x, &mut scr.g).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+                gemv_q8_expert(s, ent.addr(), lay, 0, Mat::Up, &scr.x, &mut scr.u).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+                moe_kernels::moe_silu_mul((&mut scr.h).partition([f]), &scr.g, &scr.u).generics(vec![f.to_string()]).sync_on(s).map_err(cuda)?;
+                gemv_q8_expert(s, ent.addr(), lay, 0, Mat::Down, &scr.h, &mut scr.dn).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+                moe_kernels::moe_acc((&mut scr.acc_b).partition([n]), &scr.acc_a, &scr.dn, rot.pesos[slot]).generics(vec![n.to_string()]).sync_on(s).map_err(cuda)?;
+            }
+            std::mem::swap(&mut scr.acc_a, &mut scr.acc_b);
+        }
+        Ok(())
+    }
+
+    /// Shared expert com a porta: `shg = down(silu(gate x) * up x) * sigmoid(dot(porta, x))`.
+    fn shared(&self, s: &Arc<Stream>, scr: &mut MoeRascunho) -> Result<(), ErroMoeGpu> {
+        let d = self.d;
+        let (n, sx) = (d.n_embd, d.n_ff_shexp);
+        let addr = |t: &Tensor<u8>| t.device_pointer().cu_deviceptr() as u64;
+        let gen = vec![ROUTER_BM.to_string(), ROUTER_BK.to_string(), (n / ROUTER_BK).to_string()];
+        // SAFETY: as três matrizes têm exatamente os bytes que `novo` conferiu (`n_ff_shexp x n_embd` e `n_embd x n_ff_shexp` em Q8_0, cabem em
+        // 2 GiB) e vivem em `self`; os endereços de `cudaMalloc` são alinhados; x/g/u/h/sh têm as formas do rascunho; espera a stream a cada passo.
+        unsafe {
+            gemv_q8(s, addr(&self.gate_sh), sx, n, &scr.x, &mut scr.sg).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            gemv_q8(s, addr(&self.up_sh), sx, n, &scr.x, &mut scr.su).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            moe_kernels::moe_silu_mul((&mut scr.sh).partition([sx]), &scr.sg, &scr.su).generics(vec![sx.to_string()]).sync_on(s).map_err(cuda)?;
+            gemv_q8(s, addr(&self.down_sh), n, sx, &scr.sh, &mut scr.shd).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            // a porta é uma linha só do mesmo produto F32 do roteador (`BM` = 1)
+            moe_kernels::moe_router((&mut scr.porta).partition([1]), &self.porta_w, &scr.x).generics(vec!["1".to_string(), ROUTER_BK.to_string(), gen[2].clone()]).sync_on(s).map_err(cuda)?;
+            moe_kernels::moe_porta((&mut scr.shg).partition([n]), &scr.shd, &scr.porta).generics(vec![n.to_string()]).sync_on(s).map_err(cuda)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn groot() -> DimsMoe {
+        DimsMoe { n_embd: 2048, n_expert: 128, n_usados: 8, n_ff_exp: 512, n_ff_shexp: 512 }
+    }
+
+    #[test]
+    fn dimensoes_do_groot_e_bytes() {
+        let d = groot();
+        d.valida().unwrap();
+        assert_eq!(d.bytes_vram_pesos(), Some(128 * 2048 * 4 + 2048 * 4 + 3 * (512 * 64 * 34)));
+        assert_eq!(d.layout().bytes_expert().unwrap(), 3 * 512 * 64 * 34);
+        assert_eq!(d.bytes_rascunho(), Some(4 * (7 * 2048 + 128 + 3 * 512 + 3 * 512 + 1)));
+    }
+
+    #[test]
+    fn dimensoes_recusadas_sem_panic() {
+        let g = groot();
+        for d in [
+            DimsMoe { n_embd: 0, ..g },
+            DimsMoe { n_embd: 1000, ..g },
+            DimsMoe { n_embd: 128, ..g },
+            DimsMoe { n_expert: 0, ..g },
+            DimsMoe { n_expert: 12, ..g },
+            DimsMoe { n_usados: 0, ..g },
+            DimsMoe { n_usados: 129, ..g },
+            DimsMoe { n_ff_exp: 48, ..g },
+            DimsMoe { n_ff_shexp: 0, ..g },
+            DimsMoe { n_embd: 1 << 30, ..g },
+            DimsMoe { n_expert: usize::MAX - 7, ..g },
+        ] {
+            assert!(d.valida().is_err(), "{d:?}");
+        }
+        let _ = DimsMoe { n_embd: 1 << 40, n_expert: usize::MAX / 2 + 8, ..g }.bytes_vram_pesos();
+    }
+
+    #[test]
+    fn decide_ordena_com_desempate_pelo_menor_indice_e_normaliza() {
+        let mut logits = vec![0f32; 16];
+        logits[5] = 3.0;
+        logits[2] = 3.0; // empate com o 5: o índice 2 vem antes
+        logits[9] = 2.0;
+        let r = decide(&logits, 3).unwrap();
+        assert_eq!(r.ids(), &[2, 5, 9]);
+        let soma: f32 = r.pesos().iter().sum();
+        assert!((soma - 1.0).abs() < 1e-6);
+        assert_eq!(r.pesos()[0].to_bits(), r.pesos()[1].to_bits());
+        assert!((r.probs().iter().map(|&p| p as f64).sum::<f64>() - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn decide_recusa_entradas_ruins() {
+        assert!(decide(&[], 1).is_err());
+        assert!(decide(&[1.0, 2.0], 0).is_err());
+        assert!(decide(&[1.0, 2.0], 3).is_err());
+        assert!(decide(&[1.0, f32::NAN], 1).is_err());
+        assert!(decide(&[f32::INFINITY, 0.0], 1).is_err());
+        assert!(decide(&[f32::NEG_INFINITY, 0.0], 1).is_err());
+    }
+
+    #[test]
+    fn decide_soma_zero_usa_o_piso_e_nao_divide_por_zero() {
+        // logits muito separados: o 2o colocado tem probabilidade 0 em F32; a soma dos pesos vale pelo menos o piso
+        let mut l = vec![-1000f32; 8];
+        l[3] = 0.0;
+        let r = decide(&l, 2).unwrap();
+        assert!(r.pesos().iter().all(|p| p.is_finite()));
+        assert_eq!(r.ids()[0], 3);
+    }
+}

@@ -30,6 +30,7 @@ pub mod hits;
 pub mod lastro_cli;
 pub mod lastro_servidor;
 pub mod model;
+pub mod moe_gpu;
 pub mod motor;
 pub mod npy;
 pub mod orcamento_g4;
