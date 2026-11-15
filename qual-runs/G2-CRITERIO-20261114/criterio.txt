@@ -1,0 +1,237 @@
+CRITERIO DO G2 CONGELADO ANTES DE QUALQUER RODADA DO MOTOR EM P3 OU P4: motor F32 do Groot (qwen35moe) em CPU contra o llama.cpp CPU
+Data do congelamento: 14/11/2026. Regras do Breno: DECISOES-F32.md (decisoes (a), (b), (c), de 14/11/2026). Plano: docs/PLANO-fase-modelo-maior-que-a-placa-20261114.md,
+secao 3, itens 1 a 6. Este arquivo, o analisador, a tabela de desvio, o prompt p4, os ids de p4, os digests da referencia e o script que gera o desvio
+estao em CRITERIO.sha256. As linhas que comecam com @ sao as constantes que o analisador le; o resto e texto.
+
+1. O QUE E COMPARADO
+1.1 Referencia: llama.cpp CPU do G-1 (identidade em qual-runs/G1-REFERENCIA-20261114/identidade-referencia.txt), dumps do g1-dump, os mesmos ids de token.
+1.2 Motor: moe_rt::qwen35_modelo::Modelo, caminho F32 (modo emulado DESLIGADO), Modelo::carrega (ate 8 threads), nada de ajuste depois de ver p3 ou p4.
+1.3 Casos. CALIBRACAO: p1 e p2 (ja usados; o desvio (ii)(b) e a calibracao CPU x CUDA vieram deles; nenhum numero de p1 ou p2 serve de aceitacao).
+    FINAIS: p3 (prompt longo, ~2,2 mil tokens, SO caminho F32; o modo emulado nao segue os caminhos de flash attention de contexto longo, n_kv >= 512 ou
+    N >= 64, entao NAO se aplica ao p3) e p4 (prompt novo, 37 tokens no tokenizador do Groot, prefill < 64 e n_kv < 512; texto em
+    qual-runs/G1-REFERENCIA-20261114/prompts/p4-final.txt, sha256 d1e3b315eae2c484ec03dcd24824907f69dfaaac59f2e0f8527f1184731799f1, escrito e congelado
+    antes de qualquer uso). Nenhum dump de p3 ou p4 foi comparado com o motor antes deste congelamento; os dumps de p3 e p4 foram so conferidos por cobertura.py.
+1.4 Sequencia forcada (item 2 do plano): o motor processa o prompt inteiro numa unica chamada (prefill) e depois 4 passos de decode, alimentados com o argmax do
+    llama.cpp de cada passo (ids-p3.txt, ids-p4.txt); 5 passos (0 a 4). No p4, alem disso, os mesmos 4 passos com o motor no modo emulado (item 5.4).
+1.5 Geracao livre (item 3 do plano; DECISAO A REGISTRAR para o Breno, ver 7): so em p4, greedy livre de 16 tokens com o motor F32
+    (Modelo::gera_greedy_detalhado) contra os 16 ids do llama.cpp CPU (ids-p4-livre16.txt, sequencia de decode do proprio llama.cpp). p3: SO prefill e os 4
+    passos forcados, sem geracao livre.
+
+2. METRICAS (todas calculadas pelo analisador, analisa-g2.py)
+2.1 Por camada N (0 a 39) e passo s: erro relativo L2 do l_out, definido como ||motor - ref||_2 / ||ref||_2, onde a norma e do TENSOR INTEIRO do passo
+    (todos os tokens do passo juntos; no prefill, todos os tokens do prompt), e o denominador e a norma ||ref||_2 do MESMO tensor e passo, em float64.
+    Se ||ref|| = 0: erro 0 so se o motor tambem for igual, senao infinito (reprova). Secundaria (so relato): abs maximo e L2 por token (deriva, 2.6).
+2.2 Correspondencia de camadas: l_out-N do motor com l_out-N do dump, N = 0..39 (a camada MTP, bloco 40, e ignorada). Camada 39 no passo 0: o dump so tem o ultimo
+    token (o llama.cpp corta antes da FFN); a comparacao usa so o ultimo token, nos dois lados.
+2.3 Logits (result_output, vocabulario inteiro, ultimo token do passo): L2 relativo (mesma definicao) e argmax, mais as margens top1 - top2 de cada lado.
+2.4 Roteamento: por camada, passo e token, o conjunto dos 8 experts do motor contra o do dump (comparacao de conjuntos, a ordem nao conta). No F32
+    e MEDIDO e RELATADO (contagens por camada; informativo no F32, estrito no emulado), nao reprova no F32 (decisao (a)); a LEITURA do top-k e obrigatoria nos dois modos. No modo emulado de p4 (5.4) e estrito.
+2.5 Tempo: segundos por token do motor (soma dos tempos de todos os passos sobre o total de tokens processados), lido de tempos.txt.
+2.6 Deriva com a posicao (so relato, nao reprova): no passo 0, L2 relativo POR TOKEN do l_out (camadas 0 a 38) e seu maximo e media sobre as camadas, por posicao
+    e por faixa de posicao (0-63, 64-255, 256-511, 512-1023, 1024-2047, 2048+). Obrigatorio reportar em p3; reportado tambem em p4.
+    ALERTA DE DERIVA (pre-registrado, NAO reprova; o relatorio imprime "ALERTA DE DERIVA" e o Breno decide antes de qualquer uso do resultado): (a) para alguma camada N
+    (0 a 38), o maximo por token numa faixa de posicao >= 512 (DERIVA_FAIXA_ALERTA) excede k2 x l2_rel_token_max(N), onde l2_rel_token_max(N) e a coluna do mesmo nome
+    do desvio-ii-b.tsv congelado (maior L2 relativo POR TOKEN do F32 contra o emulado em p1 e p2, mesma grandeza do que se compara); ou (b) a media da coluna
+    max_sobre_camadas na faixa 2048+ excede 2x (DERIVA_RAZAO_MEDIA) a da faixa 0-63. Motivo: a L2 do tensor inteiro dilui um defeito localizado em posicoes altas.
+    (A versao anterior comparava o maximo por token com limite(N), que e uma L2 do tensor inteiro: grandezas diferentes, disparava quase sempre.)
+    Referencia de norma zero na deriva: 0 so se o motor tambem for zero, senao infinito.
+
+3. O LIMITE POR CAMADA E PASSO (F32 contra llama.cpp), sem ambiguidade
+    limite(N) = max(atol, k * ruido_efetivo(N)) + k2 * desvio(N)
+  - O max leva SO atol e k * ruido_efetivo(N); o termo k2 * desvio(N) e SOMADO depois do max (formula do plano, secao 3, item 1(c)).
+  - ruido_efetivo(N) = ruido OFICIAL da calibracao CPU x CUDA v2 (qual-runs/G1-CALIBRACAO-CPU-CUDA-20261114/resultado-v2-20261114/RESULTADO.md, veredito
+    COMPLETO, secao "Ruido(i) por camada", coluna l2_rel: maximo sobre passos dos pares oficiais ngl16-p1 e ngl16-p2) da camada max(N, 26).
+    Para N < 26 usa-se o ruido da camada 26. Por que: a calibracao so mede ruido de backend nas camadas que rodaram na GPU (26 a 39); nas camadas 0 a 24 os dois
+    lados rodaram em CPU e deram diferenca zero por construcao (e a 25, de fronteira, e so informativa); nao existe ruido medido para elas. Usar o da camada
+    26, a primeira com ruido de backend medido, e uma escolha conservadora e simples (nao inventa ruido, nao deixa o termo em zero). Nessas camadas o limite
+    e dominado de qualquer modo por k2 * desvio(N), que e de ~26 a ~119 vezes maior que o ruido da 26.
+  - desvio(N) = desvio (ii)(b) da camada N: L2 relativo do l_out do motor F32 contra o MESMO motor no modo emulado (que reproduz o llama.cpp CPU bit a bit:
+    erro 0 em p1 e p2), tensor inteiro do passo, maximo sobre os 5 passos e sobre p1 e p2. Tabela: desvio-ii-b.tsv (gerada por tests/qwen35_desvio.rs).
+    A camada 39 usa so o ultimo token no passo 0, como em 2.2.
+  - Logits: limite_logits = max(atol, k * ruido_logits_l2) + k2 * desvio_logits, com ruido_logits_l2 = L2 relativo oficial dos logits (maximo sobre passos) e
+    desvio_logits da mesma tabela (linha logits).
+  - CONSTANTES (de ENGENHARIA, escolhidas ANTES de qualquer rodada em p3 ou p4 e NUNCA derivadas de um resultado dos casos finais):
+      atol = 1e-6 (L2 relativo, adimensional). E o piso para o caso de ruido zero. Mesma ordem de grandeza do limite de 1e-6 que o criterio v2 da calibracao
+        congelou para a camada de fronteira, e bem acima do erro de arredondamento de float32 de uma camada (~1e-7). Nenhuma camada chega perto dele: o limite real
+        tem ordem de 1e-1.
+      k = 1. O motor nao deve divergir do llama.cpp mais do que o proprio llama.cpp diverge entre dois backends dele; por isso o ruido de backend entra com
+        peso 1, sem margem extra.
+      k2 = 2. Margem de 2x sobre o desvio (ii)(b) medido em SO DOIS casos curtos (5 e 53 tokens). O desvio e uma medida de maximo em duas amostras, nao um limite
+        provado; o fator 2 cobre a variacao entre prompts que duas amostras nao mostram, sem folga sem fim.
+  - Limites da justificativa (declarados): (i) k e k2 sao escolhas, nao teoremas; (ii) o ruido e o desvio foram medidos em contexto curto (<= 57
+    tokens, p2 no passo 4); em p3 (~2,2 mil tokens) a deriva pode ser maior, e o criterio NAO tem termo de contexto: se o p3 reprovar por isso, vale o REPROVA
+    e o numero e relatado; NAO se muda constante depois de ver p3 ou p4; mudanca so por novo criterio versionado, com aval do Breno (como o v2 da calibracao);
+    (iii) na calibracao o motor F32 contra o llama.cpp e IGUAL ao desvio medido (o emulado e o llama.cpp bit a bit), logo a folga de pelo menos 2x que o
+    analisador mostra em p1 e p2 e propriedade da formula, nao validacao; a unica validacao e o que p3 e p4 derem; (iv) o ruido de backend e o de uma GPU
+    especifica (3080 Ti) nas camadas 26 a 39; outro hardware, outro ruido.
+    (v) o desvio (ii)(b) e medido com o MESMO caminho F32 que esta sob teste: um defeito do F32 ja presente em p1 e p2 (por exemplo em gemv_q8_0 com ativacao F32,
+    dot_f32, silu, a atencao F32, a soma dos pesos do roteador, a porta do shared expert) esta embutido no limite (multiplicado por k2) e NAO e detectavel por ele;
+    o criterio F32 so pega defeito que CRESCA de p1/p2 para p3/p4 alem de ~2x. A correcao do codigo que so o F32 executa se apoia nos testes anteriores, com as
+    tolerancias reais deles: G1c (rust/moe-rt/tests/quant_oraculo.rs e tests/quant_groot.rs: produto Q8_0 contra o oraculo do ggml, erro maximo <= 1e-6 nos dois) e G2a
+    (rust/moe-rt/tests/qwen35_camadas.rs: camada a camada contra o dump com entrada do dump, teto de SANIDADE de L2 0,05, que so pega algoritmo errado, mais a
+    versao emulada bit a bit). O teste estrito do emulado em p4 cobre so a estrutura comum
+    (ordem das operacoes, cache, roteamento, IMRoPE, GDN), nao os ramos que so o F32 usa. Uma checagem camada a camada com entrada tirada do dump em p4, independente do
+    desvio, FICA COMO PERGUNTA AO BRENO (PERGUNTAS-AO-BRENO-FASE-A-20261114.md) e nao faz parte deste criterio.
+  - Os valores (ruido por camada, desvio por camada, limites resultantes) estao nas linhas @ no fim deste arquivo; o analisador RECALCULA os limites pela
+    formula e recusa o criterio (SEM PROVA, codigo 4) se algum limite declarado diferir do recalculado ou se a tabela de desvio nao tiver o sha256 congelado.
+
+4. REGRA DO LOGIT (argmax)
+4.1 Argmax igual: sem regra. Empate de logits: fica o id menor.
+4.2 Argmax diferente so e ACEITO se a margem top1 - top2 do llama.cpp (logits do dump) for <= fator_margem * ruido_logits_abs E a margem top1 - top2 do motor tambem
+    for <= esse teto. fator_margem = 2 (como na regra de explicacao do v2: divergencia explicada se margem_ref <= 2 x erro absoluto dos logits) e ruido_logits_abs =
+    abs maximo OFICIAL dos logits da calibracao v2 (0,620213509). Teto da margem: 1,240427018. Fora disso: REPROVA "ARGMAX-FORA-DA-REGRA".
+4.3 No F32 vale tambem o limite de L2 dos logits (secao 3).
+
+5. O QUE REPROVA (qualquer um)
+5.1 NaN ou Inf em qualquer l_out ou logit do motor (NAO-FINITO). NaN/Inf na referencia = SEM PROVA.
+5.2 Qualquer camada N com L2 relativo > limite(N) em qualquer passo (CAMADA-ACIMA-DO-LIMITE); o analisador emite PASSA/REPROVA por camada e global.
+5.3 Logits com L2 relativo > limite_logits em qualquer passo; argmax divergente fora da regra 4 (LOGITS-ACIMA-DO-LIMITE, ARGMAX-FORA-DA-REGRA).
+5.4 MODO EMULADO em p4 (teste estrito, valida a arquitetura do motor; o item 6 do plano, "divergencia em margem larga e bug do roteador", vale SO aqui): com o motor
+    no modo emulado e o lote correto, ids do top-8 iguais aos do dump em todo token-camada, l_out e logits com erro EXATAMENTE 0 (bit a bit, como em p1 e p2),
+    argmax igual. Qualquer diferenca reprova (EMULADO-NAO-EXATO, ROTEAMENTO-DIVERGENTE, ARGMAX-DIVERGENTE). Nao se aplica a p3.
+5.5 No F32, trocas de expert NAO reprovam (decisao (a)); sao medidas e relatadas por camada. A divergencia de roteamento so aparece na reprovacao se vier junto de
+    camada ou logit fora do limite.
+5.6 Geracao livre (so p4, 1.5): ids iguais ate a primeira divergencia; a divergencia so vale se for quase-empate pela regra 4.2 (margem do llama.cpp e do motor naquele
+    passo <= teto). Divergencia em margem larga reprova (GERACAO-LIVRE). Depois da primeira divergencia a comparacao dos sufixos livres encerra (contextos
+    diferentes); relatar posicao, margens e tamanho do prefixo concordante.
+5.7 Tempo: media de segundos por token do motor F32 > 1,0 s/token (caso inteiro, prefill e decode) ou, no emulado, > 4,0 s/token. Sao TETOS FROUXOS de engenharia (10x os
+    ~0,10 a 0,12 s/token medidos no F32 e ~0,43 no emulado em p1 e p2), contra travamento e regressao grosseira; nao sao afirmacao de desempenho.
+5.8 SEM PROVA (codigo 4, nao e aprovacao): arquivo ausente, forma ou tipo diferente, prompt_ids diferente, criterio inconsistente e, nos DOIS modos:
+    - top-k (ffn_moe_topk) ausente, ilegivel ou incoerente em qualquer camada e passo: largura diferente de 8, quantidade de tokens diferente da do l_out, ids repetidos
+      num token ou fora de [0, 128); no emulado, tambem total de tokens-camada comparados igual a zero;
+    - ids.txt (referencia, motor e geracao livre): passos contiguos 0..n-1 (exatamente 5 na forcada, exatamente 16 na livre), ids >= 0, campos finitos, top1 >= top2,
+      margem >= 0 e igual a top1 - top2 dentro de 1e-3 (TOL_SERIALIZACAO_IDS: o texto tem 6 algarismos significativos, entao 1e-3 absorve o arredondamento e nada
+      mais); argmax e top1 coerentes com o result_output do mesmo passo (argmax com logit >= maximo - 1e-3 e top1 igual ao maximo dentro de 1e-3);
+    - tempos.txt: um registro por passo, sem duplicata, passos exatamente 0..4, tokens = numero de ids do prompt no passo 0 e 1 nos decodes, segundos finitos >= 0.
+      Dado de tempo valido e lento continua REPROVA (TEMPO).
+
+6. O QUE NAO ENTRA NO CRITERIO
+6.1 Sanidade de desenvolvimento do G2b (decisao (c)): teto de L2 de 0,5, margem de 0,1 para aceitar troca de argmax, margem de 2e-4 do roteador na fronteira 8o/9o,
+    "roteamento divergindo em menos da metade dos tokens-camada". Foram escolhidos olhando o p1 e ficam FORA.
+6.2 Perplexidade (item 4 do plano), velocidade (item 8), memoria e contexto longo alem do que esta em 1.3 e 2.6 (item 5: prefill em chunks e reset): entregas e criterios
+    proprios. A decisao sobre KV F32 contra F16 volta ao Breno com os numeros do p3.
+
+7. DECISAO A REGISTRAR (item 3 do plano, para o Breno)
+    Geracao livre: N = 16 tokens em p4 com o motor F32, contra o llama.cpp CPU, igual ate a primeira divergencia, e a divergencia so vale se for quase-empate pela regra 4.2
+    (nao e "limiar gravado de 0,1", que era sanidade do p1). p3: so prefill + 4 passos forcados.
+
+8. COMO RODAR (nenhuma rodada final foi feita)
+    Dump de cada lado em formato g1-dump; motor gravado por tests/qwen35_desvio.rs (funcao grava_dump_motor, hoje usada em p1 e p2) e pelo teste final (a criar, com este
+    mesmo formato). analisa-g2.py --criterio criterio.txt --desvio desvio-ii-b.tsv --ref <dump llama.cpp> --motor <dump motor> [--modo emulado]
+    [--livre-ref ids-p4-livre16.txt --livre-motor <ids do motor>] --deriva <arquivo>.
+
+ARQUIVO DE CONSTANTES (lidas por analisa-g2.py; a ordem nao importa)
+@N_CAMADAS 40
+@CAMADA_RUIDO_MIN 26
+@FATOR_MARGEM 2
+@TETO_S_TOKEN_F32 1
+@TETO_S_TOKEN_EMULADO 4
+@N_LIVRE 16
+@N_PASSOS 5
+@N_EXPERTS 128
+@TOL_SERIALIZACAO_IDS 0.001
+@DERIVA_FAIXA_ALERTA 512
+@DERIVA_RAZAO_MEDIA 2
+@P4_SHA256 d1e3b315eae2c484ec03dcd24824907f69dfaaac59f2e0f8527f1184731799f1
+@ATOL 1e-06
+@K 1
+@K2 2
+@RUIDO_LOGITS_L2 0.0350756895
+@RUIDO_LOGITS_ABS 0.620213509
+@RUIDO_L26 0.00208436973
+@RUIDO_L27 0.00538897239
+@RUIDO_L28 0.0069876281
+@RUIDO_L29 0.010669446
+@RUIDO_L30 0.0115615058
+@RUIDO_L31 0.0184953112
+@RUIDO_L32 0.0480343225
+@RUIDO_L33 0.0443271473
+@RUIDO_L34 0.0451811773
+@RUIDO_L35 0.0496421251
+@RUIDO_L36 0.0480352745
+@RUIDO_L37 0.0475561721
+@RUIDO_L38 0.0445778296
+@RUIDO_L39 0.0529193068
+@DESVIO_SHA256 400c4c5a98935af9ad2b7bb1d7235a2af6062e912f9ac912bbb03c4d8d62075f
+@DESVIO_L00 0.0322502483
+@DESVIO_L01 0.0300624887
+@DESVIO_L02 0.0267969557
+@DESVIO_L03 0.0393297351
+@DESVIO_L04 0.0609294819
+@DESVIO_L05 0.0574039145
+@DESVIO_L06 0.0460310397
+@DESVIO_L07 0.0609465184
+@DESVIO_L08 0.0568037597
+@DESVIO_L09 0.0586015414
+@DESVIO_L10 0.0525978917
+@DESVIO_L11 0.0539772204
+@DESVIO_L12 0.0756238453
+@DESVIO_L13 0.0722329735
+@DESVIO_L14 0.0665909783
+@DESVIO_L15 0.076238763
+@DESVIO_L16 0.0742900134
+@DESVIO_L17 0.102388163
+@DESVIO_L18 0.104602903
+@DESVIO_L19 0.113991253
+@DESVIO_L20 0.124393367
+@DESVIO_L21 0.122283507
+@DESVIO_L22 0.117524232
+@DESVIO_L23 0.117237169
+@DESVIO_L24 0.11671454
+@DESVIO_L25 0.12262314
+@DESVIO_L26 0.121175558
+@DESVIO_L27 0.121761057
+@DESVIO_L28 0.107111465
+@DESVIO_L29 0.099992673
+@DESVIO_L30 0.0945943457
+@DESVIO_L31 0.101981029
+@DESVIO_L32 0.0995867436
+@DESVIO_L33 0.110224773
+@DESVIO_L34 0.104251124
+@DESVIO_L35 0.11276795
+@DESVIO_L36 0.10860081
+@DESVIO_L37 0.103280775
+@DESVIO_L38 0.0865707986
+@DESVIO_L39 0.0963750328
+@DESVIO_LOGITS 0.0764151573
+@LIMITE_L00 0.0665848664
+@LIMITE_L01 0.062209347
+@LIMITE_L02 0.0556782812
+@LIMITE_L03 0.0807438399
+@LIMITE_L04 0.123943333
+@LIMITE_L05 0.116892199
+@LIMITE_L06 0.0941464491
+@LIMITE_L07 0.123977407
+@LIMITE_L08 0.115691889
+@LIMITE_L09 0.119287452
+@LIMITE_L10 0.107280153
+@LIMITE_L11 0.110038811
+@LIMITE_L12 0.15333206
+@LIMITE_L13 0.146550317
+@LIMITE_L14 0.135266326
+@LIMITE_L15 0.154561896
+@LIMITE_L16 0.150664396
+@LIMITE_L17 0.206860696
+@LIMITE_L18 0.211290177
+@LIMITE_L19 0.230066876
+@LIMITE_L20 0.250871103
+@LIMITE_L21 0.246651384
+@LIMITE_L22 0.237132835
+@LIMITE_L23 0.236558708
+@LIMITE_L24 0.235513449
+@LIMITE_L25 0.24733065
+@LIMITE_L26 0.244435486
+@LIMITE_L27 0.248911087
+@LIMITE_L28 0.221210558
+@LIMITE_L29 0.210654792
+@LIMITE_L30 0.200750197
+@LIMITE_L31 0.22245737
+@LIMITE_L32 0.24720781
+@LIMITE_L33 0.264776693
+@LIMITE_L34 0.253683426
+@LIMITE_L35 0.275178025
+@LIMITE_L36 0.265236894
+@LIMITE_L37 0.254117721
+@LIMITE_L38 0.217719427
+@LIMITE_L39 0.245669372
+@LIMITE_LOGITS 0.187906004

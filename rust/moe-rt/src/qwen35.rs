@@ -284,6 +284,8 @@ pub struct Camada {
     moe: Moe,
     /// Só teste e medição (junto do modo emulado): arredonda K e V para F16 ao guardar no cache, como o KV cache padrão do llama.cpp.
     kv_f16: bool,
+    /// Só modo emulado: liga os caminhos do ggml (flash attention F16, FMA, silu/exp/softmax polinomiais, tinyBLAS, FMA do RoPE). Independente de `kv_f16`.
+    emulado: bool,
     /// Só modo emulado: quantos tokens a referência processou juntos no `mul_mat` (o llamafile/tinyBLAS só entra com `n >= 2`).
     lote: usize,
     /// Como `lote`, para a FFN: na última camada do prefill o llama.cpp corta para os tokens de saída antes da FFN (n = 1).
@@ -413,7 +415,7 @@ impl Camada {
             down_shexp: carrega_q8(conj, &n("ffn_down_shexp.weight"), d.n_ff_shexp, d.n_embd, 1)?,
             gate_inp_shexp: carrega_f32(conj, &n("ffn_gate_inp_shexp.weight"), &[e])?,
         };
-        Ok(Camada { il, d, attn_norm, post_norm, mixer, moe, kv_f16: false, lote: 1, lote_ffn: 1 })
+        Ok(Camada { il, d, attn_norm, post_norm, mixer, moe, kv_f16: false, emulado: false, lote: 1, lote_ffn: 1 })
     }
 
     /// Só teste e medição: liga o modo em que toda ativação Q8_0 é requantizada como no CPU do ggml (parcela (ii) do plano). O
@@ -432,6 +434,12 @@ impl Camada {
         }
         v.into_iter().for_each(|q| q.emulado = ligado);
         self.kv_f16 = ligado;
+        self.emulado = ligado;
+    }
+
+    /// Só o arredondamento de K e V para F16 no cache, SEM nenhum caminho `*_ggml` (para a decisão de KV F16 no motor F32).
+    pub fn usa_kv_f16(&mut self, ligado: bool) {
+        self.kv_f16 = ligado;
     }
 
     /// `y = W x` em F32: o laço de sempre; no modo emulado, a conta do tinyBLAS (llamafile) do ggml para `m % 4 == 0`.
@@ -440,7 +448,7 @@ impl Camada {
     }
 
     fn mv_f32_lote(&self, w: &[f32], x: &[f32], y: &mut [f32], lote: usize) {
-        if !self.kv_f16 {
+        if !self.emulado {
             return mv_f32(w, x, y);
         }
         let tiny = lote >= 2 && y.len() % 4 == 0;
@@ -567,7 +575,7 @@ impl Camada {
             }
             s += qkv[c] * w[ds];
             conv_raw[c] = s;
-            conv_out[c] = if self.kv_f16 { silu_ggml(s) } else { silu(s) };
+            conv_out[c] = if self.emulado { silu_ggml(s) } else { silu(s) };
             est.copy_within(1.., 0);
             est[ds - 1] = qkv[c];
         }
@@ -596,7 +604,7 @@ impl Camada {
             let eg = gate[h].exp();
             est.iter_mut().for_each(|s| *s *= eg);
             // `dot` e `mad`: no modo emulado, as contas do ggml (AVX2 + FMA); no caminho do motor, as de sempre
-            let dot = |a: &[f32], b: &[f32]| if self.kv_f16 { dot_f32_ggml(a, b) } else { dot_f32(a, b) };
+            let dot = |a: &[f32], b: &[f32]| if self.emulado { dot_f32_ggml(a, b) } else { dot_f32(a, b) };
             for j in 0..sv {
                 let linha = &est[j * d.head_k..(j + 1) * d.head_k];
                 delta[j] = (v[j] - dot(linha, k)) * beta[h];
@@ -604,7 +612,7 @@ impl Camada {
             for j in 0..sv {
                 let linha = &mut est[j * d.head_k..(j + 1) * d.head_k];
                 for i in 0..d.head_k {
-                    linha[i] = if self.kv_f16 { k[i].mul_add(delta[j], linha[i]) } else { linha[i] + k[i] * delta[j] };
+                    linha[i] = if self.emulado { k[i].mul_add(delta[j], linha[i]) } else { linha[i] + k[i] * delta[j] };
                 }
             }
             for j in 0..sv {
@@ -619,7 +627,7 @@ impl Camada {
             rms_norm(&gdn_out[h * sv..(h + 1) * sv], Some(&g.norm), d.eps, &mut gn[h * sv..(h + 1) * sv]);
         }
         for i in 0..d.d_inner {
-            gn[i] *= if self.kv_f16 { silu_ggml(z[i]) } else { silu(z[i]) };
+            gn[i] *= if self.emulado { silu_ggml(z[i]) } else { silu(z[i]) };
         }
         g.out.mv(pool, 0, &gn, saida)?;
         reg("linear_attn_out", saida);
@@ -666,10 +674,10 @@ impl Camada {
         }
         let cos_sin = self.rope_cache(pos);
         for h in 0..d.n_head {
-            rope_aplica(&mut q[h * hd..(h + 1) * hd], d.n_rot, &cos_sin);
+            rope_aplica(&mut q[h * hd..(h + 1) * hd], d.n_rot, &cos_sin, self.emulado);
         }
         for h in 0..d.n_head_kv {
-            rope_aplica(&mut k[h * hd..(h + 1) * hd], d.n_rot, &cos_sin);
+            rope_aplica(&mut k[h * hd..(h + 1) * hd], d.n_rot, &cos_sin, self.emulado);
         }
         if self.kv_f16 {
             k.iter_mut().chain(vv.iter_mut()).for_each(|x| *x = cutile::half::f16::from_f32(*x).to_f32());
@@ -686,7 +694,7 @@ impl Camada {
         for h in 0..d.n_head {
             let hk = h / rep;
             let qh = &q[h * hd..(h + 1) * hd];
-            if self.kv_f16 {
+            if self.emulado {
                 // modo emulado: o caminho do ggml (flash attention F16 no CPU)
                 let o = fa_f16_ggml(qh, kc, vc, nt, kv_dim, hk, hd, escala);
                 att[h * hd..(h + 1) * hd].copy_from_slice(&o);
@@ -763,7 +771,7 @@ impl Camada {
         }
         let mut probs = vec![0f32; d.n_expert];
         self.mv_f32_lote(&m.router, xn, &mut probs, self.lote_ffn);
-        if self.kv_f16 {
+        if self.emulado {
             softmax_ggml(&mut probs);
         } else {
             softmax(&mut probs);
@@ -778,7 +786,7 @@ impl Camada {
         reg("ffn_moe_topk", &ids.iter().map(|&i| i as f32).collect::<Vec<_>>());
         reg("ffn_moe_weights", &pesos);
         // `sum_rows` do ggml acumula em F64 (`ggml_vec_sum_f32`); o caminho do motor segue em F32
-        let soma = if self.kv_f16 { (pesos.iter().map(|&p| p as f64).sum::<f64>() as f32).max(6.103515625e-5) } else { pesos.iter().sum::<f32>().max(6.103515625e-5) };
+        let soma = if self.emulado { (pesos.iter().map(|&p| p as f64).sum::<f64>() as f32).max(6.103515625e-5) } else { pesos.iter().sum::<f32>().max(6.103515625e-5) };
         pesos.iter_mut().for_each(|p| *p /= soma);
         reg("ffn_moe_weights_norm", &pesos);
 
@@ -790,7 +798,7 @@ impl Camada {
             m.gate_exps.mv(pool, e, xn, &mut g)?;
             m.up_exps.mv(pool, e, xn, &mut u)?;
             for i in 0..d.n_ff_exp {
-                g[i] = if self.kv_f16 { silu_ggml(g[i]) } else { silu(g[i]) } * u[i];
+                g[i] = if self.emulado { silu_ggml(g[i]) } else { silu(g[i]) } * u[i];
             }
             m.down_exps.mv(pool, e, &g, &mut dn)?;
             for i in 0..d.n_embd {
@@ -807,11 +815,11 @@ impl Camada {
         m.gate_shexp.mv(pool, 0, xn, &mut sg)?;
         m.up_shexp.mv(pool, 0, xn, &mut su)?;
         for i in 0..d.n_ff_shexp {
-            sg[i] = if self.kv_f16 { silu_ggml(sg[i]) } else { silu(sg[i]) } * su[i];
+            sg[i] = if self.emulado { silu_ggml(sg[i]) } else { silu(sg[i]) } * su[i];
         }
         let mut sh = vec![0f32; d.n_embd];
         m.down_shexp.mv(pool, 0, &sg, &mut sh)?;
-        let porta = sigmoide(if self.kv_f16 { dot_f32_ggml(&m.gate_inp_shexp, xn) } else { dot_f32(&m.gate_inp_shexp, xn) });
+        let porta = sigmoide(if self.emulado { dot_f32_ggml(&m.gate_inp_shexp, xn) } else { dot_f32(&m.gate_inp_shexp, xn) });
         sh.iter_mut().for_each(|v| *v *= porta);
         reg("ffn_shexp_gated", &sh);
         let out: Vec<f32> = acc.iter().zip(&sh).map(|(a, b)| a + b).collect();
@@ -822,12 +830,14 @@ impl Camada {
 }
 
 /// Rotação dos pares `(i, i + n_rot/2)` das `n_rot` primeiras dimensões da cabeça (`GGML_ROPE_TYPE_IMROPE`); o resto não muda.
-fn rope_aplica(cabeca: &mut [f32], n_rot: usize, cos_sin: &[(f32, f32)]) {
+fn rope_aplica(cabeca: &mut [f32], n_rot: usize, cos_sin: &[(f32, f32)], emulado: bool) {
     let meio = n_rot / 2;
     for (ic, &(c, s)) in cos_sin.iter().enumerate() {
         let (x0, x1) = (cabeca[ic], cabeca[ic + meio]);
-        cabeca[ic] = x0 * c - x1 * s;
-        cabeca[ic + meio] = x0 * s + x1 * c;
+        // modo emulado: o GCC contrai `x0*c - x1*s` e `x0*s + x1*c` em FMA no `rotate_pairs` do ggml (confirmado contra o dump do p2)
+        let (a, b) = if emulado { (x0.mul_add(c, -(x1 * s)), x0.mul_add(s, x1 * c)) } else { (x0 * c - x1 * s, x0 * s + x1 * c) };
+        cabeca[ic] = a;
+        cabeca[ic + meio] = b;
     }
 }
 
@@ -892,7 +902,8 @@ fn fa_f16_ggml(qh: &[f32], kc: &[f32], vc: &[f32], nt: usize, kv_dim: usize, hk:
         for (y, &x) in vkq.iter_mut().zip(v) {
             *y = f16_arred(x.mul_add(vs, *y));
         }
-        s_soma = s_soma * ms + vs;
+        // `S = S*ms + vs` do ggml: o GCC contrai em FMA
+        s_soma = s_soma.mul_add(ms, vs);
     }
     let s_inv = if s_soma == 0.0 { 0.0 } else { 1.0 / s_soma };
     vkq.iter().map(|&y| y * s_inv).collect()

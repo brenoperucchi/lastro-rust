@@ -1,0 +1,11 @@
+# Digests da referencia (llama.cpp CPU, mesmo build e mesmas opcoes do G-1) dos casos FINAIS do G2.
+# Receita unica, LC_ALL=C (comandos.txt do G-1): cd <pasta> && LC_ALL=C find . -type f ! -name ids.txt -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum
+# p3: dump reduzido (l_out, ffn_moe_topk, ffn_moe_weights_norm, result_output), 4 passos de decode; o digest e o do G-1 (conferido de novo em 14/11/2026).
+p3 5bb0de78ec0c3ca337504056ca56058964d3bc4cfbac6c0e39c78a4eee91be20
+# p4: dump completo (cobertura.py completo 4: 0 falhas), prefill de 37 tokens e 4 passos de decode, g1-rodada2.sh com 4 passos.
+p4 cc0978e9979b10994051049bd7d31f51d7a23d84997085904bf1fd7e2d90c0af
+# p4-livre16: so result_output, g1-rodada2.sh com G1_RE=result_output e 15 passos (16 ids de geracao livre greedy; os 5 primeiros passos
+# coincidem com os do dump de 4 passos, ver ids-p4.txt e ids-p4-livre16.txt).
+p4-livre16 bc1ed17a29f937487eb9e77bc17731101b37336644763b0fa5c712dd808fd128
+# entradas
+p4-final.txt d1e3b315eae2c484ec03dcd24824907f69dfaaac59f2e0f8527f1184731799f1

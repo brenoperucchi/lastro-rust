@@ -182,6 +182,12 @@ impl Modelo {
         self.reset();
     }
 
+    /// Só teste e medição: arredonda K e V para F16 no cache SEM ligar nenhum caminho do ggml (o `emulado` fica como está). Zera a sequência.
+    pub fn usa_kv_f16(&mut self, ligado: bool) {
+        self.camadas.iter_mut().for_each(|c| c.usa_kv_f16(ligado));
+        self.reset();
+    }
+
     /// Volta ao início de uma sequência nova.
     pub fn reset(&mut self) {
         self.estados.iter_mut().for_each(Estado::reset);
