@@ -1,0 +1,94 @@
+git HEAD: 1abed32ff864ec3466872da55af86c093956f64b
+git status --porcelain (linhas): 124
+criterio sha256: 60e7115f509a8f1aa2e5bba3e794d08399200bf6c947a78fe64d7ca06f9d091c
+calibracao sha256: cdc07d77705f5d0c20bdb49bbb29960ce8b31a99d8ae95456fdcc72ec830eca1
+roteiro sha256: 9a858bced0c2c8ad5e909f17665039cf3f588f75689ed7bd53af999a27230953
+groot: <dir>/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf 20230129536 bytes
+teste: gpu_modelo_ --ignored --nocapture --test-threads=1 (teto 300 s)
+placa: GPU-[uuid mascarado], NVIDIA GeForce RTX 3080 Ti, 370.00 W
+ocupacao (antes-do-stop): 1 processo(s) de computacao, 0 nao tolerado(s)
+voxtype inicial=active
+ocupacao (depois-do-stop): 0 processo(s) de computacao, 0 nao tolerado(s)
+binario sha256: 1babdb68a35f508a033323c1419c53bd7d2f97831aa086fae3faba89f2ccdb7e
+inicio 05:23:16
+
+running 2 tests
+test gpu_modelo_erros_e_determinismo ... erros e determinismo: ok
+ok
+test gpu_modelo_forward_contra_cpu_e_dump ... modelo na GPU: 2636237312 bytes de pesos (1 s para subir)
+p1 s0: argmax gpu 264 cpu 264 dump 11751; margem cpu 0.1354 dump 0.0423; tokens contaminados por troca de experts: false
+p1 s1: argmax gpu 13 cpu 13 dump 13; margem cpu 0.0433 dump 0.0607; tokens contaminados por troca de experts: false
+p1 s2: argmax gpu 198 cpu 198 dump 198; margem cpu 0.9972 dump 0.8633; tokens contaminados por troca de experts: false
+p1 s3: argmax gpu 32 cpu 32 dump 32; margem cpu 1.7506 dump 1.6212; tokens contaminados por troca de experts: false
+p1 s4: argmax gpu 6511 cpu 6511 dump 6511; margem cpu 1.1727 dump 1.3132; tokens contaminados por troca de experts: false
+p1 feito (2 s)
+p2 s0: argmax gpu 271 cpu 271 dump 271; margem cpu 4.5553 dump 4.4946; tokens contaminados por troca de experts: false
+p2 s1: argmax gpu 248068 cpu 248068 dump 248068; margem cpu 8.7809 dump 8.6088; tokens contaminados por troca de experts: false
+p2 s2: argmax gpu 198 cpu 198 dump 198; margem cpu 11.6957 dump 10.6595; tokens contaminados por troca de experts: false
+p2 s3: argmax gpu 90700 cpu 90700 dump 90700; margem cpu 2.4681 dump 2.1952; tokens contaminados por troca de experts: false
+p2 s4: argmax gpu 8340 cpu 8340 dump 8340; margem cpu 9.9862 dump 9.7915; tokens contaminados por troca de experts: false
+p2 feito (8 s)
+p4 s0: argmax gpu 271 cpu 271 dump 271; margem cpu 4.1054 dump 4.0095; tokens contaminados por troca de experts: false
+p4 s1: argmax gpu 248068 cpu 248068 dump 248068; margem cpu 7.5649 dump 7.1314; tokens contaminados por troca de experts: false
+p4 s2: argmax gpu 198 cpu 198 dump 198; margem cpu 10.8831 dump 10.5429; tokens contaminados por troca de experts: false
+p4 s3: argmax gpu 90700 cpu 90700 dump 90700; margem cpu 2.8391 dump 2.7716; tokens contaminados por troca de experts: false
+p4 s4: argmax gpu 8340 cpu 8340 dump 8340; margem cpu 12.4413 dump 12.4446; tokens contaminados por troca de experts: false
+p4 feito (12 s)
+RAZAO-MAX embedding contra dump: 0.000 do limite
+RAZAO-MAX l_out contra cpu: 0.220 do limite
+RAZAO-MAX logit_abs contra cpu: 0.149 do limite
+RAZAO-MAX logit_abs contra dump: 0.560 do limite
+RAZAO-MAX logits contra cpu: 0.144 do limite
+RAZAO-MAX logits contra dump: 0.661 do limite
+RAZAO-MAX result_norm contra cpu: 0.180 do limite
+RAZAO-MAX result_norm contra dump: 0.554 do limite
+ISENTAS-POR-TROCA argmax contra dump: 1 (relato)
+DERIVA-DUMP L0 l_out contra o dump (relato, sem limite): 1.140e-1
+DERIVA-DUMP L1 l_out contra o dump (relato, sem limite): 1.623e-1
+DERIVA-DUMP L2 l_out contra o dump (relato, sem limite): 1.475e-1
+DERIVA-DUMP L3 l_out contra o dump (relato, sem limite): 1.737e-1
+DERIVA-DUMP L4 l_out contra o dump (relato, sem limite): 1.363e-1
+DERIVA-DUMP L5 l_out contra o dump (relato, sem limite): 1.362e-1
+DERIVA-DUMP L6 l_out contra o dump (relato, sem limite): 1.282e-1
+DERIVA-DUMP L7 l_out contra o dump (relato, sem limite): 1.593e-1
+DERIVA-DUMP L8 l_out contra o dump (relato, sem limite): 1.730e-1
+DERIVA-DUMP L9 l_out contra o dump (relato, sem limite): 1.697e-1
+DERIVA-DUMP L10 l_out contra o dump (relato, sem limite): 1.794e-1
+DERIVA-DUMP L11 l_out contra o dump (relato, sem limite): 2.161e-1
+DERIVA-DUMP L12 l_out contra o dump (relato, sem limite): 2.286e-1
+DERIVA-DUMP L13 l_out contra o dump (relato, sem limite): 2.515e-1
+DERIVA-DUMP L14 l_out contra o dump (relato, sem limite): 2.843e-1
+DERIVA-DUMP L15 l_out contra o dump (relato, sem limite): 3.165e-1
+DERIVA-DUMP L16 l_out contra o dump (relato, sem limite): 3.897e-1
+DERIVA-DUMP L17 l_out contra o dump (relato, sem limite): 3.468e-1
+DERIVA-DUMP L18 l_out contra o dump (relato, sem limite): 3.315e-1
+DERIVA-DUMP L19 l_out contra o dump (relato, sem limite): 3.746e-1
+DERIVA-DUMP L20 l_out contra o dump (relato, sem limite): 3.964e-1
+DERIVA-DUMP L21 l_out contra o dump (relato, sem limite): 3.836e-1
+DERIVA-DUMP L22 l_out contra o dump (relato, sem limite): 3.817e-1
+DERIVA-DUMP L23 l_out contra o dump (relato, sem limite): 4.561e-1
+DERIVA-DUMP L24 l_out contra o dump (relato, sem limite): 4.857e-1
+DERIVA-DUMP L25 l_out contra o dump (relato, sem limite): 4.768e-1
+DERIVA-DUMP L26 l_out contra o dump (relato, sem limite): 4.603e-1
+DERIVA-DUMP L27 l_out contra o dump (relato, sem limite): 4.684e-1
+DERIVA-DUMP L28 l_out contra o dump (relato, sem limite): 4.605e-1
+DERIVA-DUMP L29 l_out contra o dump (relato, sem limite): 5.070e-1
+DERIVA-DUMP L30 l_out contra o dump (relato, sem limite): 4.580e-1
+DERIVA-DUMP L31 l_out contra o dump (relato, sem limite): 4.506e-1
+DERIVA-DUMP L32 l_out contra o dump (relato, sem limite): 3.754e-1
+DERIVA-DUMP L33 l_out contra o dump (relato, sem limite): 3.227e-1
+DERIVA-DUMP L34 l_out contra o dump (relato, sem limite): 2.556e-1
+DERIVA-DUMP L35 l_out contra o dump (relato, sem limite): 2.872e-1
+DERIVA-DUMP L36 l_out contra o dump (relato, sem limite): 2.657e-1
+DERIVA-DUMP L37 l_out contra o dump (relato, sem limite): 2.376e-1
+DERIVA-DUMP L38 l_out contra o dump (relato, sem limite): 1.772e-1
+DERIVA-DUMP L39 l_out contra o dump (relato, sem limite): 1.073e-1
+medidas: 8894; acima do limite: 0; tokens: 107; trocas de conjunto de experts (GPU, CPU): 0; token-camadas com top-8 da GPU diferente do dump (relato): 1294; token-camadas com a marca CPU-dump (relato): 1294; tempo 12 s
+cache: Metricas { acessos: 34240, hits: 959, misses: 33281, bypass: 29381, bytes_transferidos: 111236284416, despejos: 3836, ondas: 0 }; diagnostico: Diagnostico { pools: [DiagPool { classe_bytes_por_item: 3342336, orcamento_do_pool_bytes: 213909504, slots: 64, ocupados: 64, bytes_alocados: 213909504 }], pouso_slots: 16, pouso_ocupados: 0, lotes_abertos: 0, pinos: 0 }
+VEREDITO: PASSA
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 29.99s
+
+teste rc=0 fim 05:23:47
+voxtype religado: active
