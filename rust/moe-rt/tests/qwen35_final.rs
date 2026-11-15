@@ -36,6 +36,11 @@ fn g2c_final_f32() {
     let saida = std::env::var_os("LASTRO_G2C_SAIDA").map(PathBuf::from);
     let resultado = std::env::var_os("LASTRO_G2C_RESULTADO").map(PathBuf::from);
     assert!((gguf.is_some() && ref_dir.is_some() && saida.is_some() && resultado.is_some()) || !exige, "LASTRO_EXIGE_MODELOS=1 e variáveis/arquivos ausentes");
+    // LASTRO_G2C_MODO: f32 (padrao, inalterado), emulado (p4, teste estrito, criterio 5.4) ou livre (p4, geracao livre de 16 tokens, criterio 5.6)
+    let modo = std::env::var("LASTRO_G2C_MODO").unwrap_or_else(|_| "f32".to_string());
+    assert!(["f32", "emulado", "livre"].contains(&modo.as_str()), "modo desconhecido: {modo}");
+    assert!(modo == "f32" || caso == "p4", "emulado e livre so valem em p4");
+    let suf = if modo == "f32" { String::new() } else { format!("-{modo}") };
     let (Some(gguf), Some(ref_dir), Some(saida), Some(resultado)) = (gguf, ref_dir, saida, resultado) else {
         eprintln!("IGNORADO: modelo, dump de referência ou pastas de saída ausentes");
         return;
@@ -63,9 +68,42 @@ fn g2c_final_f32() {
     let c = ConjuntoGguf::abrir(&gguf).expect("abrir o Groot");
     let p = ParamsQwen35Moe::de_conjunto(&c).expect("parâmetros");
     let mut m = Modelo::carrega(&c, &p).expect("carregar o modelo");
-    m.usa_modo_emulado(false);
+    m.usa_modo_emulado(modo == "emulado");
     m.reset();
     std::fs::create_dir_all(&saida).expect("pasta do motor");
+    if modo == "livre" {
+        let t0 = std::time::Instant::now();
+        let passos = m.gera_greedy_detalhado(&prompt, 16).expect("gera_greedy_detalhado");
+        let seg = t0.elapsed().as_secs_f64();
+        let mut ids = format!("prompt_ids: {}\n", prompt.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(" "));
+        for (s, p) in passos.iter().enumerate() {
+            ids.push_str(&format!("step {s} argmax {} top1 {} top2 {} margin {}\n", p.token, p.top1, p.top2, p.top1 - p.top2));
+        }
+        std::fs::write(saida.join("ids-livre.txt"), ids).expect("ids-livre.txt");
+        eprintln!("geracao livre: 16 tokens em {seg:.1} s");
+        drop(m);
+        std::fs::create_dir_all(&resultado).expect("pasta de resultado");
+        let f32dir = PathBuf::from(std::env::var_os("LASTRO_G2C_SAIDA_F32").expect("LASTRO_G2C_SAIDA_F32 (dump da rodada 1)"));
+        let r = Command::new("python3")
+            .args(["-I", "-B"])
+            .arg(crit.join("analisa-g2.py"))
+            .arg("--criterio").arg(crit.join("criterio.txt"))
+            .arg("--desvio").arg(crit.join("desvio-ii-b.tsv"))
+            .arg("--ref").arg(&ref_dir)
+            .arg("--motor").arg(&f32dir)
+            .args(["--modo", "f32"])
+            .arg("--livre-ref").arg(crit.join("ids-p4-livre16.txt"))
+            .arg("--livre-motor").arg(saida.join("ids-livre.txt"))
+            .output()
+            .expect("analisa-g2.py");
+        let out = String::from_utf8_lossy(&r.stdout).to_string() + &String::from_utf8_lossy(&r.stderr);
+        std::fs::write(resultado.join("analise-p4-livre.txt"), &out).expect("gravar análise");
+        std::fs::write(resultado.join("analise-p4-livre.rc"), format!("{}\n", r.status.code().unwrap_or(-1))).expect("gravar rc");
+        std::fs::write(resultado.join("tempo-livre.txt"), format!("{seg:.3}\n")).expect("tempo");
+        eprintln!("{out}");
+        assert_eq!(r.status.code(), Some(0), "o analisador não deu PASSA (código {:?})", r.status.code());
+        return;
+    }
     let mut ids = format!("prompt_ids: {}\n", prompt.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(" "));
     let mut tempos = String::new();
     for s in 0..5usize {
@@ -104,15 +142,15 @@ fn g2c_final_f32() {
         .arg("--desvio").arg(crit.join("desvio-ii-b.tsv"))
         .arg("--ref").arg(&ref_dir)
         .arg("--motor").arg(&saida)
-        .args(["--modo", "f32"])
-        .arg("--saida-md").arg(resultado.join(format!("analise-{caso}.md")))
-        .arg("--saida-tsv").arg(resultado.join(format!("analise-{caso}.tsv")))
-        .arg("--deriva").arg(resultado.join(format!("deriva-{caso}.tsv")))
+        .args(["--modo", if modo == "emulado" { "emulado" } else { "f32" }])
+        .arg("--saida-md").arg(resultado.join(format!("analise-{caso}{suf}.md")))
+        .arg("--saida-tsv").arg(resultado.join(format!("analise-{caso}{suf}.tsv")))
+        .arg("--deriva").arg(resultado.join(format!("deriva-{caso}{suf}.tsv")))
         .output()
         .expect("analisa-g2.py");
     let out = String::from_utf8_lossy(&r.stdout).to_string() + &String::from_utf8_lossy(&r.stderr);
-    std::fs::write(resultado.join(format!("analise-{caso}.txt")), &out).expect("gravar análise");
-    std::fs::write(resultado.join(format!("analise-{caso}.rc")), format!("{}\n", r.status.code().unwrap_or(-1))).expect("gravar rc");
+    std::fs::write(resultado.join(format!("analise-{caso}{suf}.txt")), &out).expect("gravar análise");
+    std::fs::write(resultado.join(format!("analise-{caso}{suf}.rc")), format!("{}\n", r.status.code().unwrap_or(-1))).expect("gravar rc");
     eprintln!("{out}");
     assert_eq!(r.status.code(), Some(0), "o analisador não deu PASSA (código {:?}); ver {}", r.status.code(), resultado.display());
 }
