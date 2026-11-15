@@ -1,0 +1,16 @@
+c323c1fa044fdbe02a941481859a7d01d9dfa7956964679fe738d221637d1806  qual-runs/G4B-ATENCAO-GPU-20261115/CRITERIO.md
+9e5be8d1ded7954641823d7834a0ee80d173e505b0f57d78ae3f33e62cb00598  qual-runs/G4B-ATENCAO-GPU-20261115/PLANO.md
+30662620278bb5db52a5e146c9d49de99ed1e32994adf6b0db48c343a6dfdf9c  qual-runs/G4B-ATENCAO-GPU-20261115/calib-g4b-p1p2.tsv
+b5e0aeec0c53248425a85146594cedd41db20ba0119491b3306b1b4ceb8afbce  qual-runs/G4B-ATENCAO-GPU-20261115/calib-bruta/calib-p1.tsv
+4124a38d68b4455081da0e719e340d5143beca3eda3589bd9f83a7e4b6ae9870  qual-runs/G4B-ATENCAO-GPU-20261115/calib-bruta/calib-p2.tsv
+5b041171f4d2746f6bc549316b437607e134ad9339e652963e82e3baaa664fdb  qual-runs/G4B-ATENCAO-GPU-20261115/agrega-calib.py
+bc379251e0f4e7afd5d9496ed941e52cb6eca71e46e33aed001ce67d5ff743ed  qual-runs/G4B-ATENCAO-GPU-20261115/janela-g4b.sh
+c56a4e1ab3f6c3c2442339c1dfc36ee75d187971d6b7f147578a24a35decec0a  qual-runs/G4B-ATENCAO-GPU-20261115/REF.sha256
+b65628376f65ae8eede2f1c476568b1c219cc978e824c5eaf3e6a31a5368df06  qual-runs/G4B-ATENCAO-GPU-20261115/DUMP.sha256
+b97c2bbe83d569ef47e64e873d8da3f24a1462c9ba52e36e8450be11b7f7aabf  rust/moe-rt/src/atn_gpu.rs
+f6a52bb9e98e89dac602d1353f63f88dff550a38d780fb79a12f30511174327c  rust/moe-rt/tests/atn_gpu.rs
+f084254541823d0032b20ed08e7e56610458dd0654ce70346f9373ba2df750ca  rust/moe-rt/tests/atn_gpu_compila.rs
+5fbf3169a19cac8743f123aa209d56377e0c678069edbdebe82ad31efa0ab02d  rust/moe-rt/src/orcamento_g4.rs
+303c706e6b75434252ee621a2060a6cc9c9aa4f7c6e5d0eb193926090c9c4f9b  rust/moe-rt/src/quant.rs
+3c6d7ec2f113a7a7e8fd40e0250e9b04a858b6d1b675831e8fc24b8a5ba290fc  rust/moe-rt/src/qwen35.rs
+666f93e7b09d7a9e05efa90324f312c155001d7e5d651e030defb1eee67b0738  rust/moe-rt/src/qwen35_modelo.rs

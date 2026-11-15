@@ -21,6 +21,7 @@ pub mod cuda_backend;
 pub(crate) mod cuda_dense;
 pub mod gpu;
 pub mod gancho_coleta;
+pub mod atn_gpu;
 pub mod gdn_gpu;
 pub mod geracao_regra;
 pub mod gguf;
