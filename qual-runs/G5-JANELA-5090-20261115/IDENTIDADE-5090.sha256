@@ -1,0 +1,7 @@
+5e18caec12dc817a0d29b53cd13cadc6fdb7dd5c6ea8e22d3aaa54ab4481bdaf  llama-build-g4f-sm120/bin/llama-server
+cc782eea499b5cc5992edf74a84097fe87a4fe2152500de42ab3702b30e12292  llama-build-g4f-sm120/bin/libggml-base.so.0.28.0
+4b61e39bcd74448a1bc698a6bd164b0de136a08b896bb72cbe739b9f010d13d7  llama-build-g4f-sm120/bin/libggml-cuda.so.0.28.0
+83f6e97ce6c9ef1c8a106ba71aead8d5efcedfcde3c62fd1f5ba595f18db74d6  llama-build-g4f-sm120/bin/libggml-cpu.so.0.28.0
+eb930bd966b00dd97f01612430a50278b7dbf1c4ab1b9612083838a7916400d1  llama-build-g4f-sm120/bin/libllama.so.0.8.0
+7e3876e531ed6f3f9e06bb3ff30367bfa423462fcf355584437e85057dac5fb5  llama-build-g4f-sm120/bin/libllama-common.so.0.8.0
+1cf7a4aaef546ac3e9e9fb70b3587a95258f97f402bebd9f35a9714f52511988  lastro-rust/rust/moe-rt/target/release/deps/fechamento_g4e-2ec20b8f547cbad1
