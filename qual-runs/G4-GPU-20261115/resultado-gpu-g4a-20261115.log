@@ -1,0 +1,139 @@
+criterio sha256: a7cd0927a9554c185f932dd378d8b0593e5fc54d88e8be732de721a7a3d15d23
+calibracao sha256: 4230b0e300d15fec65cc6e08502abd8bd87db333acec9e5c3cb963c46b6f7524
+roteiro sha256: 444013c9d852881d323e3cf0e9ffcba31046e9009a57705c39fc6db2d61aa46d
+groot: <dir>/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf 20230129536 bytes
+teste: gpu_gdn_ --ignored --nocapture --test-threads=1 (teto 300 s)
+placa: GPU-[uuid mascarado], NVIDIA GeForce RTX 3080 Ti, 370.00 W
+ocupacao (antes-do-stop): 1 processo(s) de computacao, 0 nao tolerado(s)
+voxtype inicial=active
+ocupacao (depois-do-stop): 0 processo(s) de computacao, 0 nao tolerado(s)
+binario sha256: 2f169683b56e48fdeb2bef3d4ebd1018375b5e90506bd319fc14621bb1031ec0
+inicio 01:11:59
+
+running 2 tests
+test gpu_gdn_camada_a_camada ... p1 L0 feita (1 s)
+p1 L1 feita (1 s)
+p1 L2 feita (1 s)
+p1 L4 feita (1 s)
+p1 L5 feita (1 s)
+p1 L6 feita (1 s)
+p1 L8 feita (1 s)
+p1 L9 feita (1 s)
+p1 L10 feita (1 s)
+p1 L12 feita (1 s)
+p1 L13 feita (1 s)
+p1 L14 feita (1 s)
+p1 L16 feita (1 s)
+p1 L17 feita (1 s)
+p1 L18 feita (1 s)
+p1 L20 feita (1 s)
+p1 L21 feita (1 s)
+p1 L22 feita (1 s)
+p1 L24 feita (1 s)
+p1 L25 feita (1 s)
+p1 L26 feita (1 s)
+p1 L28 feita (1 s)
+p1 L29 feita (2 s)
+p1 L30 feita (2 s)
+p1 L32 feita (2 s)
+p1 L33 feita (2 s)
+p1 L34 feita (2 s)
+p1 L36 feita (2 s)
+p1 L37 feita (2 s)
+p1 L38 feita (2 s)
+p2 L0 feita (2 s)
+p2 L1 feita (2 s)
+p2 L2 feita (2 s)
+p2 L4 feita (2 s)
+p2 L5 feita (2 s)
+p2 L6 feita (2 s)
+p2 L8 feita (2 s)
+p2 L9 feita (2 s)
+p2 L10 feita (2 s)
+p2 L12 feita (2 s)
+p2 L13 feita (2 s)
+p2 L14 feita (2 s)
+p2 L16 feita (2 s)
+p2 L17 feita (2 s)
+p2 L18 feita (2 s)
+p2 L20 feita (2 s)
+p2 L21 feita (2 s)
+p2 L22 feita (2 s)
+p2 L24 feita (3 s)
+p2 L25 feita (3 s)
+p2 L26 feita (3 s)
+p2 L28 feita (3 s)
+p2 L29 feita (3 s)
+p2 L30 feita (3 s)
+p2 L32 feita (3 s)
+p2 L33 feita (3 s)
+p2 L34 feita (3 s)
+p2 L36 feita (3 s)
+p2 L37 feita (3 s)
+p2 L38 feita (3 s)
+p4 L0 feita (3 s)
+p4 L1 feita (3 s)
+p4 L2 feita (3 s)
+p4 L4 feita (3 s)
+p4 L5 feita (3 s)
+p4 L6 feita (3 s)
+p4 L8 feita (3 s)
+p4 L9 feita (3 s)
+p4 L10 feita (3 s)
+p4 L12 feita (4 s)
+p4 L13 feita (4 s)
+p4 L14 feita (4 s)
+p4 L16 feita (4 s)
+p4 L17 feita (4 s)
+p4 L18 feita (4 s)
+p4 L20 feita (4 s)
+p4 L21 feita (4 s)
+p4 L22 feita (4 s)
+p4 L24 feita (4 s)
+p4 L25 feita (4 s)
+p4 L26 feita (4 s)
+p4 L28 feita (4 s)
+p4 L29 feita (4 s)
+p4 L30 feita (4 s)
+p4 L32 feita (4 s)
+p4 L33 feita (4 s)
+p4 L34 feita (4 s)
+p4 L36 feita (4 s)
+p4 L37 feita (5 s)
+p4 L38 feita (5 s)
+RAZAO-MAX bsig contra cpu: 0.063 do limite
+RAZAO-MAX conv contra cpu: 0.000 do limite
+RAZAO-MAX conv contra dump: 0.526 do limite
+RAZAO-MAX conv_silu contra cpu: 0.063 do limite
+RAZAO-MAX gate contra cpu: 0.221 do limite
+RAZAO-MAX gdn_out contra cpu: 0.344 do limite
+RAZAO-MAX gdn_out contra dump: 0.806 do limite
+RAZAO-MAX lin_out contra cpu: 0.188 do limite
+RAZAO-MAX lin_out contra dump: 0.565 do limite
+RAZAO-MAX ssm contra cpu: 0.378 do limite
+RAZAO-MAX ssm contra dump: 0.549 do limite
+medidas: 24270; acima do limite: 0; tempo 5 s
+VEREDITO: PASSA
+ok
+test gpu_gdn_sintetico_diagnostico ... SINTETICO t0 conv_silu: L2 relativo contra o oráculo f64 = 5.647e-8
+SINTETICO t0 gdn_out: L2 relativo contra o oráculo f64 = 1.370e-7
+SINTETICO t0 gn: L2 relativo contra o oráculo f64 = 1.567e-7
+SINTETICO t0 gate: L2 relativo contra o oráculo f64 = 6.446e-8
+SINTETICO t0 bsig: L2 relativo contra o oráculo f64 = 4.811e-8
+SINTETICO t1 conv_silu: L2 relativo contra o oráculo f64 = 6.206e-8
+SINTETICO t1 gdn_out: L2 relativo contra o oráculo f64 = 1.277e-7
+SINTETICO t1 gn: L2 relativo contra o oráculo f64 = 1.513e-7
+SINTETICO t1 gate: L2 relativo contra o oráculo f64 = 4.234e-8
+SINTETICO t1 bsig: L2 relativo contra o oráculo f64 = 4.833e-8
+SINTETICO t2 conv_silu: L2 relativo contra o oráculo f64 = 6.743e-8
+SINTETICO t2 gdn_out: L2 relativo contra o oráculo f64 = 1.555e-7
+SINTETICO t2 gn: L2 relativo contra o oráculo f64 = 1.687e-7
+SINTETICO t2 gate: L2 relativo contra o oráculo f64 = 4.464e-8
+SINTETICO t2 bsig: L2 relativo contra o oráculo f64 = 3.993e-8
+SINTETICO estado ssm: 1.227e-7; conv: 0.000e0
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 4.82s
+
+teste rc=0 fim 01:12:04
+voxtype religado: active
