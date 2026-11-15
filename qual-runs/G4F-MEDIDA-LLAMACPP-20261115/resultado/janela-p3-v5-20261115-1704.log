@@ -1,0 +1,486 @@
+autoteste OK
+parse S1: ok
+parse S3: ok
+parse S2: ok
+git HEAD: fe6c1226b1d6cf9085621cf0ec88e414cd6b8cd1
+git status --porcelain (linhas): 126
+perfil: p3 (ids medidos: p3; descarte por serie: p2) teto 900 s
+criterio sha256: b8c7a79334704e5658f0e9cd700e1a3b5b6f749f166477f00536517915ef3e21
+roteiro sha256: 5987826850a20b6c5e36c8a12d5da247ee0999b860a16248e80a576be4b30d61
+llama.cpp commit: 0893ec98f5eafad36a43a72cd1c3723d72b0d03a, arvore limpa; build novo com as mesmas chaves do build CUDA do G-1 (arquitetura 86)
+I3/I4 libggml-base.so.0.28.0 sha256 a2c1bd7af54446ae28bed2ce4ac225f8ef72647f288012df5043748502718fd4 igual-ao-G-1
+I3/I4 libggml-cuda.so.0.28.0 sha256 f0cf2afb7cc76b21c8f9d0e85195fc4f5aadbad1c23a50f03e65b6bd95f0c404 DIFERENCA-DECLARADA
+I3/I4 libggml-cpu.so.0.28.0 sha256 9a0b8d63e15b5f221cfa19f89f6119eb4da66a63f4523a9d3c3fe66664192f55 DIFERENCA-DECLARADA
+I3/I4 libllama.so.0.8.0 sha256 588ba6b11e018db3f97e86afecf23f2695e04890bc137919db657d916cda3947 DIFERENCA-DECLARADA
+I3/I4 libllama-common.so.0.8.0 sha256 a352113b515e4491b4adcd02ae5371134e6a29caa86b166a6f47fec46051b360 DIFERENCA-DECLARADA
+I5 llama-server sha256: 1a9ae3a5e4c37230b6209d9cf29cd932acfb72ca019c08b2f7186f22ede29631
+I5 llama-server --version: version: 0.8.0-dev (build 1, commit 0893ec9) built with GNU 16.2.1 for Linux x86_64 
+I7 groot: <dir>/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf 20230129536 bytes sha256 7e414a5e4dbb5aa3074a69b36104b2c8cdc188432527956a6ed9c916906a1882
+placa: GPU-<uuid>,  NVIDIA GeForce RTX 3080 Ti, 370.00 W
+ocupacao (antes-do-stop): 1 processo(s) de computacao, 0 nao tolerado(s)
+voxtype inicial=active
+ocupacao (depois-do-stop): 0 processo(s) de computacao, 0 nao tolerado(s)
+memoria usada pela placa sem processo de computacao (base B): 2 MiB; total 12288 MiB
+inicio 17:04:32
+== serie S1: -c 32768 -lm none --fit on --fit-target 1280 (sem -ngl nem --n-cpu-moe) --cache-type-k f32 --cache-type-v f32 -b 2048 -ub 512 (medidas: 3)
+carga S1: 12898 ms; VRAM depois da carga menos B: 10805 MiB
+<ip> I ggml_cuda_init: found 1 CUDA devices (Total VRAM: 12158 MiB):
+<ip> I   Device 0: NVIDIA GeForce RTX 3080 Ti, compute capability 8.6, VMM: yes, VRAM: 12158 MiB
+<ip> I cmn  common_param: device_info:
+<ip> I srv    load_model: loading model '/<home>/models/gguf-groot/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf'
+<ip> I srv    load_model: local path '/<home>/models/gguf-groot/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf'
+<ip> I cmn  common_fit_a: fitting params to device memory ...
+<ip> I cmn  common_fit_a: (for bugs during this step try to reproduce them with -fit off, or provide --verbose logs if the bug only occurs with -fit on)
+<ip> I common_params_fit_impl: getting device memory data for initial parameters:
+<ip> I common_params_fit_impl: projected to use 19801 MiB of device memory vs. 11901 MiB of free device memory
+<ip> I common_params_fit_impl: cannot meet free memory target of 1280 MiB, need to reduce device memory by 9180 MiB
+<ip> I common_params_fit_impl: context size set by user to 32768 -> no change
+<ip> I common_params_fit_impl: getting device memory data with all MoE tensors moved to system memory:
+<ip> I common_params_fit_impl: with only dense weights in device memory there is a total surplus of 6951 MiB
+<ip> I common_params_fit_impl: id=0, target=10621 MiB
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer= 0, n_part= 0, overflow_type=4, mem=   292 MiB
+<ip> I common_params_fit_impl: filling dense-only layers back-to-front:
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part=40, overflow_type=4, mem=  3628 MiB
+<ip> I common_params_fit_impl: set ngl_per_device[0].n_layer=41
+<ip> I common_params_fit_impl:   - CUDA0 (NVIDIA GeForce RTX 3080 Ti): 41 layers,   3628 MiB used,   8272 MiB free
+<ip> I common_params_fit_impl: converting dense-only layers to full layers and filling them front-to-back with overflow to next device/system memory:
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part= 0, overflow_type=4, mem= 19404 MiB
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part=23, overflow_type=4, mem= 10488 MiB
+<ip> I common_params_fit_impl: set ngl_per_device[0].(n_layer, n_part)=(41, 23), id_dense_start=0
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part=22, overflow_type=4, mem= 10896 MiB
+<ip> I common_params_fit_impl: set ngl_per_device_high[0].(n_layer, n_part)=(41, 22), id_dense_start_high=0
+<ip> I common_params_fit_impl: trying to fit one extra layer with overflow_type=LAYER_FRACTION_UP
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part=23, overflow_type=2, mem= 10621 MiB
+<ip> I common_params_fit_impl: trying to fit one extra layer with overflow_type=LAYER_FRACTION_ATTN
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part=23, overflow_type=1, mem= 10484 MiB
+<ip> I common_params_fit_impl: set ngl_per_device[0].(n_layer, n_part, overflow_type)=(41, 23, ATTN), id_dense_start=0
+<ip> I common_params_fit_impl:   - CUDA0 (NVIDIA GeForce RTX 3080 Ti): 41 layers (23 overflowing),  10484 MiB used,   1417 MiB free
+<ip> I common_fit_params: successfully fit params to free device memory
+<ip> I common_fit_params: fitting params to free memory took 1.87 seconds
+<ip> I llama_model_loader: loaded meta data with 54 key-value pairs and 753 tensors from /<home>/models/gguf-groot/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf (version GGUF V3 (latest))
+<ip> I llama_model_loader: Dumping metadata keys/values. Note: KV overrides do not apply in this output.
+<ip> I llama_model_loader: - kv   0:                       general.architecture str              = qwen35moe
+<ip> I llama_model_loader: - kv   1:                               general.type str              = model
+<ip> I llama_model_loader: - kv   2:                     general.sampling.top_k i32              = 20
+<ip> I llama_model_loader: - kv   3:                     general.sampling.top_p f32              = 0.950000
+<ip> I llama_model_loader: - kv   4:                      general.sampling.temp f32              = 1.000000
+<ip> I llama_model_loader: - kv   5:                               general.name str              = Groot 19B A3B 261023
+<ip> I llama_model_loader: - kv   6:                            general.version str              = 261023
+<ip> I llama_model_loader: - kv   7:                           general.basename str              = Groot
+<ip> I llama_model_loader: - kv   8:                         general.size_label str              = 19B-A3B
+<ip> I llama_model_loader: - kv   9:                            general.license str              = apache-2.0
+<ip> I llama_model_loader: - kv  10:                       general.license.link str              = LICENSE
+<ip> I llama_model_loader: - kv  11:                               general.tags arr[str,1]       = ["image-text-to-text"]
+<ip> I llama_model_loader: - kv  12:                      qwen35moe.block_count u32              = 41
+<ip> I llama_model_loader: - kv  13:                   qwen35moe.context_length u32              = 262144
+<ip> I llama_model_loader: - kv  14:                 qwen35moe.embedding_length u32              = 2048
+<ip> I llama_model_loader: - kv  15:             qwen35moe.attention.head_count u32              = 16
+<ip> I llama_model_loader: - kv  16:          qwen35moe.attention.head_count_kv u32              = 2
+<ip> I llama_model_loader: - kv  17:          qwen35moe.rope.dimension_sections arr[i32,4]       = [11, 11, 10, 0]
+<ip> I llama_model_loader: - kv  18:                   qwen35moe.rope.freq_base f32              = 10000000.000000
+<ip> I llama_model_loader: - kv  19: qwen35moe.attention.layer_norm_rms_epsilon f32              = 0.000001
+<ip> I llama_model_loader: - kv  20:                     qwen35moe.expert_count u32              = 128
+<ip> I llama_model_loader: - kv  21:                qwen35moe.expert_used_count u32              = 8
+<ip> I llama_model_loader: - kv  22:             qwen35moe.attention.key_length u32              = 256
+<ip> I llama_model_loader: - kv  23:           qwen35moe.attention.value_length u32              = 256
+<ip> I llama_model_loader: - kv  24:       qwen35moe.expert_feed_forward_length u32              = 512
+<ip> I llama_model_loader: - kv  25: qwen35moe.expert_shared_feed_forward_length u32              = 512
+<ip> I llama_model_loader: - kv  26:             qwen35moe.nextn_predict_layers u32              = 1
+<ip> I llama_model_loader: - kv  27:                  qwen35moe.ssm.conv_kernel u32              = 4
+<ip> I llama_model_loader: - kv  28:                   qwen35moe.ssm.state_size u32              = 128
+<ip> I llama_model_loader: - kv  29:                  qwen35moe.ssm.group_count u32              = 16
+<ip> I llama_model_loader: - kv  30:               qwen35moe.ssm.time_step_rank u32              = 32
+<ip> I llama_model_loader: - kv  31:                   qwen35moe.ssm.inner_size u32              = 4096
+<ip> I llama_model_loader: - kv  32:       qwen35moe.attention.recurrent_layers arr[bool,41]     = [true, true, true, false, true, true,...
+<ip> I llama_model_loader: - kv  33:          qwen35moe.full_attention_interval u32              = 4
+<ip> I llama_model_loader: - kv  34:             qwen35moe.rope.dimension_count u32              = 64
+<ip> I llama_model_loader: - kv  35:                       tokenizer.ggml.model str              = gpt2
+<ip> I llama_model_loader: - kv  36:                         tokenizer.ggml.pre str              = qwen35
+<ip> I llama_model_loader: - kv  37:                      tokenizer.ggml.tokens arr[str,248320]  = ["!", "\"", "#", "$", "%", "&", "'", ...
+<ip> I llama_model_loader: - kv  38:                  tokenizer.ggml.token_type arr[i32,248320]  = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, ...
+<ip> I llama_model_loader: - kv  39:                      tokenizer.ggml.merges arr[str,247587]  = ["Ġ Ġ", "ĠĠ ĠĠ", "i n", "Ġ t",...
+<ip> I llama_model_loader: - kv  40:                tokenizer.ggml.eos_token_id u32              = 248046
+<ip> I llama_model_loader: - kv  41:            tokenizer.ggml.padding_token_id u32              = 248044
+<ip> I llama_model_loader: - kv  42:                tokenizer.ggml.bos_token_id u32              = 248044
+<ip> I llama_model_loader: - kv  43:               tokenizer.ggml.add_bos_token bool             = false
+<ip> I llama_model_loader: - kv  44:               tokenizer.ggml.add_eos_token bool             = false
+<ip> I llama_model_loader: - kv  45:                    tokenizer.chat_template str              = {%- set image_count = namespace(value...
+<ip> I llama_model_loader: - kv  46:              tokenizer.ggml.normalizer.nfc bool             = true
+<ip> I llama_model_loader: - kv  47:                tokenizer.ggml.clean_spaces bool             = false
+<ip> I llama_model_loader: - kv  48:               general.quantization_version u32              = 2
+<ip> I llama_model_loader: - kv  49:                          general.file_type u32              = 7
+<ip> I llama_model_loader: - kv  50:                      quantize.imatrix.file str              = /models_out/Groot-19B-A3B-261023-GGUF...
+<ip> I llama_model_loader: - kv  51:                   quantize.imatrix.dataset str              = /models_out/Groot-19B-A3B-261023-GGUF...
+<ip> I llama_model_loader: - kv  52:             quantize.imatrix.entries_count u32              = 510
+<ip> I llama_model_loader: - kv  53:              quantize.imatrix.chunks_count u32              = 573
+<ip> I llama_model_loader: - type  f32:  370 tensors
+<ip> I llama_model_loader: - type q8_0:  383 tensors
+<ip> I llama_prepare_model_devices: using device CUDA0 (NVIDIA GeForce RTX 3080 Ti) (0000:07:00.0) - 11901 MiB free
+<ip> I load: 0 unused tokens
+<ip> I load: printing all EOG tokens:
+<ip> I load:   - 248044 ('<|endoftext|>')
+<ip> I load:   - 248046 ('<|im_end|>')
+<ip> I load:   - 248063 ('<|fim_pad|>')
+<ip> I load:   - 248064 ('<|repo_name|>')
+<ip> I load:   - 248065 ('<|file_sep|>')
+<ip> I load: special tokens cache size = 33
+<ip> I load: token to piece cache size = 1.7581 MB
+<ip> I print_info: n_ctx_train           = 262144
+<ip> I print_info: n_head_kv             = 2
+<ip> I print_info: n_ctx_orig_yarn       = 262144
+<ip> I load_tensors: loading model tensors, this can take a while... (load_mode = none)
+<ip> I load_tensors: offloading output layer to GPU
+<ip> I load_tensors: offloading 40 repeating layers to GPU
+<ip> I load_tensors: offloaded 41/42 layers to GPU
+<ip> I load_tensors:        CUDA0 model buffer size =  8891.77 MiB
+<ip> I load_tensors:    CUDA_Host model buffer size =  9942.34 MiB
+<ip> I llama_context: n_ctx                 = 32768
+<ip> I llama_context: n_ctx_seq             = 32768
+<ip> I llama_context: n_batch               = 2048
+<ip> I llama_context: n_ubatch              = 512
+<ip> I llama_context: flash_attn            = auto
+<ip> I llama_context: kv_unified            = false
+<ip> I llama_context: n_ctx_seq (32768) < n_ctx_train (262144) -- the full capacity of the model will not be utilized
+<ip> I llama_context:  CUDA_Host  output buffer size =     0.95 MiB
+<ip> I llama_kv_cache:      CUDA0 KV buffer size =  1280.00 MiB
+<ip> I llama_kv_cache: size = 1280.00 MiB ( 32768 cells,  10 layers,  1/1 seqs), K (f32):  640.00 MiB, V (f32):  640.00 MiB
+<ip> I llama_kv_cache: n_rot_k = 0, n_embd_head_k_all = 256
+<ip> I llama_kv_cache: n_rot_v = 0, n_embd_head_k_all = 256
+<ip> I llama_memory_recurrent:        CPU RS buffer size =     2.09 MiB
+<ip> I llama_memory_recurrent:      CUDA0 RS buffer size =    60.72 MiB
+<ip> I llama_memory_recurrent: size =   62.81 MiB (     1 cells,  40 layers,  1 seqs  0 rs_seq), R (f32):    2.81 MiB, S (f32):   60.00 MiB, P (f32):    0.00 MiB
+<ip> I resolve_fused_ops: Flash Attention enabled
+<ip> I sched_reserve:      CUDA0 compute buffer size =   252.00 MiB
+<ip> I sched_reserve:  CUDA_Host compute buffer size =    56.12 MiB
+<ip> I srv    load_model: speculative decoding will use checkpoints
+<ip> I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 32768, kv_unified = 'false'
+<ip> I slot   load_model: id  0 | task -1 | new slot, n_ctx = 32768
+<ip> I srv    load_model: prompt cache is enabled, size limit: 8192 MiB
+<ip> I srv    load_model: use `--cache-ram 0` to disable the prompt cache
+<ip> I srv    load_model: for more info see https://github.com/ggml-org/llama.cpp/pull/16391
+<ip> I srv    load_model: context checkpoints enabled, max = 32, min spacing = 8192
+<ip> I srv  server_run_i: model loaded
+I6 S1: PID do servidor na lista de processos de computacao da placa, VRAM acima da base B
+S1 pedido 0 (descartado-p2): http=200 parede=784 ms VRAM-menos-B=10825 MiB temp=60 C
+S1 pedido 1 (medido-p3): http=200 parede=2648 ms VRAM-menos-B=10829 MiB temp=61 C
+S1 pedido 2 (medido-p3): http=200 parede=2627 ms VRAM-menos-B=10829 MiB temp=62 C
+S1 pedido 3 (medido-p3): http=200 parede=2643 ms VRAM-menos-B=10829 MiB temp=62 C
+== fim da serie S1
+== serie S3: -c 32768 -lm none --fit on --fit-target 1280 (sem -ngl nem --n-cpu-moe) --cache-type-k f16 --cache-type-v f16 -b 2048 -ub 512 (medidas: 3)
+carga S3: 14107 ms; VRAM depois da carga menos B: 10849 MiB
+<ip> I ggml_cuda_init: found 1 CUDA devices (Total VRAM: 12158 MiB):
+<ip> I   Device 0: NVIDIA GeForce RTX 3080 Ti, compute capability 8.6, VMM: yes, VRAM: 12158 MiB
+<ip> I cmn  common_param: device_info:
+<ip> I srv    load_model: loading model '/<home>/models/gguf-groot/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf'
+<ip> I srv    load_model: local path '/<home>/models/gguf-groot/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf'
+<ip> I cmn  common_fit_a: fitting params to device memory ...
+<ip> I cmn  common_fit_a: (for bugs during this step try to reproduce them with -fit off, or provide --verbose logs if the bug only occurs with -fit on)
+<ip> I common_params_fit_impl: getting device memory data for initial parameters:
+<ip> I common_params_fit_impl: projected to use 19157 MiB of device memory vs. 11901 MiB of free device memory
+<ip> I common_params_fit_impl: cannot meet free memory target of 1280 MiB, need to reduce device memory by 8536 MiB
+<ip> I common_params_fit_impl: context size set by user to 32768 -> no change
+<ip> I common_params_fit_impl: getting device memory data with all MoE tensors moved to system memory:
+<ip> I common_params_fit_impl: with only dense weights in device memory there is a total surplus of 7591 MiB
+<ip> I common_params_fit_impl: id=0, target=10621 MiB
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer= 0, n_part= 0, overflow_type=4, mem=   300 MiB
+<ip> I common_params_fit_impl: filling dense-only layers back-to-front:
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part=40, overflow_type=4, mem=  2988 MiB
+<ip> I common_params_fit_impl: set ngl_per_device[0].n_layer=41
+<ip> I common_params_fit_impl:   - CUDA0 (NVIDIA GeForce RTX 3080 Ti): 41 layers,   2988 MiB used,   8912 MiB free
+<ip> I common_params_fit_impl: converting dense-only layers to full layers and filling them front-to-back with overflow to next device/system memory:
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part= 0, overflow_type=4, mem= 18764 MiB
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part=21, overflow_type=4, mem= 10664 MiB
+<ip> I common_params_fit_impl: set ngl_per_device_high[0].(n_layer, n_part)=(41, 21), id_dense_start_high=0
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part=22, overflow_type=4, mem= 10256 MiB
+<ip> I common_params_fit_impl: set ngl_per_device[0].(n_layer, n_part)=(41, 22), id_dense_start=0
+<ip> I common_params_fit_impl: trying to fit one extra layer with overflow_type=LAYER_FRACTION_UP
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part=22, overflow_type=2, mem= 10389 MiB
+<ip> I common_params_fit_impl: set ngl_per_device[0].(n_layer, n_part, overflow_type)=(41, 22, UP), id_dense_start=0
+<ip> I common_params_fit_impl: trying to fit one extra layer with overflow_type=LAYER_FRACTION_GATE
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part=22, overflow_type=3, mem= 10527 MiB
+<ip> I common_params_fit_impl: set ngl_per_device[0].(n_layer, n_part, overflow_type)=(41, 22, GATE), id_dense_start=0
+<ip> I common_params_fit_impl:   - CUDA0 (NVIDIA GeForce RTX 3080 Ti): 41 layers (22 overflowing),  10527 MiB used,   1373 MiB free
+<ip> I common_fit_params: successfully fit params to free device memory
+<ip> I common_fit_params: fitting params to free memory took 1.88 seconds
+<ip> I llama_model_loader: loaded meta data with 54 key-value pairs and 753 tensors from /<home>/models/gguf-groot/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf (version GGUF V3 (latest))
+<ip> I llama_model_loader: Dumping metadata keys/values. Note: KV overrides do not apply in this output.
+<ip> I llama_model_loader: - kv   0:                       general.architecture str              = qwen35moe
+<ip> I llama_model_loader: - kv   1:                               general.type str              = model
+<ip> I llama_model_loader: - kv   2:                     general.sampling.top_k i32              = 20
+<ip> I llama_model_loader: - kv   3:                     general.sampling.top_p f32              = 0.950000
+<ip> I llama_model_loader: - kv   4:                      general.sampling.temp f32              = 1.000000
+<ip> I llama_model_loader: - kv   5:                               general.name str              = Groot 19B A3B 261023
+<ip> I llama_model_loader: - kv   6:                            general.version str              = 261023
+<ip> I llama_model_loader: - kv   7:                           general.basename str              = Groot
+<ip> I llama_model_loader: - kv   8:                         general.size_label str              = 19B-A3B
+<ip> I llama_model_loader: - kv   9:                            general.license str              = apache-2.0
+<ip> I llama_model_loader: - kv  10:                       general.license.link str              = LICENSE
+<ip> I llama_model_loader: - kv  11:                               general.tags arr[str,1]       = ["image-text-to-text"]
+<ip> I llama_model_loader: - kv  12:                      qwen35moe.block_count u32              = 41
+<ip> I llama_model_loader: - kv  13:                   qwen35moe.context_length u32              = 262144
+<ip> I llama_model_loader: - kv  14:                 qwen35moe.embedding_length u32              = 2048
+<ip> I llama_model_loader: - kv  15:             qwen35moe.attention.head_count u32              = 16
+<ip> I llama_model_loader: - kv  16:          qwen35moe.attention.head_count_kv u32              = 2
+<ip> I llama_model_loader: - kv  17:          qwen35moe.rope.dimension_sections arr[i32,4]       = [11, 11, 10, 0]
+<ip> I llama_model_loader: - kv  18:                   qwen35moe.rope.freq_base f32              = 10000000.000000
+<ip> I llama_model_loader: - kv  19: qwen35moe.attention.layer_norm_rms_epsilon f32              = 0.000001
+<ip> I llama_model_loader: - kv  20:                     qwen35moe.expert_count u32              = 128
+<ip> I llama_model_loader: - kv  21:                qwen35moe.expert_used_count u32              = 8
+<ip> I llama_model_loader: - kv  22:             qwen35moe.attention.key_length u32              = 256
+<ip> I llama_model_loader: - kv  23:           qwen35moe.attention.value_length u32              = 256
+<ip> I llama_model_loader: - kv  24:       qwen35moe.expert_feed_forward_length u32              = 512
+<ip> I llama_model_loader: - kv  25: qwen35moe.expert_shared_feed_forward_length u32              = 512
+<ip> I llama_model_loader: - kv  26:             qwen35moe.nextn_predict_layers u32              = 1
+<ip> I llama_model_loader: - kv  27:                  qwen35moe.ssm.conv_kernel u32              = 4
+<ip> I llama_model_loader: - kv  28:                   qwen35moe.ssm.state_size u32              = 128
+<ip> I llama_model_loader: - kv  29:                  qwen35moe.ssm.group_count u32              = 16
+<ip> I llama_model_loader: - kv  30:               qwen35moe.ssm.time_step_rank u32              = 32
+<ip> I llama_model_loader: - kv  31:                   qwen35moe.ssm.inner_size u32              = 4096
+<ip> I llama_model_loader: - kv  32:       qwen35moe.attention.recurrent_layers arr[bool,41]     = [true, true, true, false, true, true,...
+<ip> I llama_model_loader: - kv  33:          qwen35moe.full_attention_interval u32              = 4
+<ip> I llama_model_loader: - kv  34:             qwen35moe.rope.dimension_count u32              = 64
+<ip> I llama_model_loader: - kv  35:                       tokenizer.ggml.model str              = gpt2
+<ip> I llama_model_loader: - kv  36:                         tokenizer.ggml.pre str              = qwen35
+<ip> I llama_model_loader: - kv  37:                      tokenizer.ggml.tokens arr[str,248320]  = ["!", "\"", "#", "$", "%", "&", "'", ...
+<ip> I llama_model_loader: - kv  38:                  tokenizer.ggml.token_type arr[i32,248320]  = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, ...
+<ip> I llama_model_loader: - kv  39:                      tokenizer.ggml.merges arr[str,247587]  = ["Ġ Ġ", "ĠĠ ĠĠ", "i n", "Ġ t",...
+<ip> I llama_model_loader: - kv  40:                tokenizer.ggml.eos_token_id u32              = 248046
+<ip> I llama_model_loader: - kv  41:            tokenizer.ggml.padding_token_id u32              = 248044
+<ip> I llama_model_loader: - kv  42:                tokenizer.ggml.bos_token_id u32              = 248044
+<ip> I llama_model_loader: - kv  43:               tokenizer.ggml.add_bos_token bool             = false
+<ip> I llama_model_loader: - kv  44:               tokenizer.ggml.add_eos_token bool             = false
+<ip> I llama_model_loader: - kv  45:                    tokenizer.chat_template str              = {%- set image_count = namespace(value...
+<ip> I llama_model_loader: - kv  46:              tokenizer.ggml.normalizer.nfc bool             = true
+<ip> I llama_model_loader: - kv  47:                tokenizer.ggml.clean_spaces bool             = false
+<ip> I llama_model_loader: - kv  48:               general.quantization_version u32              = 2
+<ip> I llama_model_loader: - kv  49:                          general.file_type u32              = 7
+<ip> I llama_model_loader: - kv  50:                      quantize.imatrix.file str              = /models_out/Groot-19B-A3B-261023-GGUF...
+<ip> I llama_model_loader: - kv  51:                   quantize.imatrix.dataset str              = /models_out/Groot-19B-A3B-261023-GGUF...
+<ip> I llama_model_loader: - kv  52:             quantize.imatrix.entries_count u32              = 510
+<ip> I llama_model_loader: - kv  53:              quantize.imatrix.chunks_count u32              = 573
+<ip> I llama_model_loader: - type  f32:  370 tensors
+<ip> I llama_model_loader: - type q8_0:  383 tensors
+<ip> I llama_prepare_model_devices: using device CUDA0 (NVIDIA GeForce RTX 3080 Ti) (0000:07:00.0) - 11901 MiB free
+<ip> I load: 0 unused tokens
+<ip> I load: printing all EOG tokens:
+<ip> I load:   - 248044 ('<|endoftext|>')
+<ip> I load:   - 248046 ('<|im_end|>')
+<ip> I load:   - 248063 ('<|fim_pad|>')
+<ip> I load:   - 248064 ('<|repo_name|>')
+<ip> I load:   - 248065 ('<|file_sep|>')
+<ip> I load: special tokens cache size = 33
+<ip> I load: token to piece cache size = 1.7581 MB
+<ip> I print_info: n_ctx_train           = 262144
+<ip> I print_info: n_head_kv             = 2
+<ip> I print_info: n_ctx_orig_yarn       = 262144
+<ip> I load_tensors: loading model tensors, this can take a while... (load_mode = none)
+<ip> I load_tensors: offloading output layer to GPU
+<ip> I load_tensors: offloading 40 repeating layers to GPU
+<ip> I load_tensors: offloaded 41/42 layers to GPU
+<ip> I load_tensors:        CUDA0 model buffer size =  9574.90 MiB
+<ip> I load_tensors:    CUDA_Host model buffer size =  9259.21 MiB
+<ip> I llama_context: n_ctx                 = 32768
+<ip> I llama_context: n_ctx_seq             = 32768
+<ip> I llama_context: n_batch               = 2048
+<ip> I llama_context: n_ubatch              = 512
+<ip> I llama_context: flash_attn            = auto
+<ip> I llama_context: kv_unified            = false
+<ip> I llama_context: n_ctx_seq (32768) < n_ctx_train (262144) -- the full capacity of the model will not be utilized
+<ip> I llama_context:  CUDA_Host  output buffer size =     0.95 MiB
+<ip> I llama_kv_cache:      CUDA0 KV buffer size =   640.00 MiB
+<ip> I llama_kv_cache: size =  640.00 MiB ( 32768 cells,  10 layers,  1/1 seqs), K (f16):  320.00 MiB, V (f16):  320.00 MiB
+<ip> I llama_kv_cache: n_rot_k = 0, n_embd_head_k_all = 256
+<ip> I llama_kv_cache: n_rot_v = 0, n_embd_head_k_all = 256
+<ip> I llama_memory_recurrent:        CPU RS buffer size =     2.09 MiB
+<ip> I llama_memory_recurrent:      CUDA0 RS buffer size =    60.72 MiB
+<ip> I llama_memory_recurrent: size =   62.81 MiB (     1 cells,  40 layers,  1 seqs  0 rs_seq), R (f32):    2.81 MiB, S (f32):   60.00 MiB, P (f32):    0.00 MiB
+<ip> I resolve_fused_ops: Flash Attention enabled
+<ip> I sched_reserve:      CUDA0 compute buffer size =   252.00 MiB
+<ip> I sched_reserve:  CUDA_Host compute buffer size =    56.12 MiB
+<ip> I srv    load_model: speculative decoding will use checkpoints
+<ip> I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 32768, kv_unified = 'false'
+<ip> I slot   load_model: id  0 | task -1 | new slot, n_ctx = 32768
+<ip> I srv    load_model: prompt cache is enabled, size limit: 8192 MiB
+<ip> I srv    load_model: use `--cache-ram 0` to disable the prompt cache
+<ip> I srv    load_model: for more info see https://github.com/ggml-org/llama.cpp/pull/16391
+<ip> I srv    load_model: context checkpoints enabled, max = 32, min spacing = 8192
+<ip> I srv  server_run_i: model loaded
+I6 S3: PID do servidor na lista de processos de computacao da placa, VRAM acima da base B
+S3 pedido 0 (descartado-p2): http=200 parede=746 ms VRAM-menos-B=10869 MiB temp=62 C
+S3 pedido 1 (medido-p3): http=200 parede=2505 ms VRAM-menos-B=10873 MiB temp=64 C
+S3 pedido 2 (medido-p3): http=200 parede=2503 ms VRAM-menos-B=10873 MiB temp=65 C
+S3 pedido 3 (medido-p3): http=200 parede=2512 ms VRAM-menos-B=10873 MiB temp=64 C
+== fim da serie S3
+== serie S2: -c 32768 -lm none --fit on --fit-target 1280 (sem -ngl nem --n-cpu-moe) --cache-type-k f32 --cache-type-v f32 -b 2 -ub 1 (medidas: 2)
+carga S2: 13696 ms; VRAM depois da carga menos B: 10903 MiB
+<ip> I ggml_cuda_init: found 1 CUDA devices (Total VRAM: 12158 MiB):
+<ip> I   Device 0: NVIDIA GeForce RTX 3080 Ti, compute capability 8.6, VMM: yes, VRAM: 12158 MiB
+<ip> I cmn  common_param: device_info:
+<ip> I srv    load_model: loading model '/<home>/models/gguf-groot/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf'
+<ip> I srv    load_model: local path '/<home>/models/gguf-groot/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf'
+<ip> I cmn  common_fit_a: fitting params to device memory ...
+<ip> I cmn  common_fit_a: (for bugs during this step try to reproduce them with -fit off, or provide --verbose logs if the bug only occurs with -fit on)
+<ip> I common_params_fit_impl: getting device memory data for initial parameters:
+<ip> I common_params_fit_impl: projected to use 19725 MiB of device memory vs. 11901 MiB of free device memory
+<ip> I common_params_fit_impl: cannot meet free memory target of 1280 MiB, need to reduce device memory by 9104 MiB
+<ip> I common_params_fit_impl: context size set by user to 32768 -> no change
+<ip> I common_params_fit_impl: getting device memory data with all MoE tensors moved to system memory:
+<ip> I common_params_fit_impl: with only dense weights in device memory there is a total surplus of 7215 MiB
+<ip> I common_params_fit_impl: id=0, target=10621 MiB
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer= 0, n_part= 0, overflow_type=4, mem=     0 MiB
+<ip> I common_params_fit_impl: filling dense-only layers back-to-front:
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part=40, overflow_type=4, mem=  3364 MiB
+<ip> I common_params_fit_impl: set ngl_per_device[0].n_layer=41
+<ip> I common_params_fit_impl:   - CUDA0 (NVIDIA GeForce RTX 3080 Ti): 41 layers,   3364 MiB used,   8536 MiB free
+<ip> I common_params_fit_impl: converting dense-only layers to full layers and filling them front-to-back with overflow to next device/system memory:
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part= 0, overflow_type=4, mem= 19276 MiB
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part=22, overflow_type=4, mem= 10708 MiB
+<ip> I common_params_fit_impl: set ngl_per_device_high[0].(n_layer, n_part)=(41, 22), id_dense_start_high=0
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part=23, overflow_type=4, mem= 10300 MiB
+<ip> I common_params_fit_impl: set ngl_per_device[0].(n_layer, n_part)=(41, 23), id_dense_start=0
+<ip> I common_params_fit_impl: trying to fit one extra layer with overflow_type=LAYER_FRACTION_UP
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part=23, overflow_type=2, mem= 10433 MiB
+<ip> I common_params_fit_impl: set ngl_per_device[0].(n_layer, n_part, overflow_type)=(41, 23, UP), id_dense_start=0
+<ip> I common_params_fit_impl: trying to fit one extra layer with overflow_type=LAYER_FRACTION_GATE
+<ip> I common_params_fit_impl: memory for test allocation by device:
+<ip> I common_params_fit_impl: id=0, n_layer=41, n_part=23, overflow_type=3, mem= 10571 MiB
+<ip> I common_params_fit_impl: set ngl_per_device[0].(n_layer, n_part, overflow_type)=(41, 23, GATE), id_dense_start=0
+<ip> I common_params_fit_impl:   - CUDA0 (NVIDIA GeForce RTX 3080 Ti): 41 layers (23 overflowing),  10571 MiB used,   1329 MiB free
+<ip> I common_fit_params: successfully fit params to free device memory
+<ip> I common_fit_params: fitting params to free memory took 1.88 seconds
+<ip> I llama_model_loader: loaded meta data with 54 key-value pairs and 753 tensors from /<home>/models/gguf-groot/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf (version GGUF V3 (latest))
+<ip> I llama_model_loader: Dumping metadata keys/values. Note: KV overrides do not apply in this output.
+<ip> I llama_model_loader: - kv   0:                       general.architecture str              = qwen35moe
+<ip> I llama_model_loader: - kv   1:                               general.type str              = model
+<ip> I llama_model_loader: - kv   2:                     general.sampling.top_k i32              = 20
+<ip> I llama_model_loader: - kv   3:                     general.sampling.top_p f32              = 0.950000
+<ip> I llama_model_loader: - kv   4:                      general.sampling.temp f32              = 1.000000
+<ip> I llama_model_loader: - kv   5:                               general.name str              = Groot 19B A3B 261023
+<ip> I llama_model_loader: - kv   6:                            general.version str              = 261023
+<ip> I llama_model_loader: - kv   7:                           general.basename str              = Groot
+<ip> I llama_model_loader: - kv   8:                         general.size_label str              = 19B-A3B
+<ip> I llama_model_loader: - kv   9:                            general.license str              = apache-2.0
+<ip> I llama_model_loader: - kv  10:                       general.license.link str              = LICENSE
+<ip> I llama_model_loader: - kv  11:                               general.tags arr[str,1]       = ["image-text-to-text"]
+<ip> I llama_model_loader: - kv  12:                      qwen35moe.block_count u32              = 41
+<ip> I llama_model_loader: - kv  13:                   qwen35moe.context_length u32              = 262144
+<ip> I llama_model_loader: - kv  14:                 qwen35moe.embedding_length u32              = 2048
+<ip> I llama_model_loader: - kv  15:             qwen35moe.attention.head_count u32              = 16
+<ip> I llama_model_loader: - kv  16:          qwen35moe.attention.head_count_kv u32              = 2
+<ip> I llama_model_loader: - kv  17:          qwen35moe.rope.dimension_sections arr[i32,4]       = [11, 11, 10, 0]
+<ip> I llama_model_loader: - kv  18:                   qwen35moe.rope.freq_base f32              = 10000000.000000
+<ip> I llama_model_loader: - kv  19: qwen35moe.attention.layer_norm_rms_epsilon f32              = 0.000001
+<ip> I llama_model_loader: - kv  20:                     qwen35moe.expert_count u32              = 128
+<ip> I llama_model_loader: - kv  21:                qwen35moe.expert_used_count u32              = 8
+<ip> I llama_model_loader: - kv  22:             qwen35moe.attention.key_length u32              = 256
+<ip> I llama_model_loader: - kv  23:           qwen35moe.attention.value_length u32              = 256
+<ip> I llama_model_loader: - kv  24:       qwen35moe.expert_feed_forward_length u32              = 512
+<ip> I llama_model_loader: - kv  25: qwen35moe.expert_shared_feed_forward_length u32              = 512
+<ip> I llama_model_loader: - kv  26:             qwen35moe.nextn_predict_layers u32              = 1
+<ip> I llama_model_loader: - kv  27:                  qwen35moe.ssm.conv_kernel u32              = 4
+<ip> I llama_model_loader: - kv  28:                   qwen35moe.ssm.state_size u32              = 128
+<ip> I llama_model_loader: - kv  29:                  qwen35moe.ssm.group_count u32              = 16
+<ip> I llama_model_loader: - kv  30:               qwen35moe.ssm.time_step_rank u32              = 32
+<ip> I llama_model_loader: - kv  31:                   qwen35moe.ssm.inner_size u32              = 4096
+<ip> I llama_model_loader: - kv  32:       qwen35moe.attention.recurrent_layers arr[bool,41]     = [true, true, true, false, true, true,...
+<ip> I llama_model_loader: - kv  33:          qwen35moe.full_attention_interval u32              = 4
+<ip> I llama_model_loader: - kv  34:             qwen35moe.rope.dimension_count u32              = 64
+<ip> I llama_model_loader: - kv  35:                       tokenizer.ggml.model str              = gpt2
+<ip> I llama_model_loader: - kv  36:                         tokenizer.ggml.pre str              = qwen35
+<ip> I llama_model_loader: - kv  37:                      tokenizer.ggml.tokens arr[str,248320]  = ["!", "\"", "#", "$", "%", "&", "'", ...
+<ip> I llama_model_loader: - kv  38:                  tokenizer.ggml.token_type arr[i32,248320]  = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, ...
+<ip> I llama_model_loader: - kv  39:                      tokenizer.ggml.merges arr[str,247587]  = ["Ġ Ġ", "ĠĠ ĠĠ", "i n", "Ġ t",...
+<ip> I llama_model_loader: - kv  40:                tokenizer.ggml.eos_token_id u32              = 248046
+<ip> I llama_model_loader: - kv  41:            tokenizer.ggml.padding_token_id u32              = 248044
+<ip> I llama_model_loader: - kv  42:                tokenizer.ggml.bos_token_id u32              = 248044
+<ip> I llama_model_loader: - kv  43:               tokenizer.ggml.add_bos_token bool             = false
+<ip> I llama_model_loader: - kv  44:               tokenizer.ggml.add_eos_token bool             = false
+<ip> I llama_model_loader: - kv  45:                    tokenizer.chat_template str              = {%- set image_count = namespace(value...
+<ip> I llama_model_loader: - kv  46:              tokenizer.ggml.normalizer.nfc bool             = true
+<ip> I llama_model_loader: - kv  47:                tokenizer.ggml.clean_spaces bool             = false
+<ip> I llama_model_loader: - kv  48:               general.quantization_version u32              = 2
+<ip> I llama_model_loader: - kv  49:                          general.file_type u32              = 7
+<ip> I llama_model_loader: - kv  50:                      quantize.imatrix.file str              = /models_out/Groot-19B-A3B-261023-GGUF...
+<ip> I llama_model_loader: - kv  51:                   quantize.imatrix.dataset str              = /models_out/Groot-19B-A3B-261023-GGUF...
+<ip> I llama_model_loader: - kv  52:             quantize.imatrix.entries_count u32              = 510
+<ip> I llama_model_loader: - kv  53:              quantize.imatrix.chunks_count u32              = 573
+<ip> I llama_model_loader: - type  f32:  370 tensors
+<ip> I llama_model_loader: - type q8_0:  383 tensors
+<ip> I llama_prepare_model_devices: using device CUDA0 (NVIDIA GeForce RTX 3080 Ti) (0000:07:00.0) - 11901 MiB free
+<ip> I load: 0 unused tokens
+<ip> I load: printing all EOG tokens:
+<ip> I load:   - 248044 ('<|endoftext|>')
+<ip> I load:   - 248046 ('<|im_end|>')
+<ip> I load:   - 248063 ('<|fim_pad|>')
+<ip> I load:   - 248064 ('<|repo_name|>')
+<ip> I load:   - 248065 ('<|file_sep|>')
+<ip> I load: special tokens cache size = 33
+<ip> I load: token to piece cache size = 1.7581 MB
+<ip> I print_info: n_ctx_train           = 262144
+<ip> I print_info: n_head_kv             = 2
+<ip> I print_info: n_ctx_orig_yarn       = 262144
+<ip> I load_tensors: loading model tensors, this can take a while... (load_mode = none)
+<ip> I load_tensors: offloading output layer to GPU
+<ip> I load_tensors: offloading 40 repeating layers to GPU
+<ip> I load_tensors: offloaded 41/42 layers to GPU
+<ip> I load_tensors:        CUDA0 model buffer size =  9166.90 MiB
+<ip> I load_tensors:    CUDA_Host model buffer size =  9667.21 MiB
+<ip> I llama_context: n_ctx                 = 32768
+<ip> I llama_context: n_ctx_seq             = 32768
+<ip> I llama_context: n_batch               = 2
+<ip> I llama_context: n_ubatch              = 1
+<ip> I llama_context: flash_attn            = auto
+<ip> I llama_context: kv_unified            = false
+<ip> I llama_context: n_ctx_seq (32768) < n_ctx_train (262144) -- the full capacity of the model will not be utilized
+<ip> I llama_context:  CUDA_Host  output buffer size =     0.95 MiB
+<ip> I llama_kv_cache:      CUDA0 KV buffer size =  1280.00 MiB
+<ip> I llama_kv_cache: size = 1280.00 MiB ( 32768 cells,  10 layers,  1/1 seqs), K (f32):  640.00 MiB, V (f32):  640.00 MiB
+<ip> I llama_kv_cache: n_rot_k = 0, n_embd_head_k_all = 256
+<ip> I llama_kv_cache: n_rot_v = 0, n_embd_head_k_all = 256
+<ip> I llama_memory_recurrent:        CPU RS buffer size =     2.09 MiB
+<ip> I llama_memory_recurrent:      CUDA0 RS buffer size =    60.72 MiB
+<ip> I llama_memory_recurrent: size =   62.81 MiB (     1 cells,  40 layers,  1 seqs  0 rs_seq), R (f32):    2.81 MiB, S (f32):   60.00 MiB, P (f32):    0.00 MiB
+<ip> I resolve_fused_ops: Flash Attention enabled
+<ip> I sched_reserve:      CUDA0 compute buffer size =    64.22 MiB
+<ip> I sched_reserve:  CUDA_Host compute buffer size =     4.37 MiB
+<ip> I srv    load_model: speculative decoding will use checkpoints
+<ip> I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 32768, kv_unified = 'false'
+<ip> I slot   load_model: id  0 | task -1 | new slot, n_ctx = 32768
+<ip> I srv    load_model: prompt cache is enabled, size limit: 8192 MiB
+<ip> I srv    load_model: use `--cache-ram 0` to disable the prompt cache
+<ip> I srv    load_model: for more info see https://github.com/ggml-org/llama.cpp/pull/16391
+<ip> I srv    load_model: context checkpoints enabled, max = 32, min spacing = 8192
+<ip> I srv  server_run_i: model loaded
+I6 S2: PID do servidor na lista de processos de computacao da placa, VRAM acima da base B
+S2 pedido 0 (descartado-p2): http=200 parede=1665 ms VRAM-menos-B=10903 MiB temp=61 C
+S2 pedido 1 (medido-p3): http=200 parede=54768 ms VRAM-menos-B=10903 MiB temp=58 C
+S2 pedido 2 (medido-p3): http=200 parede=54840 ms VRAM-menos-B=10903 MiB temp=57 C
+== fim da serie S2
+TEMP-ALTA (alguma amostra acima de 80 C): 0
+resumo (MEDIDO ou SEM PROVA por serie; estatistica so de serie completa):
+serie	perfil	veredito	medidos	prefill_mediana	prefill_min	prefill_max	decode_mediana	decode_min	decode_max	primeira_medida_prefill	ids5	motivo
+S1	p3	MEDIDO	3	1000.596	992.790	1003.502	37.349	36.710	37.357	1000.596	IGUAL	-
+S3	p3	MEDIDO	3	1048.429	1041.720	1051.721	40.543	38.619	40.986	1051.721	IGUAL	-
+S2	p3	MEDIDO	2	40.779	40.730	40.829	37.710	37.543	37.877	40.829	IGUAL	-
+fim 17:07:27 (175 s desde o inicio) rc=0
+voxtype religado: active
