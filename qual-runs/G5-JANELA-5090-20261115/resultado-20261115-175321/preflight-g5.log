@@ -1,0 +1,13 @@
+modo: preflight; perfis: base p3; teto unico 2100 s
+autoteste OK
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: bc15ef958656dcea14f5bcc7d00c0f4920bfe42c888100a1100ca1338cab0b1f
+roteiro sha256: 434a6c5b5738f775d6a22d23e7218e96b48e18ea48421f3a787403079d48ebf0
+I1/I2/I3/I4 ok: llama.cpp 0893ec98f5eafad36a43a72cd1c3723d72b0d03a limpa; chaves do CMakeCache (arquitetura 120); shas de llama-server, bibliotecas e fechamento_g4e conferem com IDENTIDADE-5090.sha256
+I5 llama-server --version: version: 0.8.0-dev (build 1, commit 0893ec9) built with GNU 14.2.0 for Linux x86_64 
+parse S1: ok
+parse S3: ok
+parse S2: ok
+I7 groot: <dir>/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf 20230129536 bytes sha256 7e414a5e4dbb5aa3074a69b36104b2c8cdc188432527956a6ed9c916906a1882
+PREFLIGHT OK (nao usou GPU)
+FIM (interrompida) rc=0
