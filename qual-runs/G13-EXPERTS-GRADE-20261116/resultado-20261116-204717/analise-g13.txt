@@ -1,0 +1,4 @@
+  decode: ref 28.246 ms/passo, grade 18.740 ms/passo (medias dos 3 prompts), ganho agregado 1.507x; por prompt p2 1.508x, p4 1.507x, p1 1.507x
+  prefill (razao de tok/s grade/ref): pequenos 1.241, p3 1.167 (minimo 0.95)
+  igualdade bit a bit com o ref (relato, nao exigida) nos pedidos grade: false,false,false,false,false,false,false,false,false,false
+DECISAO: SUCESSO (corretude ok; ganho de decode 1.507x >= 1.15, piso por prompt 1.507x >= 1.05; prefill sem regressao)
