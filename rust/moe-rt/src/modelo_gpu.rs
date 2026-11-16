@@ -31,7 +31,8 @@ use crate::camada_gpu::{cam_kernels, CamadaGpu, CamadaRascunho, DimsCamada, Dims
 use crate::gdn_gpu::DimsGdn;
 use crate::atn_gpu::DimsAtn;
 use crate::moe_gpu::DimsMoe;
-use crate::q8_gpu::{bytes_linha, gemv_q8};
+use crate::gemv_despacho::gemv_q8_sel;
+use crate::q8_gpu::bytes_linha;
 use crate::quant::dequantiza_linha_q8_0;
 use cuda_core::Stream;
 use crate::perfil_g6::{Op as OpPerfil, SyncOp};
@@ -550,7 +551,7 @@ impl ModeloGpu {
         confere_finito("result_norm", &result_norm)?;
         // SAFETY: `output` `[n_vocab][n_embd]` tem exatamente `bytes_tabela_vocab` bytes (conferido em `novo`, cabe em 2 GiB) e vive em `self`; o endereço de
         // `cudaMalloc` é alinhado; `xn` tem `n_embd` floats e `logits` tem `n_vocab`; o lançamento espera a stream.
-        unsafe { gemv_q8(s, addr(&self.lm_head), self.d.n_vocab, e, &self.xn, &mut self.logits).map_err(|er| ErroModeloGpu::Cuda(er.to_string()))? };
+        unsafe { gemv_q8_sel(s, addr(&self.lm_head), self.d.n_vocab, e, &self.xn, &mut self.logits).map_err(|er| ErroModeloGpu::Cuda(er.to_string()))? };
         let logits = baixa(s, &self.logits, self.d.n_vocab)?;
         let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::LmHead);
         confere_finito("logits", &logits)?;

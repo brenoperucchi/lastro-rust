@@ -32,7 +32,8 @@ use crate::cache_experts::{CacheExperts, DispositivoCuda};
 use crate::cache_sim::Fase;
 use crate::gdn_gpu::{DimsGdn, GdnGpu, GdnRascunho, PesosGdn};
 use crate::moe_gpu::{DimsMoe, ErroMoeGpu, MoeGpu, MoeRascunho, PesosMoe, Roteamento, SaidasMoe, ROUTER_BK, ROUTER_BM};
-use crate::q8_gpu::{bytes_linha, gemv_q8};
+use crate::gemv_despacho::gemv_q8_sel;
+use crate::q8_gpu::bytes_linha;
 use cuda_core::Stream;
 use crate::perfil_g6::{Op as OpPerfil, SyncOp};
 use cutile::prelude::*;
@@ -659,8 +660,8 @@ impl CamadaGpu {
                 // `alpha` e `beta` são `[n_v, n_embd]` (conferidos em `novo`), `n_v` múltiplo de `ROUTER_BM`, `n_embd` de `ROUTER_BK` (`valida`);
                 // cada lançamento espera a stream.
                 unsafe {
-                    gemv_q8(s, addr(qkv), g.canais(), e, &scr.xn, t_qkv).map_err(q8err)?;
-                    gemv_q8(s, addr(gate), g.d_inner(), e, &scr.xn, t_z).map_err(q8err)?;
+                    gemv_q8_sel(s, addr(qkv), g.canais(), e, &scr.xn, t_qkv).map_err(q8err)?;
+                    gemv_q8_sel(s, addr(gate), g.d_inner(), e, &scr.xn, t_z).map_err(q8err)?;
                     cam_kernels::cam_matvec((&mut *t_al).partition([ROUTER_BM]), &*alpha, &scr.xn).generics(gen.clone()).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
                     cam_kernels::cam_matvec((&mut *t_be).partition([ROUTER_BM]), &*beta, &scr.xn).generics(gen).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
                 }
@@ -668,7 +669,7 @@ impl CamadaGpu {
                 gdn.passo(s, rg, t_qkv, t_z, t_al, t_be).map_err(|er| ErroCamadaGpu::Gdn(er.to_string()))?;
                 let _perfil_proj = crate::perfil_g6::escopo(crate::perfil_g6::Comp::GdnProj);
                 // SAFETY: `ssm_out` `[n_embd][d_inner]` conferida em `novo`; `gn` tem `d_inner` floats (rascunho da GDN); `sa` tem `n_embd`.
-                unsafe { gemv_q8(s, addr(out), e, g.d_inner(), rg.gn(), &mut scr.sa).map_err(q8err)? };
+                unsafe { gemv_q8_sel(s, addr(out), e, g.d_inner(), rg.gn(), &mut scr.sa).map_err(q8err)? };
                 baixa(s, &scr.sa, e)
             }
             (Mixer::Atn { atn, q, k, v, o }, DimsMixer::Atn(a)) => {
@@ -679,9 +680,9 @@ impl CamadaGpu {
                 let perfil_proj = crate::perfil_g6::escopo(crate::perfil_g6::Comp::AtnProj);
                 // SAFETY: como acima; `attn_q` `[2 * qd][n_embd]`, `attn_k` e `attn_v` `[kvd][n_embd]` conferidas em `novo`.
                 unsafe {
-                    gemv_q8(s, addr(q), 2 * qd, e, &scr.xn, t_q).map_err(q8err)?;
-                    gemv_q8(s, addr(k), kvd, e, &scr.xn, t_k).map_err(q8err)?;
-                    gemv_q8(s, addr(v), kvd, e, &scr.xn, t_v).map_err(q8err)?;
+                    gemv_q8_sel(s, addr(q), 2 * qd, e, &scr.xn, t_q).map_err(q8err)?;
+                    gemv_q8_sel(s, addr(k), kvd, e, &scr.xn, t_k).map_err(q8err)?;
+                    gemv_q8_sel(s, addr(v), kvd, e, &scr.xn, t_v).map_err(q8err)?;
                 }
                 let (hq, hk, hv) = (baixa(s, t_q, 2 * qd)?, baixa(s, t_k, kvd)?, baixa(s, t_v, kvd)?);
                 let perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::AtnProj);
@@ -701,7 +702,7 @@ impl CamadaGpu {
                 let _perfil_proj = crate::perfil_g6::escopo(crate::perfil_g6::Comp::AtnProj);
                 *t_ap = sobe(s, &ap)?;
                 // SAFETY: `attn_output` `[n_embd][qd]` conferida em `novo`; `ap` tem `qd` floats; `sa` tem `n_embd`.
-                unsafe { gemv_q8(s, addr(o), e, qd, t_ap, &mut scr.sa).map_err(q8err)? };
+                unsafe { gemv_q8_sel(s, addr(o), e, qd, t_ap, &mut scr.sa).map_err(q8err)? };
                 baixa(s, &scr.sa, e)
             }
             _ => Err(forma("mixer de outro tipo que as dimensões")),

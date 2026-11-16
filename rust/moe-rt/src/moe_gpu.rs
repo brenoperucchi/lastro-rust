@@ -26,7 +26,8 @@
 #![allow(unsafe_code)]
 use crate::cache_experts::{CacheExperts, Dispositivo, DispositivoCuda, ErroCache, Lote};
 use crate::cache_sim::Fase;
-use crate::q8_gpu::{gemv_q8, gemv_q8_expert, LayoutExpert, Mat};
+use crate::gemv_despacho::gemv_q8_sel;
+use crate::q8_gpu::{gemv_q8_expert, LayoutExpert, Mat};
 use cuda_core::Stream;
 use crate::perfil_g6::{Op as OpPerfil, SyncOp};
 use cutile::prelude::*;
@@ -620,10 +621,10 @@ impl MoeGpu {
         // SAFETY: as três matrizes têm exatamente os bytes que `novo` conferiu (`n_ff_shexp x n_embd` e `n_embd x n_ff_shexp` em Q8_0, cabem em
         // 2 GiB) e vivem em `self`; os endereços de `cudaMalloc` são alinhados; x/g/u/h/sh têm as formas do rascunho; espera a stream a cada passo.
         unsafe {
-            gemv_q8(s, addr(&self.gate_sh), sx, n, &scr.x, &mut scr.sg).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
-            gemv_q8(s, addr(&self.up_sh), sx, n, &scr.x, &mut scr.su).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            gemv_q8_sel(s, addr(&self.gate_sh), sx, n, &scr.x, &mut scr.sg).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            gemv_q8_sel(s, addr(&self.up_sh), sx, n, &scr.x, &mut scr.su).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
             moe_kernels::moe_silu_mul((&mut scr.sh).partition([sx]), &scr.sg, &scr.su).generics(vec![sx.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
-            gemv_q8(s, addr(&self.down_sh), n, sx, &scr.sh, &mut scr.shd).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            gemv_q8_sel(s, addr(&self.down_sh), n, sx, &scr.sh, &mut scr.shd).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
             // a porta é uma linha só do mesmo produto F32 do roteador (`BM` = 1)
             moe_kernels::moe_router((&mut scr.porta).partition([1]), &self.porta_w, &scr.x).generics(vec!["1".to_string(), ROUTER_BK.to_string(), gen[2].clone()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
             moe_kernels::moe_porta((&mut scr.shg).partition([n]), &scr.shd, &scr.porta).generics(vec![n.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;

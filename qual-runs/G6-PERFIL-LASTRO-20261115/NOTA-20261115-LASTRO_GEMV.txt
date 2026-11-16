@@ -1,0 +1,1 @@
+Nota datada 2026-11-15 (G9, rodada 252): janela-g6.sh ganhou -u LASTRO_GEMV na lista de variaveis removidas do ambiente do teste (era 470ecedb..., agora df5afa9a...). Unidade ja executada; unica mudanca: a chave experimental do gemv_q8 nao vem do shell. CONGELADO.sha256 desta pasta atualizado so nessa linha.
