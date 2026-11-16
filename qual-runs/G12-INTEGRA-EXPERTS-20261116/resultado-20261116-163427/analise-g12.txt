@@ -1,0 +1,2 @@
+  decode: v1 38.755 ms/passo (25.80 tok/s), v2a 28.279 ms/passo (35.36 tok/s), ganho 1.370x
+DECISAO: SUCESSO (corretude ok; ganho de decode 1.370x >= 1.18)
