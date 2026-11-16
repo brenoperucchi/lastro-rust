@@ -1,0 +1,34 @@
+modo: janela; teto unico 240 s
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: 79f1ac71ce05c7f894f4bc412f2c0c290d8ffdd42af6514f9e6222bf142e440f
+roteiro sha256: 344ea6e7ca5af5eafecd506e7919caf2060a4fa1409fc68fed19912ffdb42cec
+binario microbench_g8 sha256: 3aa8a1f6a47bac766a58853641808bcc919184ea8a2c62a5f7756e94d2a3d3c0
+placa: GPU-<uuid>, NVIDIA GeForce RTX 5090, 12.0, 32607 (MiB)
+limite de potencia (so registrado): 600.00 W
+ocupacao: 0 processo(s) de computacao
+base B (memoria usada sem processo de computacao): 14 MiB
+INICIO 22:55:01
+== G8 (microbench gemv_q8 v2, teste gpu_g8_microbench), teto da etapa 240 s
+
+running 1 test
+test gpu_g8_microbench ... placa: 170 SMs, L2 96 MiB, pico por consulta 1792.1 GB/s, cópia D2D medida 1507.3 GB/s
+ok expert_gate_up: 512x2048 medida concluída para atual, v2a, v2b e v2c
+ok expert_down: 2048x512 medida concluída para atual, v2a, v2b e v2c
+ok gdn_qkv: 8192x2048 medida concluída para atual, v2a, v2b e v2c
+ok gdn_gate: 4096x2048 medida concluída para atual, v2a, v2b e v2c
+ok gdn_out: 2048x4096 medida concluída para atual, v2a, v2b e v2c
+ok atn_q: 8192x2048 medida concluída para atual, v2a, v2b e v2c
+ok atn_k: 512x2048 medida concluída para atual, v2a, v2b e v2c
+ok atn_out: 2048x4096 medida concluída para atual, v2a, v2b e v2c
+ok shexp_gate_up: 512x2048 medida concluída para atual, v2a, v2b e v2c
+ok shexp_down: 2048x512 medida concluída para atual, v2a, v2b e v2c
+ok lm_head: 248320x2048 medida concluída para atual, v2a, v2b e v2c
+VEREDITO: PASSA (medida válida: harness, equivalência do atual e repetições completas; a escolha do candidato é do analisador; não é aprovação de desempenho)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 9.19s
+
+G8: teste rc=0
+I6 G8: processo microbench_g8 apareceu na lista de processos de computacao da placa
+G8 veredito: VALIDO
+FIM 22:55:11 (10 s desde o inicio) rc=0
