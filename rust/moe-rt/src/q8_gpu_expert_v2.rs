@@ -1,5 +1,5 @@
 //! G11: candidatos `gemv_q8_expert_v2*` (produto matriz-vetor Q8_0 x F32 de UMA matriz de um expert roteado), SELECIONÁVEIS em tempo de execução,
-//! ao lado de `q8_gpu::gemv_q8_expert` (que NÃO é tocado). O motor usa o `ea` por [`crate::gemv_despacho::gemv_q8_expert_sel`] só com `LASTRO_GEMV_EXPERT=v2a` (padrão `v1`, G12). Mesma assinatura lógica de
+//! ao lado de `q8_gpu::gemv_q8_expert` (que NÃO é tocado). O motor usa o `ea` por [`crate::gemv_despacho::gemv_q8_expert_sel`] só com `LASTRO_GEMV_EXPERT=v2a` (padrão `v2a` desde 16/11/2026; `v1` por `LASTRO_GEMV_EXPERT=v1`). Mesma assinatura lógica de
 //! `gemv_q8_expert` mais o candidato; mesmos bytes de pesos "exatamente como no GGUF" (G1c: nada é reempacotado, o cache de experts não muda), mesmo
 //! teto de VRAM, F32 em tudo. A G11 mediu os candidatos isolados; a G12 plugou o `ea` no motor atrás da chave.
 //!
