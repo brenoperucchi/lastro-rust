@@ -1,0 +1,34 @@
+modo: janela; teto unico 240 s
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: 7aacd5e84c5f14a4413103011b808839e3e9d4486e2e1c3e5a8477dc52a85d56
+roteiro sha256: 9a9599d7cde38f5d5b8e6f3d9b1bf2f336ecd7a68f322a341fbccd1db238e74e
+binario microbench_g7 sha256: a8b2fa2830fe95e90589e63bb9f12c7a255048a458c406c2b01587866261cd30
+placa: GPU-<uuid>, NVIDIA GeForce RTX 5090, 12.0, 32607 (MiB)
+limite de potencia (so registrado): 600.00 W
+ocupacao: 0 processo(s) de computacao
+base B (memoria usada sem processo de computacao): 14 MiB
+INICIO 21:55:38
+== G7 (microbench gemv_q8, teste gpu_g7_microbench), teto da etapa 240 s
+
+running 1 test
+test gpu_g7_microbench ... placa: 170 SMs, L2 96 MiB, pico por consulta 1792.1 GB/s, cópia D2D medida 1506.6 GB/s
+ok expert_gate_up: 512x2048 bit a bit e limite D conferidos
+ok expert_down: 2048x512 bit a bit e limite D conferidos
+ok gdn_qkv: 8192x2048 bit a bit e limite D conferidos
+ok gdn_gate: 4096x2048 bit a bit e limite D conferidos
+ok gdn_out: 2048x4096 bit a bit e limite D conferidos
+ok atn_q: 8192x2048 bit a bit e limite D conferidos
+ok atn_k: 512x2048 bit a bit e limite D conferidos
+ok atn_out: 2048x4096 bit a bit e limite D conferidos
+ok shexp_gate_up: 512x2048 bit a bit e limite D conferidos
+ok shexp_down: 2048x512 bit a bit e limite D conferidos
+ok lm_head: 248320x2048 bit a bit e limite D conferidos
+VEREDITO: PASSA (medida válida: equivalência e repetições completas; não é aprovação de desempenho)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 5.79s
+
+G7: teste rc=0
+I6 G7: processo microbench_g7 apareceu na lista de processos de computacao da placa
+G7 veredito: VALIDO
+FIM 21:55:45 (7 s desde o inicio) rc=0
