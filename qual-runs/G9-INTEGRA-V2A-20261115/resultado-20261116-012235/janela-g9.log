@@ -1,0 +1,35 @@
+modo: janela; teto unico 240 s
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: 1655f79e8eedf70f9e7b99dc772efc65b34e0fa74e311cebba809121dc49456a
+roteiro sha256: e966db1324f907862c7df3204b1428f95bf4478d456e9525b126dc0c6883e542
+binario g9_integra sha256: 1872837559741348135d73693c32ae29731fa8e791b1fef26ff47c7c8573296f
+placa: GPU-<uuid>, NVIDIA GeForce RTX 5090, 12.0, 32607 (MiB)
+limite de potencia (so registrado): 600.00 W
+ocupacao: 0 processo(s) de computacao
+base B (memoria usada sem processo de computacao): 14 MiB
+INICIO 01:23:12
+== G9 (integracao do gemv_q8 v2a, teste gpu_g9_integra), teto da etapa 240 s
+
+running 1 test
+test gpu_g9_integra ... ORCAMENTO: vram_total=12870221824 kv=1342177280 estado_gdn=65863680 workspace=104146944 folga=1073741824 pouso=268435456 residente=5490602496 sobra_cache=7379619328 base_outros=14680064 ctx=32768
+CARGA: modelo na GPU em 1.7 s, pesos medidos 2636237312 bytes
+CACHE: orcamento 7379619328 bytes, alocado 7643922432 bytes
+PEDIDO 1 (v1, descartado): prefill 53 tokens em 11.32 s; decode 16 passos em 1.524 s = 10.4973 tok/s (mediana 83.36 ms); cruzado L2 0.00e0 abs 0.00e0 div None
+PEDIDO 2 (v2a, descartado): prefill 53 tokens em 3.99 s; decode 16 passos em 0.625 s = 25.6088 tok/s (mediana 39.02 ms); cruzado L2 8.01e-7 abs 1.65e-5 div None
+PEDIDO 3 (v1): prefill 53 tokens em 3.62 s; decode 16 passos em 0.843 s = 18.9783 tok/s (mediana 52.70 ms); cruzado L2 0.00e0 abs 0.00e0 div None
+PEDIDO 4 (v2a): prefill 53 tokens em 3.03 s; decode 16 passos em 0.625 s = 25.5969 tok/s (mediana 39.05 ms); cruzado L2 8.01e-7 abs 1.65e-5 div None
+PEDIDO 5 (v2a): prefill 53 tokens em 3.04 s; decode 16 passos em 0.627 s = 25.5187 tok/s (mediana 39.20 ms); cruzado L2 8.01e-7 abs 1.65e-5 div None
+PEDIDO 6 (v1): prefill 53 tokens em 3.61 s; decode 16 passos em 0.843 s = 18.9754 tok/s (mediana 52.70 ms); cruzado L2 0.00e0 abs 0.00e0 div None
+VRAM: base_outros=14680064 u0=544473088 u1=4610850816 u2=12257067008 pico=12257067008 pico_processo=12242386944 sobrecusto_real=554186240 aux_do_modelo=22099456
+CACHE-DIAGNOSTICO: Diagnostico { pools: [DiagPool { classe_bytes_por_item: 3342336, orcamento_do_pool_bytes: 7379619328, slots: 2207, ocupados: 2207, bytes_alocados: 7376535552 }], pouso_slots: 80, pouso_ocupados: 0, lotes_abertos: 0, pinos: 0 }
+V1-HASHES-IGUAIS: true (relato: bit a bit entre os pedidos v1)
+V1-IDS-IGUAIS: true (relato)
+VEREDITO: PASSA (p2: medido com v1 e v2a na mesma execução; VRAM dentro do orçamento, logits dentro do limite D e dos limites cruzados, ids conforme a regra; ganho de velocidade decidido pelo analisador)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 35.70s
+
+G9: teste rc=0
+I6 G9: processo g9_integra apareceu na lista de processos de computacao da placa
+G9 veredito: VALIDO
+FIM 01:23:49 (37 s desde o inicio) rc=0
