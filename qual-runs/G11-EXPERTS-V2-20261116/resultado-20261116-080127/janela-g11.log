@@ -1,0 +1,27 @@
+modo: janela; teto unico 240 s
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: 3d8e077013f812cb2dbdb5db6ca11218307116e510cc714726069c4bf1c26f29
+roteiro sha256: 1a3dc83f41c459f0cbd0e1f09965a1470979487217668dede1b496337eda0721
+binario microbench_g11 sha256: 3a9f2b4dfbca450dd98c91d7fddc46c57b64af61d81d9cf2ed2180b25646a8fb
+placa: GPU-<uuid>, NVIDIA GeForce RTX 5090, 12.0, 32607 (MiB)
+limite de potencia (so registrado): 600.00 W
+ocupacao: 0 processo(s) de computacao
+base B (memoria usada sem processo de computacao): 14 MiB
+INICIO 08:01:52
+== G11 (microbench gemv dos experts v2, teste gpu_g11_microbench), teto da etapa 240 s
+
+running 1 test
+test gpu_g11_microbench ... placa: 170 SMs, L2 96 MiB, pico por consulta 1792.1 GB/s, cópia D2D medida 1512.8 GB/s
+ok expert_gate: 512x2048 medida concluída para atual, ea, eb e ec
+ok expert_up: 512x2048 medida concluída para atual, ea, eb e ec
+ok expert_down: 2048x512 medida concluída para atual, ea, eb e ec
+ok cadeia8: 32 tokens x 8 experts, anel de 128 slots
+VEREDITO: PASSA (medida válida: harness, equivalência do atual e repetições completas; a escolha do candidato é do analisador; não é aprovação de desempenho)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 4.19s
+
+G11: teste rc=0
+I6 G11: processo microbench_g11 apareceu na lista de processos de computacao da placa
+G11 veredito: VALIDO
+FIM 08:01:57 (5 s desde o inicio) rc=0
