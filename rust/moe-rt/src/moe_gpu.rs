@@ -27,7 +27,8 @@
 use crate::cache_experts::{CacheExperts, Dispositivo, DispositivoCuda, ErroCache, Lote};
 use crate::cache_sim::Fase;
 use crate::gemv_despacho::gemv_q8_sel;
-use crate::q8_gpu::{gemv_q8_expert, LayoutExpert, Mat};
+use crate::gemv_despacho::gemv_q8_expert_sel;
+use crate::q8_gpu::{LayoutExpert, Mat};
 use cuda_core::Stream;
 use crate::perfil_g6::{Op as OpPerfil, SyncOp};
 use cutile::prelude::*;
@@ -600,10 +601,10 @@ impl MoeGpu {
             // validada por `com_lote` e fica em uso até o `liberar` que vem DEPOIS de o trabalho esperar a stream; formas dos tensores fixadas na
             // construção; `unchecked_accesses`: tamanhos de tile potências de dois e múltiplos conferidos em `valida`.
             unsafe {
-                gemv_q8_expert(s, ent.addr(), lay, 0, Mat::Gate, &scr.x, &mut scr.g).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
-                gemv_q8_expert(s, ent.addr(), lay, 0, Mat::Up, &scr.x, &mut scr.u).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+                gemv_q8_expert_sel(s, ent.addr(), lay, 0, Mat::Gate, &scr.x, &mut scr.g).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+                gemv_q8_expert_sel(s, ent.addr(), lay, 0, Mat::Up, &scr.x, &mut scr.u).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
                 moe_kernels::moe_silu_mul((&mut scr.h).partition([f]), &scr.g, &scr.u).generics(vec![f.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
-                gemv_q8_expert(s, ent.addr(), lay, 0, Mat::Down, &scr.h, &mut scr.dn).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+                gemv_q8_expert_sel(s, ent.addr(), lay, 0, Mat::Down, &scr.h, &mut scr.dn).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
                 moe_kernels::moe_acc((&mut scr.acc_b).partition([n]), &scr.acc_a, &scr.dn, rot.pesos[slot]).generics(vec![n.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
             }
             std::mem::swap(&mut scr.acc_a, &mut scr.acc_b);

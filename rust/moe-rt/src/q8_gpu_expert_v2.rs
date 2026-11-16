@@ -1,7 +1,7 @@
 //! G11: candidatos `gemv_q8_expert_v2*` (produto matriz-vetor Q8_0 x F32 de UMA matriz de um expert roteado), SELECIONÁVEIS em tempo de execução,
-//! ao lado de `q8_gpu::gemv_q8_expert` (que NÃO é tocado e segue sendo o único que o motor usa para os experts). Mesma assinatura lógica de
+//! ao lado de `q8_gpu::gemv_q8_expert` (que NÃO é tocado). O motor usa o `ea` por [`crate::gemv_despacho::gemv_q8_expert_sel`] só com `LASTRO_GEMV_EXPERT=v2a` (padrão `v1`, G12). Mesma assinatura lógica de
 //! `gemv_q8_expert` mais o candidato; mesmos bytes de pesos "exatamente como no GGUF" (G1c: nada é reempacotado, o cache de experts não muda), mesmo
-//! teto de VRAM, F32 em tudo. Esta unidade só mede os candidatos isolados; plugar no motor é a G12.
+//! teto de VRAM, F32 em tudo. A G11 mediu os candidatos isolados; a G12 plugou o `ea` no motor atrás da chave.
 //!
 //! # O que roda hoje por expert (lido do código, `moe_gpu::experts`)
 //! 5 lançamentos síncronos por expert: gate (512x2048), up (512x2048), `moe_silu_mul`, down (2048x512), `moe_acc`; 8 experts por token e por camada,
@@ -25,6 +25,7 @@
 //! roteador a cada token) e um `y` de 8 vetores: muda a CHAMADA (`experts()` passaria a montar a tabela e a esperar o roteamento inteiro antes do
 //! gate) e o contrato de entrada/saída, e o `silu_mul`/`down` de cada expert dependem do gate/up do mesmo expert. Pela regra da G11 isso é decisão do Breno.
 #![allow(unsafe_code)]
+use crate::perfil_g6::{Op as OpPerfil, SyncOp};
 use crate::q8_gpu::{ErroQ8Gpu, LayoutExpert, Mat};
 use crate::q8_gpu_v2::{self, q8v2_kernels};
 use cuda_core::Stream;
@@ -86,7 +87,7 @@ pub unsafe fn gemv_q8_expert_v2(s: &Arc<Stream>, c: CandExp, fatia_addr: u64, la
     // SAFETY: contrato acima; `x` e `y` têm as formas conferidas; a grade `linhas / bm` cobre `y`.
     let w = unsafe { DevicePointer::<i8>::from_cu_deviceptr(w_addr as cuda_core::sys::CUdeviceptr) };
     unsafe {
-        q8v2_kernels::gemv_q8_v2(y.partition([bm]), w, x).generics(q8_gpu_v2::generics(bm, u, colunas)).sync_on(s).map_err(|e| ErroQ8Gpu::Cuda(format!("{e:?}")))?;
+        q8v2_kernels::gemv_q8_v2(y.partition([bm]), w, x).generics(q8_gpu_v2::generics(bm, u, colunas)).sync_op(s, OpPerfil::Kernel).map_err(|e| ErroQ8Gpu::Cuda(format!("{e:?}")))?;
     }
     Ok(())
 }
