@@ -197,8 +197,9 @@ impl DimsMoe {
     /// Bytes de VRAM do rascunho (todos os tensores F32 de [`MoeRascunho`]).
     pub fn bytes_rascunho(&self) -> Option<usize> {
         let (e, f, s) = (self.n_embd, self.n_ff_exp, self.n_ff_shexp);
-        // x, logits, g, u, h, dn, acc_a, acc_b, sg, su, sh, shd, porta, shg, out
-        let soma = [e, self.n_expert, f, f, f, e, e, e, s, s, s, e, 1, e, e].iter().try_fold(0usize, |a, &v| a.checked_add(v))?;
+        // x, logits, g, u, h, dn, (G13: gu8 = 16 f, h8 = 8 f, dn8 = 8 e, zero = e), acc_a, acc_b, sg, su, sh, shd, porta, shg, out
+        let ne = crate::experts_grade::N_EXPERTS_GRADE;
+        let soma = [e, self.n_expert, f, f, f, e, 2 * ne * f, ne * f, ne * e, e, e, e, s, s, s, e, 1, e, e].iter().try_fold(0usize, |a, &v| a.checked_add(v))?;
         soma.checked_mul(4)
     }
 }
@@ -372,6 +373,11 @@ pub struct MoeRascunho {
     u: Tensor<f32>,
     h: Tensor<f32>,
     dn: Tensor<f32>,
+    // G13: buffers do caminho agrupado (`LASTRO_EXPERTS_GRADE=grade`): gate||up dos 8 experts, h dos 8, down dos 8 e um tensor de zeros (entrada da acumulação)
+    gu8: Tensor<f32>,
+    h8: Tensor<f32>,
+    dn8: Tensor<f32>,
+    zero: Tensor<f32>,
     acc_a: Tensor<f32>,
     acc_b: Tensor<f32>,
     sg: Tensor<f32>,
@@ -395,6 +401,10 @@ impl MoeRascunho {
             u: zeros(s, f)?,
             h: zeros(s, f)?,
             dn: zeros(s, e)?,
+            gu8: zeros(s, 2 * crate::experts_grade::N_EXPERTS_GRADE * f)?,
+            h8: zeros(s, crate::experts_grade::N_EXPERTS_GRADE * f)?,
+            dn8: zeros(s, crate::experts_grade::N_EXPERTS_GRADE * e)?,
+            zero: zeros(s, e)?,
             acc_a: zeros(s, e)?,
             acc_b: zeros(s, e)?,
             sg: zeros(s, sx)?,
@@ -588,8 +598,54 @@ impl MoeGpu {
         Ok((rot, out))
     }
 
-    /// Os `n_usados` experts, na ordem do top-k, acumulando em `acc_a` (ping-pong com `acc_b`).
+    /// Os `n_usados` experts do roteamento, pela chave `LASTRO_EXPERTS_GRADE` (G13): `ref` (padrão) = o laço por expert [`Self::experts_ref`]; `grade` = os 8
+    /// experts em 4 grades ([`Self::experts_grade`]). Chave inválida é erro. O resultado fica em `acc_a` nos dois caminhos.
     fn experts(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert) -> Result<(), ErroMoeGpu> {
+        match crate::experts_grade::chave_grade().map_err(|e| ErroMoeGpu::Cuda(e.to_string()))? {
+            crate::experts_grade::ChaveGrade::Ref => {
+                crate::experts_grade::conta_ref();
+                self.experts_ref(s, scr, lote, rot, lay)
+            }
+            crate::experts_grade::ChaveGrade::Grade => {
+                crate::experts_grade::conta_grade();
+                self.experts_grade(s, scr, lote, rot, lay)
+            }
+        }
+    }
+
+    /// G13: os 8 experts em 4 lançamentos (gate+up, silu, down, acumulação ponderada) com a tabela de endereços dos slots (ver `experts_grade`). Exige os
+    /// experts em `v2a` (o `ea`) e `n_usados == 8`; qualquer outro caso é erro (nunca cai para o laço em silêncio).
+    fn experts_grade(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert) -> Result<(), ErroMoeGpu> {
+        use crate::experts_grade as g;
+        let d = self.d;
+        if d.n_usados != g::N_EXPERTS_GRADE || rot.ids.len() != g::N_EXPERTS_GRADE {
+            return Err(forma(format!("LASTRO_EXPERTS_GRADE=grade exige {} experts por token (n_usados {})", g::N_EXPERTS_GRADE, d.n_usados)));
+        }
+        if crate::gemv_despacho::chave_expert().map_err(|e| ErroMoeGpu::Cuda(e.to_string()))? != crate::gemv_despacho::ChaveExpert::V2a {
+            return Err(forma("LASTRO_EXPERTS_GRADE=grade exige LASTRO_GEMV_EXPERT=v2a (o kernel agrupado é o ea)"));
+        }
+        let mut fatias = Vec::with_capacity(g::N_EXPERTS_GRADE);
+        for &e in rot.ids.iter() {
+            let ent = lote.entradas().iter().find(|en| en.expert() == e).ok_or_else(|| forma(format!("o lote não tem o expert {e}")))?;
+            if ent.camada() != self.camada || ent.addr() % 2 != 0 {
+                return Err(forma(format!("entrada do expert {e}: camada {} ou endereço {:#x} inválidos", ent.camada(), ent.addr())));
+            }
+            fatias.push(ent.addr());
+        }
+        let tab = g::tabela_enderecos(&fatias, lay).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+        let tab_d = api::copy_host_vec_to_device(&Arc::new(tab)).sync_op(s, OpPerfil::Sobe).map_err(cuda)?;
+        let w: [f32; g::N_EXPERTS_GRADE] = std::array::from_fn(|i| rot.pesos[i]);
+        // SAFETY: cada slot tem os bytes de um expert inteiro (`bytes_expert`, layout conferido em `bloco`), a entrada foi validada por `com_lote` e fica em uso até o
+        // `liberar` que vem DEPOIS de o trabalho esperar a stream (cada fase espera: `Lanc::Sync`); `tab_d` vive até o fim desta função, depois da última espera;
+        // formas dos tensores fixadas na construção do rascunho e conferidas de novo em cada fase.
+        unsafe {
+            g::lanca_experts(s, g::Lanc::Sync, lay, &tab_d, &scr.x, &mut scr.gu8, &mut scr.h8, &mut scr.dn8, &scr.zero, &mut scr.acc_a, &w).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+        }
+        Ok(())
+    }
+
+    /// Os `n_usados` experts, na ordem do top-k, acumulando em `acc_a` (ping-pong com `acc_b`): o laço por expert (o comportamento anterior à G13).
+    fn experts_ref(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert) -> Result<(), ErroMoeGpu> {
         let d = self.d;
         let (n, f) = (d.n_embd, d.n_ff_exp);
         for (slot, &e) in rot.ids.iter().enumerate() {
@@ -648,7 +704,7 @@ mod tests {
         d.valida().unwrap();
         assert_eq!(d.bytes_vram_pesos(), Some(128 * 2048 * 4 + 2048 * 4 + 3 * (512 * 64 * 34)));
         assert_eq!(d.layout().bytes_expert().unwrap(), 3 * 512 * 64 * 34);
-        assert_eq!(d.bytes_rascunho(), Some(4 * (7 * 2048 + 128 + 3 * 512 + 3 * 512 + 1)));
+        assert_eq!(d.bytes_rascunho(), Some(4 * (7 * 2048 + 128 + 3 * 512 + 3 * 512 + 1 + (16 * 512 + 8 * 512 + 8 * 2048 + 2048))));
     }
 
     #[test]
