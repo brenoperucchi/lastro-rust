@@ -41,6 +41,7 @@ pub mod perfil_g6;
 pub mod pool;
 pub mod q8_gpu;
 pub mod q8_gpu_v2;
+pub mod q8_gpu_expert_v2;
 pub mod gemv_despacho;
 pub mod quant;
 pub mod qwen35;
