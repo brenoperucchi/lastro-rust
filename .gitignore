@@ -68,3 +68,5 @@ timers*.txt
 
 # UUIDs locais das GPUs da execucao F2E (nao versionar)
 /qual-runs/**/gpu-local.uuids
+
+/tmp/
