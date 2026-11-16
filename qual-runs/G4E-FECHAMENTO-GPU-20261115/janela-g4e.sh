@@ -111,6 +111,8 @@ INICIO=$(date +%s)
 registra "inicio $(date +%T)"
 # variaveis que mudam o que o teste mede nao podem vir do shell (contexto 32.768, KV F32, dumps padrao)
 unset LASTRO_G4E_CTX LASTRO_G4E_KV LASTRO_TESTES_DIR G1_DUMP_P1 G1_DUMP_P2 G1_DUMP_P3 G1_DUMP_P4 LASTRO_DUMP_IR LASTRO_GEMV
+# desde 16/11/2026 o padrao do motor e v2a; esta janela mede o v1 (goldens bit a bit)
+export LASTRO_GEMV=v1
 unset LASTRO_G4D2_REF LASTRO_G4D2_CASOS LASTRO_G4D2_CALIB LASTRO_G4D2_TRAB LASTRO_G4D1_REF LASTRO_G4A_REF LASTRO_G4B_REF LASTRO_G4C_REF
 RC=0
 if [ "$PERFIL" = base ]; then

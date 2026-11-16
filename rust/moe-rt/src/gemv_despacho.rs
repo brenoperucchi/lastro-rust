@@ -1,6 +1,6 @@
 //! G9: despacho ÚNICO de `gemv_q8` (kernel atual, `v1`) e `gemv_q8` v2a (BM = 8, U = 8, `q8_gpu_v2`) por uma CHAVE de execução.
 //!
-//! A chave é `LASTRO_GEMV` = `v1` (padrão nesta unidade) ou `v2a`; um valor diferente destes é ERRO (nunca vira `v1` em silêncio). Os pontos de chamada do
+//! A chave é `LASTRO_GEMV` = `v2a` (padrão desde a decisão do Breno de 16/11/2026, 01:52; `v1` é o kernel anterior e fica disponível pela chave) ou `v1`; um valor diferente destes é ERRO (nunca vira `v1` em silêncio). Os pontos de chamada do
 //! motor (`camada_gpu`: gdn qkv/gate/out e atn q/k/v/o; `moe_gpu`: experts compartilhados gate/up/down; `modelo_gpu`: `lm_head`) chamam só
 //! [`gemv_q8_sel`]; o kernel `q8_gpu::gemv_q8` NÃO foi tocado e a rota dos experts roteados (`gemv_q8_expert`) não muda.
 //!
@@ -48,10 +48,10 @@ pub fn le_chave(texto: &str) -> Result<Chave, ErroQ8Gpu> {
     }
 }
 
-/// Chave a partir do valor (opcional) da variável: ausente = `v1` (o padrão desta unidade); presente = [`le_chave`].
+/// Chave a partir do valor (opcional) da variável: ausente = `v2a` (o padrão); presente = [`le_chave`].
 pub fn chave_do_texto(t: Option<&str>) -> Result<Chave, ErroQ8Gpu> {
     match t {
-        None => Ok(Chave::V1),
+        None => Ok(Chave::V2a),
         Some(t) => le_chave(t),
     }
 }
@@ -64,7 +64,7 @@ pub fn define_chave(c: Chave) {
     CHAVE.store(if c == Chave::V1 { 1 } else { 2 }, Ordering::SeqCst);
 }
 
-/// A chave vigente: a fixada por [`define_chave`] ou, na primeira chamada sem fixação, `LASTRO_GEMV` (ausente = `v1`). Variável inválida = erro.
+/// A chave vigente: a fixada por [`define_chave`] ou, na primeira chamada sem fixação, `LASTRO_GEMV` (ausente = `v2a`). Variável inválida = erro.
 pub fn chave() -> Result<Chave, ErroQ8Gpu> {
     match CHAVE.load(Ordering::SeqCst) {
         1 => Ok(Chave::V1),
@@ -123,8 +123,9 @@ mod tests {
     }
 
     #[test]
-    fn variavel_ausente_e_v1_o_padrao() {
-        assert_eq!(chave_do_texto(None).unwrap(), Chave::V1);
+    fn variavel_ausente_e_v2a_o_padrao() {
+        assert_eq!(chave_do_texto(None).unwrap(), Chave::V2a);
+        assert_eq!(chave_do_texto(Some("v1")).unwrap(), Chave::V1);
         assert_eq!(chave_do_texto(Some("v2a")).unwrap(), Chave::V2a);
         assert!(chave_do_texto(Some("")).is_err());
     }
