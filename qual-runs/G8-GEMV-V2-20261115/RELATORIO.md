@@ -1,6 +1,6 @@
 # G8: gemv_q8 v2 na RTX 5090, relatório
 
-Uma janela (22:54:36 a 22:55:11, 10 s), critério `CRITERIO.md` 79f1ac71…, commit 5c035fd, revisões 250 e 251 (APPROVE x2 na 251). Janela VALIDA (rc=0, validade-g8 coerente). Strata religado (active). Resultado em `resultado-20261115-225436/`. Medida do kernel isolado, não do motor completo.
+Uma janela (roteiro 22:55:01 a 22:55:11, 10 s; a pasta de resultado leva o carimbo 22:54:36), critério `CRITERIO.md` 79f1ac71…, commit 5c035fd, revisões 250 e 251 (APPROVE x2 na 251). Janela VALIDA (rc=0, validade-g8 coerente). Strata religado (active). Resultado em `resultado-20261115-225436/`. Medida do kernel isolado, não do motor completo.
 
 Decisão da regra congelada (analisador): **ESCOLHA v2a: SUCESSO** (S1 a S4). v2b e v2c: NAO MELHORA (ficam mais de 5% mais lentos em expert_down e shexp_down).
 

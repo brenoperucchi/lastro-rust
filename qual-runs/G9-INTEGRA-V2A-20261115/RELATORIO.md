@@ -1,6 +1,6 @@
 # G9: v2a no motor, v1 contra v2a, na RTX 5090, relatório
 
-Uma janela (01:22:35 a 01:23:49, 37 s), critério `CRITERIO.md` 1655f79e…, commit ccca3f9, revisões 252 a 254 (APPROVE x2 na 254). Janela VALIDA (rc=0, validade coerente). Strata religado (active). Resultado em `resultado-20261116-012235/`. Chave `LASTRO_GEMV=v1|v2a`, padrão continua v1.
+Uma janela (roteiro 01:23:12 a 01:23:49, 37 s; a pasta de resultado leva o carimbo 01:22:35), critério `CRITERIO.md` 1655f79e…, commit ccca3f9, revisões 252 a 254 (APPROVE x2 na 254). Janela VALIDA (rc=0, validade coerente). Strata religado (active). Resultado em `resultado-20261116-012235/`. Chave `LASTRO_GEMV=v1|v2a`, padrão continua v1.
 
 Decisão da regra congelada (analisador): **SUCESSO** (corretude ok; ganho de decode 1,347x >= 1,25).
 
