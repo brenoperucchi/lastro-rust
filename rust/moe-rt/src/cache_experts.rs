@@ -332,6 +332,8 @@ pub struct DispositivoCuda {
     eventos: Vec<cuda_core::sys::CUevent>,
     gravado: Vec<bool>,
     prox: usize,
+    /// Unidade B: threads de cópia, criadas na primeira cópia com `LASTRO_CACHE=paralelo` (em `ref` nunca existem).
+    pool: Option<crate::cache_copia::PoolCopia>,
     alocacoes: Vec<u64>,
     pub alocado_bytes: u64,
     pub bytes_copiados: u64,
@@ -358,6 +360,7 @@ impl DispositivoCuda {
             eventos: Vec::new(),
             gravado: vec![false; REGIOES],
             prox: 0,
+            pool: None,
             alocacoes: Vec::new(),
             alocado_bytes: 0,
             bytes_copiados: 0,
@@ -391,6 +394,12 @@ impl Dispositivo for DispositivoCuda {
     }
     fn copiar_para_device(&mut self, dst: u64, partes: &[&[u8]]) -> Result<(), ErroCache> {
         let mut dst = dst;
+        // Unidade B: a chave vale por chamada (o harness alterna as duas vias no mesmo processo); inválida é erro, nunca `ref` em silêncio
+        let chave = crate::cache_copia::chave().map_err(ErroCache::Dispositivo)?;
+        if chave == crate::cache_copia::ChaveCache::Paralelo && self.pool.is_none() {
+            let fios = crate::cache_copia::fios().map_err(ErroCache::Dispositivo)?;
+            self.pool = Some(crate::cache_copia::PoolCopia::novo(fios).map_err(ErroCache::Dispositivo)?);
+        }
         for parte in partes {
             let mut resto: &[u8] = parte;
             while !resto.is_empty() {
@@ -405,7 +414,15 @@ impl Dispositivo for DispositivoCuda {
                 let reg = unsafe { self.staging.add(r * self.regiao) };
                 {
                     let _perfil = crate::perfil_g6::cache(crate::perfil_g6::Op::CacheMemcpy);
-                    unsafe { std::ptr::copy_nonoverlapping(resto.as_ptr(), reg, n) };
+                    let dividido = match (chave, self.pool.as_ref()) {
+                        // SAFETY: a região `r` tem `n` bytes pinned livres (evento acima) e não se sobrepõe ao mmap; a cópia termina antes do HtoD abaixo.
+                        (crate::cache_copia::ChaveCache::Paralelo, Some(pool)) => unsafe { pool.copia(reg, &resto[..n]) },
+                        _ => {
+                            unsafe { std::ptr::copy_nonoverlapping(resto.as_ptr(), reg, n) };
+                            false
+                        }
+                    };
+                    crate::cache_copia::conta(chave, n, dividido);
                 }
                 {
                     let _perfil = crate::perfil_g6::cache(crate::perfil_g6::Op::CacheH2D);

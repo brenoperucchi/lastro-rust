@@ -9,6 +9,7 @@ pub mod affinity;
 pub mod block;
 pub mod camada_gpu;
 pub mod cache;
+pub mod cache_copia;
 pub mod cache_direto;
 pub mod cache_experts;
 pub mod cache_sim;
