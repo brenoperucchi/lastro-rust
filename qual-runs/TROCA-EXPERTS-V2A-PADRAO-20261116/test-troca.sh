@@ -60,7 +60,7 @@ mut teste-removido g_teste $D 's/fn variavel_dos_experts_ausente_e_v2a_o_padrao/
 mut invalido-vira-v1 g_invalido $D 's/outro => Err(ErroQ8Gpu::Forma(format!("LASTRO_GEMV_EXPERT inv/outro => Ok(ChaveExpert::V1) \/\/ inv/'
 mut v1-removido g_invalido $D 's/"v1" => Ok(ChaveExpert::V1)/"v1" => Ok(ChaveExpert::V2a)/'
 mut g4e-sem-export g_g4e $G4E 's/^export LASTRO_GEMV_EXPERT=v1/: sem/'
-mut g4e-sem-unset g_g4e $G4E 's/ LASTRO_GEMV_EXPERT$//'
+mut g4e-sem-unset g_g4e $G4E 's/ LASTRO_GEMV_EXPERT\( LASTRO_EXPERTS_GRADE\)\{0,1\}$/\1/'
 mut g4e-export-antes g_g4e $G4E '/^export LASTRO_GEMV_EXPERT=v1/d;s/^unset \(.*\) LASTRO_GEMV_EXPERT$/export LASTRO_GEMV_EXPERT=v1\nunset \1 LASTRO_GEMV_EXPERT/'
 mut g6-sem-atribuicao g_env $G6 's/LASTRO_GEMV_EXPERT=v1 //' "$INI_G6"
 mut g6-sem-u g_env $G6 's/-u LASTRO_GEMV_EXPERT //' "$INI_G6"

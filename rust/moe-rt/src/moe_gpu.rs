@@ -598,10 +598,14 @@ impl MoeGpu {
         Ok((rot, out))
     }
 
-    /// Os `n_usados` experts do roteamento, pela chave `LASTRO_EXPERTS_GRADE` (G13): `ref` (padrão) = o laço por expert [`Self::experts_ref`]; `grade` = os 8
-    /// experts em 4 grades ([`Self::experts_grade`]). Chave inválida é erro. O resultado fica em `acc_a` nos dois caminhos.
+    /// Os `n_usados` experts do roteamento, pela chave `LASTRO_EXPERTS_GRADE` (G13): `grade` (padrão) = os 8 experts em 4 grades
+    /// ([`Self::experts_grade`]); `ref` = o laço por expert [`Self::experts_ref`]. No padrão IMPLÍCITO, experts em `v1`, `n_usados != 8` ou forma não suportada pelo grade ([`crate::experts_grade::forma_suportada`]) caem no `ref`
+    /// ([`crate::experts_grade::caminho_efetivo`]); `grade` explícito nesses casos é erro. Chave inválida é erro. O resultado fica em `acc_a` nos dois caminhos.
     fn experts(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert) -> Result<(), ErroMoeGpu> {
-        match crate::experts_grade::chave_grade().map_err(|e| ErroMoeGpu::Cuda(e.to_string()))? {
+        let (chave, explicita) = crate::experts_grade::chave_grade_e_explicita().map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+        let v2a = crate::gemv_despacho::chave_expert().map_err(|e| ErroMoeGpu::Cuda(e.to_string()))? == crate::gemv_despacho::ChaveExpert::V2a;
+        let forma_ok = crate::experts_grade::forma_suportada(lay);
+        match crate::experts_grade::caminho_efetivo(chave, explicita, v2a, self.d.n_usados, forma_ok) {
             crate::experts_grade::ChaveGrade::Ref => {
                 crate::experts_grade::conta_ref();
                 self.experts_ref(s, scr, lote, rot, lay)

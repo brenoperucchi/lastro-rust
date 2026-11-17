@@ -1,6 +1,13 @@
 //! G13: os 8 experts de um token (de uma camada) em poucas grades, em vez de 5 lançamentos síncronos por expert (1600 lançamentos por token).
-//! Atrás da chave PRÓPRIA `LASTRO_EXPERTS_GRADE` = `ref` (padrão: o laço por expert de `moe_gpu::experts`, intocado) ou `grade` (este módulo); valor
-//! inválido é ERRO (nunca vira `ref` em silêncio). Critério e plano: `qual-runs/G13-EXPERTS-GRADE-20261116/`.
+//! Atrás da chave PRÓPRIA `LASTRO_EXPERTS_GRADE` = `grade` (PADRÃO desde a troca de 16/11/2026: este módulo) ou `ref` (o laço por expert de
+//! `moe_gpu::experts`, intocado); valor inválido é ERRO (nunca vira outra chave em silêncio). Critério e plano: `qual-runs/G13-EXPERTS-GRADE-20261116/`;
+//! troca do padrão: `qual-runs/TROCA-EXPERTS-GRADE-PADRAO-20261116/NOTA.md`.
+//!
+//! # Padrão `grade` e o que ele exige (comportamento definido na troca)
+//! O caminho agrupado só existe para 8 experts por token e com os experts em `LASTRO_GEMV_EXPERT=v2a` (o kernel é o `ea`). Com a chave AUSENTE (padrão
+//! implícito), se esse requisito não vale (experts em `v1` ou `n_usados != 8`) o motor usa o laço `ref` (ver [`caminho_efetivo`]): quem pediu `v1` quer o
+//! laço, e um modelo com outro `n_usados` continua funcionando. Com `LASTRO_EXPERTS_GRADE=grade` EXPLÍCITO (variável ou [`define_chave_grade`]) o requisito
+//! não atendido continua sendo ERRO, como na G13. O grade NÃO é bit a bit igual ao `ref`: só a tolerância C2 da G13 foi provada.
 //!
 //! # Fases (4 lançamentos por camada em vez de 40)
 //! 1. `gemv_q8_v2_grade` sobre a tabela das 16 matrizes gate (8) e up (8): `y = gu` de `16 x n_ff_exp`, `gu[e] = gate_e x`, `gu[8 + e] = up_e x`.
@@ -151,9 +158,9 @@ pub mod grade_kernels {
 /// A chave de execução dos experts roteados (agrupamento).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChaveGrade {
-    /// O laço por expert (5 lançamentos por expert), o comportamento anterior.
+    /// O laço por expert (5 lançamentos por expert), o comportamento anterior; por `LASTRO_EXPERTS_GRADE=ref`.
     Ref,
-    /// Os 8 experts em 4 grades por camada.
+    /// Os 8 experts em 4 grades por camada (o padrão).
     Grade,
 }
 
@@ -175,36 +182,100 @@ pub fn le_chave_grade(texto: &str) -> Result<ChaveGrade, ErroQ8Gpu> {
     }
 }
 
-/// Chave a partir do valor (opcional) da variável: ausente = `ref` (o padrão); presente = [`le_chave_grade`].
+/// Chave a partir do valor (opcional) da variável: ausente = `grade` (o padrão); presente = [`le_chave_grade`].
 pub fn chave_grade_do_texto(t: Option<&str>) -> Result<ChaveGrade, ErroQ8Gpu> {
     match t {
-        None => Ok(ChaveGrade::Ref),
+        None => Ok(ChaveGrade::Grade),
         Some(t) => le_chave_grade(t),
     }
 }
 
-// 0 = ainda não definida (lê o ambiente na primeira chamada), 1 = ref, 2 = grade
-static CHAVE_GRADE: AtomicU8 = AtomicU8::new(0);
+// UM estado atômico para a chave e a explicitude (publicados juntos, lidos de uma vez):
+// 0 = ainda não definido (lê o ambiente na primeira chamada), 1 = ref (sempre explícito: não existe padrão ref), 2 = grade IMPLÍCITO (padrão),
+// 3 = grade EXPLÍCITO (variável `grade` ou [`define_chave_grade`]).
+const E_NAO_DEF: u8 = 0;
+const E_REF: u8 = 1;
+const E_GRADE_IMPL: u8 = 2;
+const E_GRADE_EXPL: u8 = 3;
+static ESTADO_GRADE: AtomicU8 = AtomicU8::new(E_NAO_DEF);
 
-/// Fixa a chave no processo (usado pelo harness da G13 para alternar `ref` e `grade` na mesma execução; o motor só lê o ambiente).
-pub fn define_chave_grade(c: ChaveGrade) {
-    CHAVE_GRADE.store(if c == ChaveGrade::Ref { 1 } else { 2 }, Ordering::SeqCst);
+/// Estado inicial pelo texto da variável (ausente = grade implícito; `ref` e `grade` presentes = explícitos; outro texto = erro).
+fn estado_do_texto(t: Option<&str>) -> Result<u8, ErroQ8Gpu> {
+    Ok(match (chave_grade_do_texto(t)?, t.is_some()) {
+        (ChaveGrade::Ref, _) => E_REF,
+        (ChaveGrade::Grade, false) => E_GRADE_IMPL,
+        (ChaveGrade::Grade, true) => E_GRADE_EXPL,
+    })
 }
 
-/// A chave vigente: a fixada por [`define_chave_grade`] ou, na primeira chamada sem fixação, `LASTRO_EXPERTS_GRADE` (ausente = `ref`). Inválida = erro.
+fn decodifica(e: u8) -> Option<(ChaveGrade, bool)> {
+    match e {
+        E_REF => Some((ChaveGrade::Ref, true)),
+        E_GRADE_IMPL => Some((ChaveGrade::Grade, false)),
+        E_GRADE_EXPL => Some((ChaveGrade::Grade, true)),
+        _ => None,
+    }
+}
+
+/// Estado vigente da célula: se ainda não definido, publica `inicial()` em UM `compare_exchange` (quem perde a corrida usa o estado de quem ganhou; nenhum
+/// estado intermediário é visível). O texto do ambiente só é lido quando a célula está vazia.
+fn resolve(cell: &AtomicU8, inicial: impl FnOnce() -> Result<u8, ErroQ8Gpu>) -> Result<(ChaveGrade, bool), ErroQ8Gpu> {
+    if let Some(r) = decodifica(cell.load(Ordering::SeqCst)) {
+        return Ok(r);
+    }
+    let novo = inicial()?;
+    let vigente = match cell.compare_exchange(E_NAO_DEF, novo, Ordering::SeqCst, Ordering::SeqCst) {
+        Ok(_) => novo,
+        Err(outro) => outro,
+    };
+    decodifica(vigente).ok_or_else(|| ErroQ8Gpu::Forma("LASTRO_EXPERTS_GRADE: estado interno inválido".into()))
+}
+
+/// Fixa a chave no processo, como pedido EXPLÍCITO (usado pelo harness da G13 para alternar `ref` e `grade` na mesma execução; o motor só lê o ambiente).
+pub fn define_chave_grade(c: ChaveGrade) {
+    ESTADO_GRADE.store(if c == ChaveGrade::Ref { E_REF } else { E_GRADE_EXPL }, Ordering::SeqCst);
+}
+
+fn inicial_do_ambiente() -> Result<u8, ErroQ8Gpu> {
+    match std::env::var("LASTRO_EXPERTS_GRADE") {
+        Ok(t) => estado_do_texto(Some(&t)),
+        Err(std::env::VarError::NotPresent) => estado_do_texto(None),
+        Err(e) => Err(ErroQ8Gpu::Forma(format!("LASTRO_EXPERTS_GRADE ilegível: {e}"))),
+    }
+}
+
+/// A chave vigente E se foi pedida explicitamente, de uma só leitura do estado atômico: a fixada por [`define_chave_grade`] ou, na primeira chamada sem
+/// fixação, `LASTRO_EXPERTS_GRADE` (ausente = `grade` implícito). Inválida = erro.
+pub fn chave_grade_e_explicita() -> Result<(ChaveGrade, bool), ErroQ8Gpu> {
+    resolve(&ESTADO_GRADE, inicial_do_ambiente)
+}
+
+/// A chave vigente (ver [`chave_grade_e_explicita`]).
 pub fn chave_grade() -> Result<ChaveGrade, ErroQ8Gpu> {
-    match CHAVE_GRADE.load(Ordering::SeqCst) {
-        1 => Ok(ChaveGrade::Ref),
-        2 => Ok(ChaveGrade::Grade),
-        _ => {
-            let c = match std::env::var("LASTRO_EXPERTS_GRADE") {
-                Ok(t) => chave_grade_do_texto(Some(&t))?,
-                Err(std::env::VarError::NotPresent) => chave_grade_do_texto(None)?,
-                Err(e) => return Err(ErroQ8Gpu::Forma(format!("LASTRO_EXPERTS_GRADE ilegível: {e}"))),
-            };
-            define_chave_grade(c);
-            Ok(c)
-        }
+    chave_grade_e_explicita().map(|(c, _)| c)
+}
+
+/// A forma do expert que o caminho agrupado suporta: as MESMAS condições de [`plano_gemv`] (gate/up `inter x hidden`, down `hidden x inter`: `usa_ea`,
+/// limites de 2 GiB e de índices), mais as de [`silu_grade`] e [`acc_grade`] (`inter` e `hidden` potências de dois). Pura (sem GPU).
+pub fn forma_suportada(layout: LayoutExpert) -> bool {
+    let p2 = |v: usize| v > 0 && v.is_power_of_two();
+    if !p2(layout.inter) || !p2(layout.hidden) {
+        return false;
+    }
+    let (Ok((_, l_gu, c_gu)), Ok((_, l_dn, c_dn))) = (layout.matriz(0, Mat::Gate), layout.matriz(0, Mat::Down)) else {
+        return false;
+    };
+    plano_gemv(2 * N_EXPERTS_GRADE, l_gu, c_gu, 0, false).is_ok() && plano_gemv(N_EXPERTS_GRADE, l_dn, c_dn, 2 * N_EXPERTS_GRADE, true).is_ok()
+}
+
+/// Caminho que o motor segue: a chave, salvo no padrão IMPLÍCITO (`explicita == false`) com `grade` quando os experts não estão em `v2a`,
+/// `n_usados != 8` ou a forma não é suportada (`forma_ok`, de [`forma_suportada`]), que cai no laço `ref`. Chave explícita nunca é trocada (o caminho
+/// agrupado recusa com erro o que não suporta).
+pub fn caminho_efetivo(chave: ChaveGrade, explicita: bool, experts_v2a: bool, n_usados: usize, forma_ok: bool) -> ChaveGrade {
+    if chave == ChaveGrade::Grade && !explicita && (!experts_v2a || n_usados != N_EXPERTS_GRADE || !forma_ok) {
+        ChaveGrade::Ref
+    } else {
+        chave
     }
 }
 
@@ -418,8 +489,8 @@ mod tests {
     const L: LayoutExpert = LayoutExpert { hidden: 2048, inter: 512 };
 
     #[test]
-    fn chave_ausente_e_ref_e_valor_invalido_e_erro() {
-        assert_eq!(chave_grade_do_texto(None).unwrap(), ChaveGrade::Ref);
+    fn chave_ausente_e_grade_o_padrao_ref_por_chave_e_valor_invalido_e_erro() {
+        assert_eq!(chave_grade_do_texto(None).unwrap(), ChaveGrade::Grade);
         assert_eq!(chave_grade_do_texto(Some("ref")).unwrap(), ChaveGrade::Ref);
         assert_eq!(chave_grade_do_texto(Some("grade")).unwrap(), ChaveGrade::Grade);
         for ruim in ["", "Grade", "GRADE", "v2a", "grade ", " ref", "1", "true", "refgrade"] {
@@ -427,6 +498,89 @@ mod tests {
         }
         assert_eq!(ChaveGrade::Ref.nome(), "ref");
         assert_eq!(ChaveGrade::Grade.nome(), "grade");
+    }
+
+    #[test]
+    fn variavel_ausente_e_grade() {
+        assert_eq!(chave_grade_do_texto(None).unwrap(), ChaveGrade::Grade);
+    }
+
+    #[test]
+    fn padrao_implicito_cai_no_ref_com_experts_v1_n_usados_ou_forma_fora_do_suportado_e_explicito_nunca() {
+        use ChaveGrade::{Grade, Ref};
+        assert_eq!(caminho_efetivo(Grade, false, true, 8, true), Grade);
+        assert_eq!(caminho_efetivo(Grade, false, false, 8, true), Ref); // experts em v1
+        assert_eq!(caminho_efetivo(Grade, false, true, 4, true), Ref); // n_usados != 8
+        assert_eq!(caminho_efetivo(Grade, false, true, 8, false), Ref); // forma fora do suportado
+        assert_eq!(caminho_efetivo(Grade, true, false, 8, true), Grade); // explícito: o motor recusa com erro, não troca
+        assert_eq!(caminho_efetivo(Grade, true, true, 4, true), Grade);
+        assert_eq!(caminho_efetivo(Grade, true, true, 8, false), Grade);
+        assert_eq!(caminho_efetivo(Ref, false, true, 8, true), Ref);
+        assert_eq!(caminho_efetivo(Ref, true, false, 4, false), Ref);
+    }
+
+    #[test]
+    fn forma_suportada_groot_fica_e_as_outras_caem() {
+        assert!(forma_suportada(L)); // Groot 2048 x 512
+        // DimsMoe { n_embd 256, n_expert 8, n_usados 8, n_ff_exp 128, n_ff_shexp 128 } passa em valida(), mas o down 256x128 não é ea (colunas % 256)
+        let pequeno = crate::moe_gpu::DimsMoe { n_embd: 256, n_expert: 8, n_usados: 8, n_ff_exp: 128, n_ff_shexp: 128 };
+        assert!(pequeno.valida().is_ok());
+        assert!(!forma_suportada(pequeno.layout()));
+        assert!(plano_gemv(8, 256, 128, 16, true).is_err()); // a mesma recusa que o explícito encontra
+        assert!(!forma_suportada(LayoutExpert { hidden: 2048, inter: 96 })); // inter = 96: não potência de dois e 96 % 256 != 0
+        assert!(!forma_suportada(LayoutExpert { hidden: 3072, inter: 512 })); // hidden não potência de dois
+        assert!(!forma_suportada(LayoutExpert { hidden: 0, inter: 512 }));
+        // decisão ponta a ponta: implícito cai no ref, explícito segue grade (e erra no plano)
+        assert_eq!(caminho_efetivo(ChaveGrade::Grade, false, true, 8, forma_suportada(pequeno.layout())), ChaveGrade::Ref);
+        assert_eq!(caminho_efetivo(ChaveGrade::Grade, true, true, 8, forma_suportada(pequeno.layout())), ChaveGrade::Grade);
+        assert_eq!(caminho_efetivo(ChaveGrade::Grade, false, true, 8, forma_suportada(L)), ChaveGrade::Grade);
+    }
+
+    #[test]
+    fn estado_da_chave_publicado_de_uma_vez_nenhum_leitor_ve_grade_explicito_na_init_implicita() {
+        use std::sync::Barrier;
+        // ambiente ausente, experts v1 e n_usados != 8: todo leitor, durante e depois da init concorrente, tem de cair no ref
+        for (v2a, n_usados) in [(false, 8usize), (true, 4), (false, 4)] {
+            let cell = Arc::new(AtomicU8::new(E_NAO_DEF));
+            let barreira = Arc::new(Barrier::new(8));
+            let hs: Vec<_> = (0..8)
+                .map(|_| {
+                    let (cell, barreira) = (cell.clone(), barreira.clone());
+                    std::thread::spawn(move || {
+                        barreira.wait();
+                        let mut vistos = Vec::new();
+                        for _ in 0..50 {
+                            vistos.push(cell.load(Ordering::SeqCst));
+                            let (c, expl) = resolve(&cell, || estado_do_texto(None)).unwrap();
+                            assert_eq!(caminho_efetivo(c, expl, v2a, n_usados, true), ChaveGrade::Ref, "leitor viu grade explícito");
+                        }
+                        vistos
+                    })
+                })
+                .collect();
+            for h in hs {
+                // a célula só passa por 0 (não definida) e 2 (grade implícito): nunca 1 nem 3 na init implícita
+                assert!(h.join().unwrap().iter().all(|&v| v == E_NAO_DEF || v == E_GRADE_IMPL));
+            }
+            assert_eq!(cell.load(Ordering::SeqCst), E_GRADE_IMPL);
+        }
+    }
+
+    #[test]
+    fn estado_do_texto_e_o_setter_explicito() {
+        assert_eq!(estado_do_texto(None).unwrap(), E_GRADE_IMPL);
+        assert_eq!(estado_do_texto(Some("grade")).unwrap(), E_GRADE_EXPL);
+        assert_eq!(estado_do_texto(Some("ref")).unwrap(), E_REF);
+        assert!(estado_do_texto(Some("v2a")).is_err());
+        // o setter do harness escolhe explícito cada via (célula local; o global é do processo)
+        let c = AtomicU8::new(E_REF);
+        assert_eq!(resolve(&c, || unreachable!()).unwrap(), (ChaveGrade::Ref, true));
+        let c = AtomicU8::new(E_GRADE_EXPL);
+        assert_eq!(resolve(&c, || unreachable!()).unwrap(), (ChaveGrade::Grade, true));
+        // init com ambiente inválido é erro e não publica nada
+        let c = AtomicU8::new(E_NAO_DEF);
+        assert!(resolve(&c, || estado_do_texto(Some("x"))).is_err());
+        assert_eq!(c.load(Ordering::SeqCst), E_NAO_DEF);
     }
 
     #[test]

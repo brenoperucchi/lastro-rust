@@ -1,0 +1,37 @@
+# Troca do padrão dos experts agrupados para grade (decisão do Breno, 16/11/2026, 21:10)
+
+Registro da decisão: `.herdr/DECISAO-BRENO-G13-GRADE-PADRAO-20261116-2110.txt` ("Sim, novo padrão"). Base: G13 SUCESSO (decode 1,51x na 5090, prefill sem regressão, tolerância C2 ok; `qual-runs/G13-EXPERTS-GRADE-20261116/RELATORIO.md`). Limite honesto: o grade NÃO é bit a bit igual ao `ref`; só a tolerância C2 foi provada.
+
+## Mudanças
+1. `rust/moe-rt/src/experts_grade.rs`: sem `LASTRO_EXPERTS_GRADE` o padrão é `grade`; `ref` continua por chave; valor inválido continua erro. Os kernels (`grade_kernels`) e `moe_gpu::experts_ref` não foram tocados (o test-troca confere o corpo contra o commit 8d90b6e).
+2. Queda do padrão implícito para `ref` (revisão 266 corrigiu a primeira versão). O caminho agrupado exige 8 experts por token, `LASTRO_GEMV_EXPERT=v2a` e uma forma suportada. No padrão IMPLÍCITO (variável ausente) a falta de qualquer um desses cai no laço `ref` (`experts_grade::caminho_efetivo`, função pura): experts em `v1`, `n_usados != 8`, ou forma não suportada, que `experts_grade::forma_suportada(layout)` decide com as MESMAS condições de `plano_gemv` (gate/up `inter x hidden` e down `hidden x inter`: `usa_ea`, limite de 2 GiB e de índices) mais as potências de dois de `silu_grade` e `acc_grade`. Exemplo: `DimsMoe {256, 8, 8, 128, 128}` passa em `valida()`, mas o down 256x128 não é ea; cai no `ref` implícito e erra no `grade` explícito. O Groot (2048x512) fica em `grade`. Com `LASTRO_EXPERTS_GRADE=grade` EXPLÍCITO (variável ou `define_chave_grade`, que o harness da G13 usa) o requisito não atendido continua sendo ERRO, como na G13. Os kernels e `experts_ref` seguem intocados (corpo conferido contra `8d90b6e`).
+2b. Chave e explicitude num ÚNICO estado atômico (`ESTADO_GRADE`, `AtomicU8`: 0 não definido, 1 ref, 2 grade implícito, 3 grade explícito), lido de uma vez por `chave_grade_e_explicita()`. A inicialização pelo ambiente publica direto o estado certo por `compare_exchange` (quem perde a corrida usa o estado de quem ganhou) e não passa pelo setter explícito; isso fecha a corrida da primeira versão (duas células, init passava por explícito=true). `define_chave_grade` (harness) escolhe explícito `ref` ou `grade`. `moe_gpu::experts` decide por `caminho_efetivo(chave, explicita, v2a, n_usados, forma_ok)`.
+   Testes novos em `experts_grade.rs`: `variavel_ausente_e_grade`, `padrao_implicito_cai_no_ref_com_experts_v1_n_usados_ou_forma_fora_do_suportado_e_explicito_nunca`, `forma_suportada_groot_fica_e_as_outras_caem` (Groot, 256x128, inter 96, hidden 3072, hidden 0), `estado_da_chave_publicado_de_uma_vez_nenhum_leitor_ve_grade_explicito_na_init_implicita` (8 threads com `Barrier`, sem sleeps, ambiente ausente com experts v1, n_usados 4 e os dois; a célula só passa por 0 e 2 e todo leitor cai no `ref`) e `estado_do_texto_e_o_setter_explicito`. O teste antigo (esperava ausente = ref) foi renomeado e ajustado. Comentários atualizados.
+3. Roteiros de unidades já executadas que medem o `ref` passam a fixar `LASTRO_EXPERTS_GRADE=ref` do mesmo modo que fixam `LASTRO_GEMV_EXPERT=v1` (explícito mesmo onde a queda do item 2 já daria `ref`, para não depender dela):
+   - `janela-g4e.sh`: a chave entra no `unset` e há `export LASTRO_EXPERTS_GRADE=ref` depois dele.
+   - `janela-g6.sh`, `janela-g9.sh`, `janela-g10.sh`: `-u LASTRO_EXPERTS_GRADE` na lista e `LASTRO_EXPERTS_GRADE=ref` depois de todos os `-u`.
+   - G4a a G4d2 e G5 não fixam nenhuma chave e já eram recusadas pelo próprio manifesto (ver `TROCA-V2A-PADRAO-20261116/NOTA.md`); não mudei.
+4. G13: `janela-g13.sh` já remove a chave do ambiente nas duas chamadas e `g13_integra.rs` a fixa por pedido (`define_chave_grade(ped.via)`) e recusa a do ambiente; `microbench_g13.rs` recusa a variável. Intocados.
+5. G12: NÃO alterada, e registro o risco. `janela-g12.sh` e `g12_integra.rs` não mencionam `LASTRO_EXPERTS_GRADE` (não isolam); a G12 já foi executada (SUCESSO, antes do grade existir). Reexecutá-la agora mediria o pedido v2a pelo caminho grade (padrão) e o v1 pelo `ref` (queda), ou seja, não reproduziria a G12. Não mudei porque a unidade está encerrada; se for reexecutada, fixar a chave como a G13 faz.
+6. `qual-runs/TROCA-EXPERTS-V2A-PADRAO-20261116/test-troca.sh`: o mutante `g4e-sem-unset` usava `sed 's/ LASTRO_GEMV_EXPERT$//'`, que deixou de casar porque a linha do `unset` agora termina em `LASTRO_EXPERTS_GRADE`; o padrão aceita o novo final. Mesma sabotagem, mesmo efeito. `TROCA-V2A-PADRAO-20261116/test-troca.sh` passou sem mudança.
+
+## Hashes (sha256, 8 primeiros, depois da correção da revisão 266)
+```
+d18d860f  rust/moe-rt/src/experts_grade.rs
+a7ddad04  rust/moe-rt/src/moe_gpu.rs
+bdb1e1b8  qual-runs/G4E-FECHAMENTO-GPU-20261115/janela-g4e.sh
+6c5b5290  qual-runs/G6-PERFIL-LASTRO-20261115/janela-g6.sh
+15c8bd30  qual-runs/G9-INTEGRA-V2A-20261115/janela-g9.sh
+7a14ad1b  qual-runs/G10-PERFIL-V2A-20261116/janela-g10.sh
+2df5af61  qual-runs/TROCA-EXPERTS-V2A-PADRAO-20261116/test-troca.sh
+f2f49649  qual-runs/TROCA-EXPERTS-GRADE-PADRAO-20261116/test-troca.sh
+```
+
+## Efeito nos `CONGELADO.sha256` e nos `test-janela` antigos (falhas esperadas, não é regressão)
+- Os `CONGELADO.sha256` que listam `experts_grade.rs` e `moe_gpu.rs` (G13 e os que já listavam `moe_gpu.rs`) deixam de conferir nessas linhas; os da G4e, G6, G9 e G10 deixam de conferir nas respectivas janelas. São unidades já executadas; os arquivos antigos estão no git (base `8d90b6e`).
+- `test-janela-g9.sh` segue com as 6 falhas que já tinha (recebe `LASTRO_GEMV=v1` do g6, hashes antigos). `test-janela-g13.sh` passa a acusar divergência de hash dos arquivos acima (não terminei de rodá-lo: é lento e o resultado é consequência direta do manifesto).
+- Testes de GPU de camada, moe, modelo, gdn/atn, `fechamento_g4e` e `perfil_g6` só valem em v1/ref: rodá-los à mão exige `LASTRO_GEMV=v1 LASTRO_GEMV_EXPERT=v1 LASTRO_EXPERTS_GRADE=ref` (com os experts em v1 a queda já dá `ref`, mas fixe a chave). `g9_integra` e `perfil_g10` fixam só o denso; as janelas g9 e g10 fixam o resto.
+
+## Verificação sem GPU
+`test-troca.sh` (nesta pasta, cerca de 1 s): padrão grade, `ref` e `grade` por chave, inválido erro, regra de queda e de explicitude, motor decide por `caminho_efetivo`, kernels e `experts_ref` iguais a `8d90b6e`, roteiros g4e/g6/g9/g10 fixam `ref` (posição depois dos `-u`), env real entrega `ref`, G13 e G12 intocadas, e mutantes por sabotagem de cópia, em paralelo (cópias em `/home/brenoperucchi/.cache/troca-grade-mutantes`, apagadas ao fim por nome literal); são 50 mutantes, inclusive os que tiram a forma da decisão, voltam a duas células, passam a init pelo setter ou tiram o `compare_exchange`. A contabilidade exige um resultado válido por mutante planejado e a fase prévia confere que todo alvo de substituição existe.
+Testes cargo: `--lib experts_grade` (12), `--lib gemv_despacho` (7), `--lib moe_gpu` (5); `cargo test --no-run --tests` compila todos os testes de integração; `cargo test --lib` completo: 420 passam com `CUDA_VISIBLE_DEVICES=` vazio (5,6 s). Com a GPU visível o binário não termina: testes de `cuda_backend`, `gpu`, `hits` e `route` (por exemplo `route::tests::topk_na_gpu_bate_com_o_do_host`, `hits::tests::acertos_na_gpu_batem_com_a_cpu_a_1e4`) passam de 60 s sem concluir (411 de 420 concluíram em 100 s), pois usam a GPU sem o portão `LASTRO_GPU_TESTES`; não é efeito da troca (não mexem em `experts`). Não testado: GPU, execução dos testes de integração.
