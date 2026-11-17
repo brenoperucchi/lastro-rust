@@ -195,6 +195,10 @@ fn baixa(s: &Arc<Stream>, t: &Tensor<f32>, n: usize) -> Result<Vec<f32>, ErroMod
     if n == 0 || n > total {
         return Err(forma(format!("leitura de {n} floats de um tensor de {total}")));
     }
+    // unidade A: com `LASTRO_RASCUNHO=fixo` a descida é direta (sem tensor temporário nem cópia device-para-device)
+    if crate::rascunho_fixo::fixo().map_err(forma)? {
+        return crate::rascunho_fixo::baixa_direta(s, t, n).map_err(forma);
+    }
     let tmp = api::zeros::<f32>(&[n]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?;
     // SAFETY: `tmp` tem `n` floats e `t` tem `total >= n`; a cópia é na mesma stream e o `sync_on` abaixo espera.
     unsafe { cuda_core::memcpy_dtod_async::<f32>(tmp.device_pointer().cu_deviceptr() as u64, t.device_pointer().cu_deviceptr() as u64, n, s).map_err(cuda)? };
@@ -541,7 +545,11 @@ impl ModeloGpu {
             return Ok(SaidaToken { embedding, camadas: traco, result_norm: None, logits: None });
         }
         let _perfil_head = crate::perfil_g6::escopo(crate::perfil_g6::Comp::LmHead);
-        self.x = sobe(s, &x)?;
+        if crate::rascunho_fixo::fixo().map_err(forma)? {
+            crate::rascunho_fixo::sobe_em(s, &mut self.x, &x).map_err(forma)?;
+        } else {
+            self.x = sobe(s, &x)?;
+        }
         // SAFETY: `unchecked_accesses`; `xn`, `x` e `out_norm` têm `n_embd` floats (construção), `n_embd` é potência de dois (`valida`); campos privados;
         // o lançamento espera a stream.
         unsafe {

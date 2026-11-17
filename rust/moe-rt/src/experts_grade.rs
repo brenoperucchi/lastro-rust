@@ -363,21 +363,35 @@ impl PlanoGemv {
 /// A tabela de endereços das matrizes: 24 entradas `i64` (gate x 8, up x 8, down x 8), na ordem de `fatias` (a do top-k). Cada endereço de fatia
 /// tem de ser par e positivo e o fim do slot tem de caber em `i64`.
 pub fn tabela_enderecos(fatias: &[u64], layout: LayoutExpert) -> Result<Vec<i64>, ErroQ8Gpu> {
+    let mut t = vec![0i64; 3 * N_EXPERTS_GRADE];
+    escreve_tabela(&mut t, fatias, layout)?;
+    Ok(t)
+}
+
+/// A mesma tabela de [`tabela_enderecos`] escrita num buffer EXISTENTE de 24 entradas (a unidade A: a tabela fixa do `MoeRascunho`, sem alocar um `Vec` por
+/// camada e por token). O conteúdo é idêntico entre as duas funções; erro deixa `destino` como estava.
+pub fn escreve_tabela(destino: &mut [i64], fatias: &[u64], layout: LayoutExpert) -> Result<(), ErroQ8Gpu> {
     if fatias.len() != N_EXPERTS_GRADE {
         return Err(ErroQ8Gpu::Forma(format!("grade: {} experts (esperado {N_EXPERTS_GRADE})", fatias.len())));
     }
+    if destino.len() != 3 * N_EXPERTS_GRADE {
+        return Err(ErroQ8Gpu::Forma(format!("grade: destino da tabela com {} entradas (esperado {})", destino.len(), 3 * N_EXPERTS_GRADE)));
+    }
     let bytes = layout.bytes_expert()? as u64;
-    let mut t = Vec::with_capacity(3 * N_EXPERTS_GRADE);
+    let mut t = [0i64; 3 * N_EXPERTS_GRADE];
+    let mut k = 0;
     for m in [Mat::Gate, Mat::Up, Mat::Down] {
         let off = layout.matriz(0, m)?.0 as u64;
         for &a in fatias {
             if a == 0 || a % 2 != 0 || a.checked_add(bytes).map_or(true, |f| f > i64::MAX as u64) {
                 return Err(ErroQ8Gpu::Forma(format!("grade: endereço de slot {a:#x} inválido (zero, ímpar ou transborda)")));
             }
-            t.push((a + off) as i64);
+            t[k] = (a + off) as i64;
+            k += 1;
         }
     }
-    Ok(t)
+    destino.copy_from_slice(&t);
+    Ok(())
 }
 
 fn dim(t: &Tensor<f32>) -> usize {
@@ -498,6 +512,27 @@ mod tests {
         }
         assert_eq!(ChaveGrade::Ref.nome(), "ref");
         assert_eq!(ChaveGrade::Grade.nome(), "grade");
+    }
+
+    #[test]
+    fn escreve_tabela_e_identica_a_tabela_enderecos_e_erro_nao_toca_o_destino() {
+        let fatias: Vec<u64> = (0..8).map(|i| 0x7000_0000_0000 + (i as u64) * 0x10_0000).collect();
+        let ref_t = tabela_enderecos(&fatias, L).unwrap();
+        let mut d = [0x55i64; 24];
+        escreve_tabela(&mut d, &fatias, L).unwrap();
+        assert_eq!(d.to_vec(), ref_t);
+        // reescrever com outros endereços substitui TUDO (nenhuma entrada fica da camada anterior)
+        let outras: Vec<u64> = fatias.iter().map(|a| a + 0x1000).collect();
+        escreve_tabela(&mut d, &outras, L).unwrap();
+        assert_eq!(d.to_vec(), tabela_enderecos(&outras, L).unwrap());
+        // erro (endereço ímpar, tamanho errado) deixa o destino intacto
+        let antes = d;
+        let mut ruim = fatias.clone();
+        ruim[3] += 1;
+        assert!(escreve_tabela(&mut d, &ruim, L).is_err());
+        assert!(escreve_tabela(&mut d, &fatias[..7], L).is_err());
+        assert!(escreve_tabela(&mut [0i64; 23], &fatias, L).is_err());
+        assert_eq!(d, antes);
     }
 
     #[test]

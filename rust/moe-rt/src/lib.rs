@@ -44,6 +44,7 @@ pub mod q8_gpu_v2;
 pub mod q8_gpu_expert_v2;
 pub mod gemv_despacho;
 pub mod experts_grade;
+pub mod rascunho_fixo;
 pub mod quant;
 pub mod qwen35;
 pub mod qwen35_modelo;

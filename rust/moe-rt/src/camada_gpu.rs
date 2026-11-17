@@ -262,10 +262,28 @@ fn zeros(s: &Arc<Stream>, n: usize) -> Result<Tensor<f32>, ErroCamadaGpu> {
     api::zeros::<f32>(&[n]).sync_op(s, OpPerfil::Aloca).map_err(cuda)
 }
 
+/// A chave `LASTRO_RASCUNHO` vigente é `fixo` (unidade A)? Valor inválido da variável é erro.
+fn fixo_ativo() -> Result<bool, ErroCamadaGpu> {
+    crate::rascunho_fixo::fixo().map_err(|e| forma(e))
+}
+
+/// Entrada do passo no tensor do rascunho: `ref` aloca um tensor novo a cada subida; `fixo` copia para o que já existe (mesmos bytes, sem alocar).
+fn sobe_em(s: &Arc<Stream>, dst: &mut Tensor<f32>, v: &[f32]) -> Result<(), ErroCamadaGpu> {
+    if fixo_ativo()? {
+        crate::rascunho_fixo::sobe_em(s, dst, v).map_err(|e| forma(e))
+    } else {
+        *dst = sobe(s, v)?;
+        Ok(())
+    }
+}
+
 fn baixa(s: &Arc<Stream>, t: &Tensor<f32>, n: usize) -> Result<Vec<f32>, ErroCamadaGpu> {
     let total: usize = t.shape().iter().map(|&v| v as usize).product();
     if n == 0 || n > total {
         return Err(forma(format!("leitura de {n} floats de um tensor de {total}")));
+    }
+    if fixo_ativo()? {
+        return crate::rascunho_fixo::baixa_direta(s, t, n).map_err(|e| forma(e));
     }
     let tmp = api::zeros::<f32>(&[n]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?;
     // SAFETY: `tmp` tem `n` floats e `t` tem `total >= n`; a cópia é na mesma stream e o `sync_on` abaixo espera.
@@ -622,7 +640,7 @@ impl CamadaGpu {
 
     fn passo_interno(&mut self, s: &Arc<Stream>, scr: &mut CamadaRascunho, cache: &mut CacheExperts<DispositivoCuda>, x: &[f32], fase: Fase, geracao: u64) -> Result<SaidasCamada, ErroCamadaGpu> {
         let e = self.d.n_embd;
-        scr.x = sobe(s, x)?;
+        sobe_em(s, &mut scr.x, x)?;
         self.norma(s, scr, &self.attn_norm)?;
         let saida = self.mixer_passo(s, scr)?;
         let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::Outro);
@@ -630,7 +648,7 @@ impl CamadaGpu {
         let x1 = soma(x, &saida);
         confere_finito("attn_residual", &x1)?;
         drop(_perfil_cpu);
-        scr.x = sobe(s, &x1)?;
+        sobe_em(s, &mut scr.x, &x1)?;
         self.norma(s, scr, &self.post_norm)?;
         let xn2 = baixa(s, &scr.xn, e)?;
         let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::Outro);
@@ -700,7 +718,7 @@ impl CamadaGpu {
                 confere_finito("att_porta", &ap)?;
                 drop(perfil_nucleo);
                 let _perfil_proj = crate::perfil_g6::escopo(crate::perfil_g6::Comp::AtnProj);
-                *t_ap = sobe(s, &ap)?;
+                sobe_em(s, t_ap, &ap)?;
                 // SAFETY: `attn_output` `[n_embd][qd]` conferida em `novo`; `ap` tem `qd` floats; `sa` tem `n_embd`.
                 unsafe { gemv_q8_sel(s, addr(o), e, qd, t_ap, &mut scr.sa).map_err(q8err)? };
                 baixa(s, &scr.sa, e)

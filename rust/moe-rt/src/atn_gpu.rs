@@ -357,6 +357,21 @@ fn sobe(s: &Arc<Stream>, v: &[f32], dims: &[usize]) -> Result<Tensor<f32>, ErroA
 }
 
 /// Copia `n` floats de `t` para o host (o tensor pertence a um objeto que o guarda; leio por um buffer intermediário device-para-device).
+/// A chave `LASTRO_RASCUNHO` vigente é `fixo` (unidade A)? Valor inválido da variável é erro.
+fn fixo_ativo() -> Result<bool, ErroAtnGpu> {
+    crate::rascunho_fixo::fixo().map_err(forma)
+}
+
+/// Subida de `v` para o tensor do rascunho: `ref` aloca um tensor novo (com as dimensões `dims`); `fixo` copia para o existente.
+fn sobe_em(s: &Arc<Stream>, dst: &mut Tensor<f32>, v: &[f32], dims: &[usize]) -> Result<(), ErroAtnGpu> {
+    if fixo_ativo()? {
+        crate::rascunho_fixo::sobe_em(s, dst, v).map_err(forma)
+    } else {
+        *dst = sobe(s, v, dims)?;
+        Ok(())
+    }
+}
+
 fn baixa(s: &Arc<Stream>, t: &Tensor<f32>, n: usize) -> Result<Vec<f32>, ErroAtnGpu> {
     let total: usize = t.shape().iter().map(|&v| v as usize).product();
     if n == 0 {
@@ -364,6 +379,9 @@ fn baixa(s: &Arc<Stream>, t: &Tensor<f32>, n: usize) -> Result<Vec<f32>, ErroAtn
     }
     if n > total {
         return Err(forma(format!("leitura de {n} floats de um tensor de {total}")));
+    }
+    if fixo_ativo()? {
+        return crate::rascunho_fixo::baixa_direta(s, t, n).map_err(forma);
     }
     let tmp = api::zeros::<f32>(&[n.max(1)]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?;
     // SAFETY: `tmp` tem `n.max(1) >= n` floats e `t` tem `total >= n`; a cópia é na mesma stream e o `sync_on` abaixo espera.
@@ -542,15 +560,19 @@ impl AtnGpu {
         let d = self.d;
         let (nh, nkv, h, kvd) = (d.n_head, d.n_kv, d.head, d.kv_dim());
         let meio = d.meio();
-        scr.qfull = sobe(s, qfull, &[nh, 2 * h])?;
-        scr.k_in = sobe(s, k, &[nkv, h])?;
-        scr.v_in = sobe(s, v, &[kvd])?;
+        sobe_em(s, &mut scr.qfull, qfull, &[nh, 2 * h])?;
+        sobe_em(s, &mut scr.k_in, k, &[nkv, h])?;
+        sobe_em(s, &mut scr.v_in, v, &[kvd])?;
         let tabela = {
             let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::AtnNucleo);
             rope_tabela(self.pos, d.rope_base, d.n_rot, d.sections)
         };
-        scr.tab = sobe(s, &tabela, &[2, meio])?;
-        scr.lens = api::copy_host_vec_to_device(&Arc::new(vec![(self.pos + 1) as i32])).sync_op(s, OpPerfil::Sobe).map_err(cuda)?;
+        sobe_em(s, &mut scr.tab, &tabela, &[2, meio])?;
+        if fixo_ativo()? {
+            crate::rascunho_fixo::sobe_em(s, &mut scr.lens, &[(self.pos + 1) as i32]).map_err(forma)?;
+        } else {
+            scr.lens = api::copy_host_vec_to_device(&Arc::new(vec![(self.pos + 1) as i32])).sync_op(s, OpPerfil::Sobe).map_err(cuda)?;
+        }
         debug_assert_eq!(dim(&scr.qfull), [nh, 2 * h]);
         let nch = h / meio;
         let g = d.grupo();

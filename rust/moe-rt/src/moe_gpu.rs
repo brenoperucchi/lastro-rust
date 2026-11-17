@@ -200,7 +200,8 @@ impl DimsMoe {
         // x, logits, g, u, h, dn, (G13: gu8 = 16 f, h8 = 8 f, dn8 = 8 e, zero = e), acc_a, acc_b, sg, su, sh, shd, porta, shg, out
         let ne = crate::experts_grade::N_EXPERTS_GRADE;
         let soma = [e, self.n_expert, f, f, f, e, 2 * ne * f, ne * f, ne * e, e, e, e, s, s, s, e, 1, e, e].iter().try_fold(0usize, |a, &v| a.checked_add(v))?;
-        soma.checked_mul(4)
+        // unidade A: a tabela fixa de endereços (24 `i64` = 192 bytes) soma à conta dos tensores F32
+        soma.checked_mul(4)?.checked_add(8 * 3 * ne)
     }
 }
 
@@ -322,6 +323,11 @@ fn sobe(s: &Arc<Stream>, v: &[f32], dims: &[usize]) -> Result<Tensor<f32>, ErroM
     }
 }
 
+/// A chave `LASTRO_RASCUNHO` vigente é `fixo` (unidade A)? Valor inválido da variável é erro (nunca vira `ref` em silêncio).
+fn fixo_ativo() -> Result<bool, ErroMoeGpu> {
+    crate::rascunho_fixo::fixo().map_err(ErroMoeGpu::Cuda)
+}
+
 fn baixa(s: &Arc<Stream>, t: &Tensor<f32>, n: usize) -> Result<Vec<f32>, ErroMoeGpu> {
     let total: usize = t.shape().iter().map(|&v| v as usize).product();
     if n == 0 {
@@ -329,6 +335,9 @@ fn baixa(s: &Arc<Stream>, t: &Tensor<f32>, n: usize) -> Result<Vec<f32>, ErroMoe
     }
     if n > total {
         return Err(forma(format!("leitura de {n} floats de um tensor de {total}")));
+    }
+    if fixo_ativo()? {
+        return crate::rascunho_fixo::baixa_direta(s, t, n).map_err(ErroMoeGpu::Cuda);
     }
     let tmp = api::zeros::<f32>(&[n]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?;
     // SAFETY: `tmp` tem `n` floats e `t` tem `total >= n`; a cópia é na mesma stream e o `sync_on` abaixo espera.
@@ -387,6 +396,9 @@ pub struct MoeRascunho {
     porta: Tensor<f32>,
     shg: Tensor<f32>,
     out: Tensor<f32>,
+    /// Unidade A (`LASTRO_RASCUNHO=fixo`): a tabela de endereços dos 8 experts (24 `i64`, 192 bytes) fixa no device e o espelho no host que a alimenta.
+    tab_d: Tensor<i64>,
+    tab_h: [i64; 3 * crate::experts_grade::N_EXPERTS_GRADE],
     d: DimsMoe,
 }
 
@@ -414,6 +426,8 @@ impl MoeRascunho {
             porta: zeros(s, 1)?,
             shg: zeros(s, e)?,
             out: zeros(s, e)?,
+            tab_d: api::zeros::<i64>(&[3 * crate::experts_grade::N_EXPERTS_GRADE]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?,
+            tab_h: [0; 3 * crate::experts_grade::N_EXPERTS_GRADE],
             d,
         })
     }
@@ -485,7 +499,11 @@ impl MoeGpu {
         self.confere_x(scr, xn)?;
         let d = self.d;
         let _perfil = crate::perfil_g6::escopo(crate::perfil_g6::Comp::Roteador);
-        scr.x = sobe(s, xn, &[d.n_embd])?;
+        if fixo_ativo()? {
+            crate::rascunho_fixo::sobe_em(s, &mut scr.x, xn).map_err(ErroMoeGpu::Cuda)?;
+        } else {
+            scr.x = sobe(s, xn, &[d.n_embd])?;
+        }
         let gen = vec![ROUTER_BM.to_string(), ROUTER_BK.to_string(), (d.n_embd / ROUTER_BK).to_string()];
         // SAFETY: `unchecked_accesses`; `router` é `[n_expert, n_embd]` (fixado em `novo`), `x` tem `n_embd`, `logits` tem `n_expert` (múltiplo de
         // `ROUTER_BM`, `n_embd` múltiplo de `ROUTER_BK`: `valida`); campos privados; o lançamento espera a stream.
@@ -544,6 +562,12 @@ impl MoeGpu {
     /// ```
     #[allow(clippy::too_many_arguments)]
     pub fn bloco(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, cache: &mut CacheExperts<DispositivoCuda>, xn: &[f32], rot: &Roteamento, fase: Fase, geracao: u64) -> Result<SaidasMoe, ErroMoeGpu> {
+        self.bloco_com(s, scr, cache, xn, rot, fase, geracao, false)
+    }
+
+    /// [`Self::bloco`]; `x_no_device` = o roteador acabou de subir este mesmo `xn` para `scr.x` (só `passo`), e com `LASTRO_RASCUNHO=fixo` a subida não é repetida.
+    #[allow(clippy::too_many_arguments)]
+    fn bloco_com(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, cache: &mut CacheExperts<DispositivoCuda>, xn: &[f32], rot: &Roteamento, fase: Fase, geracao: u64, x_no_device: bool) -> Result<SaidasMoe, ErroMoeGpu> {
         self.confere_x(scr, xn)?;
         let d = self.d;
         if rot.ids.len() != d.n_usados || rot.pesos.len() != d.n_usados || !finito(&rot.pesos) {
@@ -558,9 +582,21 @@ impl MoeGpu {
             return Err(forma(format!("o cache não bate com a camada {} (experts, layout ou camadas)", self.camada)));
         }
         let perfil_exp = crate::perfil_g6::escopo(crate::perfil_g6::Comp::Experts);
-        scr.x = sobe(s, xn, &[d.n_embd])?;
-        scr.acc_a = zeros(s, d.n_embd)?;
         let lay = d.layout();
+        let fx = fixo_ativo()?;
+        if fx {
+            if !x_no_device {
+                crate::rascunho_fixo::sobe_em(s, &mut scr.x, xn).map_err(ErroMoeGpu::Cuda)?;
+            }
+            // o caminho agrupado escreve TODO o `acc_a` (`moe_acc_grade`: out = zero + ...): não precisa de acumulador novo; o laço por expert acumula em ping-pong
+            // a partir de zeros e continua com o tensor novo
+            if self.caminho(lay)? != crate::experts_grade::ChaveGrade::Grade {
+                scr.acc_a = zeros(s, d.n_embd)?;
+            }
+        } else {
+            scr.x = sobe(s, xn, &[d.n_embd])?;
+            scr.acc_a = zeros(s, d.n_embd)?;
+        }
         let camada = self.camada;
         let r = com_lote(cache, camada, &rot.ids, fase, geracao, |lote| {
             let r = self.experts(s, scr, lote, rot, lay);
@@ -587,14 +623,25 @@ impl MoeGpu {
         // SAFETY: `unchecked_accesses`; `out`, `acc_a` e `shg` têm `n_embd` floats (rascunho validado), N = `n_embd` potência de dois; espera a stream.
         let r = unsafe { moe_kernels::moe_soma((&mut scr.out).partition([n]), &scr.acc_a, &scr.shg).generics(vec![n.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda) };
         r?;
+        if fx {
+            // as três descidas viram três cópias e UMA espera
+            let mut v = crate::rascunho_fixo::baixa_varias(s, &[(&scr.acc_a, n), (&scr.shg, n), (&scr.out, n)]).map_err(ErroMoeGpu::Cuda)?.into_iter();
+            let (moe_out, shexp_gated, ffn_out) = (v.next(), v.next(), v.next());
+            return match (moe_out, shexp_gated, ffn_out) {
+                (Some(moe_out), Some(shexp_gated), Some(ffn_out)) => Ok(SaidasMoe { moe_out, shexp_gated, ffn_out }),
+                _ => Err(forma("baixa_varias devolveu menos de três vetores")),
+            };
+        }
         Ok(SaidasMoe { moe_out: baixa(s, &scr.acc_a, n)?, shexp_gated: baixa(s, &scr.shg, n)?, ffn_out: baixa(s, &scr.out, n)? })
     }
 
     /// Roteador e bloco de um token (o caminho real). Devolve o roteamento junto das saídas.
     #[allow(clippy::too_many_arguments)]
     pub fn passo(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, cache: &mut CacheExperts<DispositivoCuda>, xn: &[f32], fase: Fase, geracao: u64) -> Result<(Roteamento, SaidasMoe), ErroMoeGpu> {
+        let chave = crate::rascunho_fixo::chave().map_err(ErroMoeGpu::Cuda)?;
+        crate::rascunho_fixo::conta(chave);
         let rot = self.roteia(s, scr, xn)?;
-        let out = self.bloco(s, scr, cache, xn, &rot, fase, geracao)?;
+        let out = self.bloco_com(s, scr, cache, xn, &rot, fase, geracao, true)?;
         Ok((rot, out))
     }
 
@@ -602,10 +649,7 @@ impl MoeGpu {
     /// ([`Self::experts_grade`]); `ref` = o laço por expert [`Self::experts_ref`]. No padrão IMPLÍCITO, experts em `v1`, `n_usados != 8` ou forma não suportada pelo grade ([`crate::experts_grade::forma_suportada`]) caem no `ref`
     /// ([`crate::experts_grade::caminho_efetivo`]); `grade` explícito nesses casos é erro. Chave inválida é erro. O resultado fica em `acc_a` nos dois caminhos.
     fn experts(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert) -> Result<(), ErroMoeGpu> {
-        let (chave, explicita) = crate::experts_grade::chave_grade_e_explicita().map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
-        let v2a = crate::gemv_despacho::chave_expert().map_err(|e| ErroMoeGpu::Cuda(e.to_string()))? == crate::gemv_despacho::ChaveExpert::V2a;
-        let forma_ok = crate::experts_grade::forma_suportada(lay);
-        match crate::experts_grade::caminho_efetivo(chave, explicita, v2a, self.d.n_usados, forma_ok) {
+        match self.caminho(lay)? {
             crate::experts_grade::ChaveGrade::Ref => {
                 crate::experts_grade::conta_ref();
                 self.experts_ref(s, scr, lote, rot, lay)
@@ -615,6 +659,14 @@ impl MoeGpu {
                 self.experts_grade(s, scr, lote, rot, lay)
             }
         }
+    }
+
+    /// O caminho dos experts que `experts()` segue (a chave `LASTRO_EXPERTS_GRADE` e a regra de queda do padrão implícito).
+    fn caminho(&self, lay: LayoutExpert) -> Result<crate::experts_grade::ChaveGrade, ErroMoeGpu> {
+        let (chave, explicita) = crate::experts_grade::chave_grade_e_explicita().map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+        let v2a = crate::gemv_despacho::chave_expert().map_err(|e| ErroMoeGpu::Cuda(e.to_string()))? == crate::gemv_despacho::ChaveExpert::V2a;
+        let forma_ok = crate::experts_grade::forma_suportada(lay);
+        Ok(crate::experts_grade::caminho_efetivo(chave, explicita, v2a, self.d.n_usados, forma_ok))
     }
 
     /// G13: os 8 experts em 4 lançamentos (gate+up, silu, down, acumulação ponderada) com a tabela de endereços dos slots (ver `experts_grade`). Exige os
@@ -636,14 +688,27 @@ impl MoeGpu {
             }
             fatias.push(ent.addr());
         }
-        let tab = g::tabela_enderecos(&fatias, lay).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
-        let tab_d = api::copy_host_vec_to_device(&Arc::new(tab)).sync_op(s, OpPerfil::Sobe).map_err(cuda)?;
+        let fx = fixo_ativo()?;
+        let tab_local;
+        let tab_d: &Tensor<i64> = if fx {
+            // unidade A: a tabela é escrita no espelho fixo e a cópia para o buffer fixo do device é ENFILEIRADA, sem espera própria: o primeiro lançamento do
+            // agrupamento espera a stream (`Lanc::Sync`), e o espelho no host só é reescrito na próxima camada, depois dessa espera
+            g::escreve_tabela(&mut scr.tab_h, &fatias, lay).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            // SAFETY: `scr.tab_h` vive no rascunho (campo do `&mut scr`) até depois da espera do primeiro lançamento abaixo (`lanca_experts` com `Lanc::Sync`);
+            // um erro antes dessa espera passa por `bloco`, que espera a stream no caminho de erro; `tab_d` tem 24 entradas como o espelho (conferido).
+            unsafe { crate::rascunho_fixo::enfileira_em(s, &mut scr.tab_d, &scr.tab_h).map_err(ErroMoeGpu::Cuda)? };
+            &scr.tab_d
+        } else {
+            let tab = g::tabela_enderecos(&fatias, lay).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            tab_local = api::copy_host_vec_to_device(&Arc::new(tab)).sync_op(s, OpPerfil::Sobe).map_err(cuda)?;
+            &tab_local
+        };
         let w: [f32; g::N_EXPERTS_GRADE] = std::array::from_fn(|i| rot.pesos[i]);
         // SAFETY: cada slot tem os bytes de um expert inteiro (`bytes_expert`, layout conferido em `bloco`), a entrada foi validada por `com_lote` e fica em uso até o
         // `liberar` que vem DEPOIS de o trabalho esperar a stream (cada fase espera: `Lanc::Sync`); `tab_d` vive até o fim desta função, depois da última espera;
         // formas dos tensores fixadas na construção do rascunho e conferidas de novo em cada fase.
         unsafe {
-            g::lanca_experts(s, g::Lanc::Sync, lay, &tab_d, &scr.x, &mut scr.gu8, &mut scr.h8, &mut scr.dn8, &scr.zero, &mut scr.acc_a, &w).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            g::lanca_experts(s, g::Lanc::Sync, lay, tab_d, &scr.x, &mut scr.gu8, &mut scr.h8, &mut scr.dn8, &scr.zero, &mut scr.acc_a, &w).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
         }
         Ok(())
     }
@@ -708,7 +773,7 @@ mod tests {
         d.valida().unwrap();
         assert_eq!(d.bytes_vram_pesos(), Some(128 * 2048 * 4 + 2048 * 4 + 3 * (512 * 64 * 34)));
         assert_eq!(d.layout().bytes_expert().unwrap(), 3 * 512 * 64 * 34);
-        assert_eq!(d.bytes_rascunho(), Some(4 * (7 * 2048 + 128 + 3 * 512 + 3 * 512 + 1 + (16 * 512 + 8 * 512 + 8 * 2048 + 2048))));
+        assert_eq!(d.bytes_rascunho(), Some(4 * (7 * 2048 + 128 + 3 * 512 + 3 * 512 + 1 + (16 * 512 + 8 * 512 + 8 * 2048 + 2048)) + 192));
     }
 
     #[test]
