@@ -1,0 +1,191 @@
+== validade p2: VALIDO (veredito, chaves, hashes e contadores conferem)
+== CASO p2/prefill_resto: ms por token (mediana dos pedidos de parede nao descartados), 52 chamada(s) do modelo
+passo de parede 36.50 ms/token; sem sonda 36.34 ms/token; R1 parede/desligado = 1.004
+grupo | ms/token (G2 estimado) | % do passo | ms/token (G2 bruto) | % do passo
+G1_copia_de_experts | 17.86 | 48.9 | 17.86 | 48.9
+G2_execucao_de_kernel | 6.04 | 16.6 | 8.56 | 23.5
+G3_lancamento_espera_copias_pequenas | 10.71 | 29.4 | 8.19 | 22.4
+G3k_lancar_e_esperar_kernels | 4.65 | 12.7 | 2.12 | 5.8
+G3o_aloca_sobe_baixa_sync | 6.07 | 16.6 | 6.07 | 16.6
+G4_cpu_marcada | 0.42 | 1.1 | 0.42 | 1.1
+G5_nao_atribuido | 1.46 | 4.0 | 1.46 | 4.0
+R2 (nao atribuido, parede): 4.0%; dispersao parede 0.1%, desligado 0.1%
+LANCAMENTOS POR TOKEN (parede): kernels 970.0, aloca 370.0, sobe 261.0, baixa 331.0, sync 40.0; operacoes de GPU 1972.1; cache_pedir 40.0; trechos de CPU marcados 221.0
+FORA DO KERNEL: 83.4% do passo com G2 estimado (76.5% com G2 bruto, limite inferior): 30.46 ms de 36.50 ms por token
+maiores componentes.operacao (ms/token | operacoes/token | % do passo)
+  cache.cache_pedir* | 17.86 | 40.0 | 48.9
+  cache.cache_memcpy | 15.68 | 181.1 | 43.0
+  experts.kernel | 2.75 | 160.0 | 7.5
+  gdn_proj.kernel | 2.42 | 150.0 | 6.6
+  shared.kernel | 1.95 | 240.0 | 5.4
+  cache.cache_sync | 1.72 | 40.0 | 4.7
+  gdn_nucleo.kernel | 1.05 | 150.0 | 2.9
+  moe_soma.aloca | 0.84 | 120.0 | 2.3
+  moe_soma.baixa | 0.79 | 120.0 | 2.2
+  atn_nucleo.kernel | 0.65 | 70.0 | 1.8
+  atn_proj.kernel | 0.62 | 40.0 | 1.7
+  roteador.kernel | 0.50 | 40.0 | 1.4
+(* cache_pedir e inclusivo: ja contem cache_memcpy, cache_h2d, espera e cache_sync; nao somar)
+TETO A (G3 inteira a zero): 1.289x a 1.416x (fracao 22.4% a 29.4%); TETO B (G1 inteira a zero): 1.959x (fracao 48.9%); kernels (G2) 16.6% a 23.5% do passo, o que sobra para C
+teto pratico (50% da parcela, so relato): A 1.126x a 1.172x; B 1.324x
+CASO p2/prefill_resto: B (B >= 1.5x A)
+== CASO p2/decode: ms por token (mediana dos pedidos de parede nao descartados), 16 chamada(s) do modelo
+passo de parede 18.75 ms/token; sem sonda 18.70 ms/token; R1 parede/desligado = 1.002
+relato: referencia da G13 (decode medio, sem sonda) 18.74 ms; este passo difere 0.2%
+grupo | ms/token (G2 estimado) | % do passo | ms/token (G2 bruto) | % do passo
+G1_copia_de_experts | 0.03 | 0.2 | 0.03 | 0.2
+G2_execucao_de_kernel | 6.62 | 35.3 | 8.86 | 47.2
+G3_lancamento_espera_copias_pequenas | 10.37 | 55.3 | 8.13 | 43.4
+G3k_lancar_e_esperar_kernels | 4.28 | 22.8 | 2.04 | 10.9
+G3o_aloca_sobe_baixa_sync | 6.10 | 32.5 | 6.10 | 32.5
+G4_cpu_marcada | 0.44 | 2.3 | 0.44 | 2.3
+G5_nao_atribuido | 1.29 | 6.9 | 1.29 | 6.9
+R2 (nao atribuido, parede): 6.9%; dispersao parede 0.1%, desligado 0.1%
+LANCAMENTOS POR TOKEN (parede): kernels 972.0, aloca 372.0, sobe 262.0, baixa 333.0, sync 40.0; operacoes de GPU 1979.0; cache_pedir 40.0; trechos de CPU marcados 222.0
+FORA DO KERNEL: 64.7% do passo com G2 estimado (52.8% com G2 bruto, limite inferior): 12.13 ms de 18.75 ms por token
+maiores componentes.operacao (ms/token | operacoes/token | % do passo)
+  experts.kernel | 2.68 | 160.0 | 14.3
+  gdn_proj.kernel | 2.39 | 150.0 | 12.8
+  shared.kernel | 1.88 | 240.0 | 10.1
+  gdn_nucleo.kernel | 1.00 | 150.0 | 5.4
+  moe_soma.baixa | 0.80 | 120.0 | 4.3
+  moe_soma.aloca | 0.80 | 120.0 | 4.3
+  atn_nucleo.kernel | 0.62 | 70.0 | 3.3
+  atn_proj.kernel | 0.60 | 40.0 | 3.2
+  lm_head.kernel | 0.53 | 2.0 | 2.8
+  norma.kernel | 0.49 | 80.0 | 2.6
+  roteador.kernel | 0.48 | 40.0 | 2.6
+  atn_nucleo.aloca | 0.42 | 60.0 | 2.2
+(* cache_pedir e inclusivo: ja contem cache_memcpy, cache_h2d, espera e cache_sync; nao somar)
+TETO A (G3 inteira a zero): 1.767x a 2.239x (fracao 43.4% a 55.3%); TETO B (G1 inteira a zero): 1.002x (fracao 0.2%); kernels (G2) 35.3% a 47.2% do passo, o que sobra para C
+teto pratico (50% da parcela, so relato): A 1.277x a 1.382x; B 1.001x
+CASO p2/decode: A (B abaixo do piso)
+== validade p4: VALIDO (veredito, chaves, hashes e contadores conferem)
+== CASO p4/prefill_resto: ms por token (mediana dos pedidos de parede nao descartados), 36 chamada(s) do modelo
+passo de parede 32.07 ms/token; sem sonda 31.83 ms/token; R1 parede/desligado = 1.007
+grupo | ms/token (G2 estimado) | % do passo | ms/token (G2 bruto) | % do passo
+G1_copia_de_experts | 13.43 | 41.9 | 13.43 | 41.9
+G2_execucao_de_kernel | 6.02 | 18.8 | 8.54 | 26.6
+G3_lancamento_espera_copias_pequenas | 10.71 | 33.4 | 8.19 | 25.6
+G3k_lancar_e_esperar_kernels | 4.66 | 14.5 | 2.15 | 6.7
+G3o_aloca_sobe_baixa_sync | 6.04 | 18.8 | 6.04 | 18.8
+G4_cpu_marcada | 0.43 | 1.4 | 0.43 | 1.4
+G5_nao_atribuido | 1.47 | 4.6 | 1.47 | 4.6
+R2 (nao atribuido, parede): 4.6%; dispersao parede 0.2%, desligado 0.3%
+LANCAMENTOS POR TOKEN (parede): kernels 970.1, aloca 370.1, sobe 261.0, baixa 331.1, sync 40.0; operacoes de GPU 1972.2; cache_pedir 40.0; trechos de CPU marcados 221.0
+FORA DO KERNEL: 81.2% do passo com G2 estimado (73.4% com G2 bruto, limite inferior): 26.05 ms de 32.07 ms por token
+maiores componentes.operacao (ms/token | operacoes/token | % do passo)
+  cache.cache_pedir* | 13.43 | 40.0 | 41.9
+  cache.cache_memcpy | 11.62 | 134.4 | 36.3
+  experts.kernel | 2.76 | 160.0 | 8.6
+  gdn_proj.kernel | 2.42 | 150.0 | 7.5
+  shared.kernel | 1.95 | 240.0 | 6.1
+  cache.cache_sync | 1.46 | 40.0 | 4.6
+  gdn_nucleo.kernel | 1.04 | 150.0 | 3.2
+  moe_soma.aloca | 0.84 | 120.0 | 2.6
+  moe_soma.baixa | 0.78 | 120.0 | 2.4
+  atn_nucleo.kernel | 0.65 | 70.0 | 2.0
+  atn_proj.kernel | 0.62 | 40.0 | 1.9
+  norma.kernel | 0.51 | 80.0 | 1.6
+(* cache_pedir e inclusivo: ja contem cache_memcpy, cache_h2d, espera e cache_sync; nao somar)
+TETO A (G3 inteira a zero): 1.343x a 1.501x (fracao 25.6% a 33.4%); TETO B (G1 inteira a zero): 1.721x (fracao 41.9%); kernels (G2) 18.8% a 26.6% do passo, o que sobra para C
+teto pratico (50% da parcela, so relato): A 1.146x a 1.200x; B 1.265x
+CASO p4/prefill_resto: SEM ORDEM (A e B dentro de 1.5x um do outro)
+== CASO p4/decode: ms por token (mediana dos pedidos de parede nao descartados), 16 chamada(s) do modelo
+passo de parede 18.83 ms/token; sem sonda 18.69 ms/token; R1 parede/desligado = 1.008
+relato: referencia da G13 (decode medio, sem sonda) 18.74 ms; este passo difere 0.3%
+grupo | ms/token (G2 estimado) | % do passo | ms/token (G2 bruto) | % do passo
+G1_copia_de_experts | 0.03 | 0.2 | 0.03 | 0.2
+G2_execucao_de_kernel | 6.60 | 35.0 | 8.86 | 47.0
+G3_lancamento_espera_copias_pequenas | 10.45 | 55.5 | 8.19 | 43.5
+G3k_lancar_e_esperar_kernels | 4.34 | 23.0 | 2.08 | 11.0
+G3o_aloca_sobe_baixa_sync | 6.11 | 32.4 | 6.11 | 32.4
+G4_cpu_marcada | 0.44 | 2.4 | 0.44 | 2.4
+G5_nao_atribuido | 1.31 | 7.0 | 1.31 | 7.0
+R2 (nao atribuido, parede): 7.0%; dispersao parede 0.2%, desligado 0.2%
+LANCAMENTOS POR TOKEN (parede): kernels 972.0, aloca 372.0, sobe 262.0, baixa 333.0, sync 40.0; operacoes de GPU 1979.0; cache_pedir 40.0; trechos de CPU marcados 222.0
+FORA DO KERNEL: 65.0% do passo com G2 estimado (53.0% com G2 bruto, limite inferior): 12.23 ms de 18.83 ms por token
+maiores componentes.operacao (ms/token | operacoes/token | % do passo)
+  experts.kernel | 2.70 | 160.0 | 14.3
+  gdn_proj.kernel | 2.39 | 150.0 | 12.7
+  shared.kernel | 1.89 | 240.0 | 10.0
+  gdn_nucleo.kernel | 1.01 | 150.0 | 5.3
+  moe_soma.aloca | 0.81 | 120.0 | 4.3
+  moe_soma.baixa | 0.80 | 120.0 | 4.3
+  atn_nucleo.kernel | 0.63 | 70.0 | 3.3
+  atn_proj.kernel | 0.60 | 40.0 | 3.2
+  lm_head.kernel | 0.53 | 2.0 | 2.8
+  norma.kernel | 0.49 | 80.0 | 2.6
+  roteador.kernel | 0.48 | 40.0 | 2.5
+  atn_nucleo.baixa | 0.42 | 60.0 | 2.2
+(* cache_pedir e inclusivo: ja contem cache_memcpy, cache_h2d, espera e cache_sync; nao somar)
+TETO A (G3 inteira a zero): 1.769x a 2.246x (fracao 43.5% a 55.5%); TETO B (G1 inteira a zero): 1.002x (fracao 0.2%); kernels (G2) 35.0% a 47.0% do passo, o que sobra para C
+teto pratico (50% da parcela, so relato): A 1.278x a 1.384x; B 1.001x
+CASO p4/decode: A (B abaixo do piso)
+== validade p3: VALIDO (veredito, chaves, hashes e contadores conferem)
+== CASO p3/prefill_resto: ms por token (mediana dos pedidos de parede nao descartados), 2216 chamada(s) do modelo
+passo de parede 49.06 ms/token; sem sonda 48.86 ms/token; R1 parede/desligado = 1.004
+grupo | ms/token (G2 estimado) | % do passo | ms/token (G2 bruto) | % do passo
+G1_copia_de_experts | 29.78 | 60.7 | 29.78 | 60.7
+G2_execucao_de_kernel | 6.06 | 12.4 | 8.86 | 18.1
+G3_lancamento_espera_copias_pequenas | 11.26 | 22.9 | 8.46 | 17.2
+G3k_lancar_e_esperar_kernels | 5.09 | 10.4 | 2.29 | 4.7
+G3o_aloca_sobe_baixa_sync | 6.17 | 12.6 | 6.17 | 12.6
+G4_cpu_marcada | 0.43 | 0.9 | 0.43 | 0.9
+G5_nao_atribuido | 1.54 | 3.1 | 1.54 | 3.1
+R2 (nao atribuido, parede): 3.1%; dispersao parede n/d, desligado n/d
+LANCAMENTOS POR TOKEN (parede): kernels 970.0, aloca 370.0, sobe 261.0, baixa 331.0, sync 40.0; operacoes de GPU 1972.0; cache_pedir 40.0; trechos de CPU marcados 221.0
+FORA DO KERNEL: 87.6% do passo com G2 estimado (81.9% com G2 bruto, limite inferior): 43.00 ms de 49.06 ms por token
+maiores componentes.operacao (ms/token | operacoes/token | % do passo)
+  cache.cache_pedir* | 29.78 | 40.0 | 60.7
+  cache.cache_memcpy | 26.98 | 309.6 | 55.0
+  experts.kernel | 2.86 | 160.0 | 5.8
+  gdn_proj.kernel | 2.49 | 150.0 | 5.1
+  cache.cache_sync | 2.04 | 40.0 | 4.2
+  shared.kernel | 2.00 | 240.0 | 4.1
+  gdn_nucleo.kernel | 1.07 | 150.0 | 2.2
+  moe_soma.aloca | 0.87 | 120.0 | 1.8
+  moe_soma.baixa | 0.78 | 120.0 | 1.6
+  atn_nucleo.kernel | 0.74 | 70.0 | 1.5
+  atn_proj.kernel | 0.66 | 40.0 | 1.3
+  roteador.kernel | 0.58 | 40.0 | 1.2
+(* cache_pedir e inclusivo: ja contem cache_memcpy, cache_h2d, espera e cache_sync; nao somar)
+TETO A (G3 inteira a zero): 1.208x a 1.298x (fracao 17.2% a 22.9%); TETO B (G1 inteira a zero): 2.545x (fracao 60.7%); kernels (G2) 12.4% a 18.1% do passo, o que sobra para C
+teto pratico (50% da parcela, so relato): A 1.094x a 1.130x; B 1.436x
+CASO p3/prefill_resto: B (B >= 1.5x A)
+== CASO p3/decode: ms por token (mediana dos pedidos de parede nao descartados), 16 chamada(s) do modelo
+passo de parede 19.25 ms/token; sem sonda 19.01 ms/token; R1 parede/desligado = 1.013
+relato: referencia da G13 (decode medio, sem sonda) 18.74 ms; este passo difere 1.4%
+grupo | ms/token (G2 estimado) | % do passo | ms/token (G2 bruto) | % do passo
+G1_copia_de_experts | 0.03 | 0.2 | 0.03 | 0.2
+G2_execucao_de_kernel | 6.73 | 35.0 | 9.15 | 47.5
+G3_lancamento_espera_copias_pequenas | 10.73 | 55.7 | 8.32 | 43.2
+G3k_lancar_e_esperar_kernels | 4.51 | 23.4 | 2.10 | 10.9
+G3o_aloca_sobe_baixa_sync | 6.22 | 32.3 | 6.22 | 32.3
+G4_cpu_marcada | 0.44 | 2.3 | 0.44 | 2.3
+G5_nao_atribuido | 1.31 | 6.8 | 1.31 | 6.8
+R2 (nao atribuido, parede): 6.8%; dispersao parede n/d, desligado n/d
+LANCAMENTOS POR TOKEN (parede): kernels 972.0, aloca 372.0, sobe 262.0, baixa 333.0, sync 40.0; operacoes de GPU 1979.0; cache_pedir 40.0; trechos de CPU marcados 222.0
+FORA DO KERNEL: 65.0% do passo com G2 estimado (52.5% com G2 bruto, limite inferior): 12.51 ms de 19.25 ms por token
+maiores componentes.operacao (ms/token | operacoes/token | % do passo)
+  experts.kernel | 2.73 | 160.0 | 14.2
+  gdn_proj.kernel | 2.42 | 150.0 | 12.6
+  shared.kernel | 1.92 | 240.0 | 10.0
+  gdn_nucleo.kernel | 1.03 | 150.0 | 5.4
+  moe_soma.aloca | 0.83 | 120.0 | 4.3
+  moe_soma.baixa | 0.80 | 120.0 | 4.1
+  atn_nucleo.kernel | 0.74 | 70.0 | 3.9
+  atn_proj.kernel | 0.63 | 40.0 | 3.3
+  lm_head.kernel | 0.53 | 2.0 | 2.7
+  roteador.kernel | 0.51 | 40.0 | 2.7
+  norma.kernel | 0.50 | 80.0 | 2.6
+  atn_nucleo.aloca | 0.42 | 60.0 | 2.2
+(* cache_pedir e inclusivo: ja contem cache_memcpy, cache_h2d, espera e cache_sync; nao somar)
+TETO A (G3 inteira a zero): 1.761x a 2.260x (fracao 43.2% a 55.7%); TETO B (G1 inteira a zero): 1.002x (fracao 0.2%); kernels (G2) 35.0% a 47.5% do passo, o que sobra para C
+teto pratico (50% da parcela, so relato): A 1.276x a 1.386x; B 1.001x
+CASO p3/decode: A (B abaixo do piso)
+DECISAO (decode, p2 e p4 juntos): A (p2: B abaixo do piso; p4: B abaixo do piso)
+ORDEM NO PREFILL (so relato, nao decide): p2=B, p4=SEM ORDEM, p3=B
+ORDEM NO DECODE DO p3 (so relato, nao decide): A
+ATENCAO: o prefill aponta a outra letra em pelo menos um prompt; a decisao e a do decode (CRITERIO.md secao 4), o relatorio discute
+A = lancamentos, esperas e copias pequenas fora dos kernels (G3); B = copia de experts e cache (G1). So decisao de ordem pela regra congelada; tetos sao limites teoricos (parcela inteira a zero).
