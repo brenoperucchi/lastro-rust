@@ -1,0 +1,7 @@
+  operacoes de GPU por token de decode (p2, ref): kernel 972.0, aloca 372.0, sobe 262.0, baixa 333.0, sync 40.0, total 1979.0
+  operacoes de GPU por token de decode (p2, fixo): kernel 972.0, aloca 0.0, sobe 182.0, baixa 253.0, sync 40.0, total 1447.0
+  decode: ref 18.750 ms/passo, fixo 14.633 ms/passo (medias dos 3 prompts), ganho agregado 1.281x; por prompt p2 1.277x, p4 1.288x, p1 1.279x
+  economia por passo (media dos 3 prompts): 4.117 ms; ganho ambicioso 1.15 (so relato): atingido
+  prefill (razao de tok/s fixo/ref): pequenos 1.116, p3 1.084 (minimo 0.95)
+  igualdade bit a bit com o ref (relato, nao exigida) nos pedidos fixo: true,true,true,true,true,true,true,true,true,true
+DECISAO: SUCESSO (corretude ok; ganho de decode 1.281x >= 1.08, piso por prompt 1.277x >= 1.04; prefill sem regressao)
