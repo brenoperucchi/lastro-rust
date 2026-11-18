@@ -225,7 +225,7 @@ roda analisador-sem-bytes-do-cache analisa-b.py 'if copias == 0 or bytes_ != int
 roda analisador-sem-chamadas-esperadas analisa-b.py '        if inteiro(d["chamadas_esperadas"]) != esp:' '        if False:' "$A" "AssertionError"
 roda analisador-sem-caminho-das-contagens analisa-b.py '            if (ped_via, ped_outra) != (c["dispositivo_copias"], 0):' '            if False:' "$A" "AssertionError"
 roda analisador-sem-divididos-das-contagens analisa-b.py '            if c["copia_divididos"] != (c["dispositivo_copias"] if via == "paralelo" else 0):' '            if False:' "$A" "AssertionError"
-roda compila-contagem-errada-integra compila-b.sh 'exige "testes puros do cache_integra" 22 19 "" --test cache_integra' 'exige "testes puros do cache_integra" 22 22 "" --test cache_integra' "$J" "FALHA compila-b: etapas"
+roda compila-contagem-errada-integra compila-b.sh 'exige "testes puros do cache_integra" 23 20 "" --test cache_integra' 'exige "testes puros do cache_integra" 23 23 "" --test cache_integra' "$J" "FALHA compila-b: etapas"
 roda compila-sem-cache-copia compila-b.sh 'exige "testes da copia paralela (chave, fios, faixas, pool)" 10 10 "" --lib cache_copia' 'true' "$J" "FALHA compila-b: etapas"
 roda compila-sem-copia-gpu compila-b.sh 'exige "testes puros do cache_copia_gpu" 4 1 "" --test cache_copia_gpu' 'true' "$J" "FALHA compila-b: etapas"
 roda janela-sem-chave-densa janela-b.sh 'for k in chave_densa:v2a chave_experts:v2a' 'for k in chave_experts:v2a' "$J" "FALHA"

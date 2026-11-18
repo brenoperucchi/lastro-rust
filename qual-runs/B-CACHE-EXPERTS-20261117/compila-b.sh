@@ -16,7 +16,7 @@ cd "$RAIZ/rust/moe-rt" || exit 2
 CUDA_VISIBLE_DEVICES= timeout --foreground -k 10 "${B_TETO_COMPILA:-1800}" cargo test --release --no-run --test cache_integra --test cache_copia_gpu --test microbench_g13 --test microbench_g8 || { echo "FALHA: a compilacao nao terminou bem"; exit 3; }
 # Preflight de compilacao e de regra, SEM GPU. Cada etapa tem de rodar EXATAMENTE o numero esperado de testes e passar todos (zero testes nunca passa):
 # o despacho (chaves e regra de queda, 7 testes da biblioteca com o filtro gemv_despacho), a copia paralela do cache (chave, fios, faixas e pool, 10 testes cache_copia), a chave, a contagem e as copias diretas do rascunho (7 testes rascunho_fixo), a chave, o plano, a tabela e os
-# contadores do agrupamento (13 testes experts_grade), o moe_gpu (5 testes), os testes puros do cache_integra (22 anunciados, 19 passam, 3 sao de GPU e ignorados), os do cache_copia_gpu (4 anunciados, 1 passa,
+# contadores do agrupamento (13 testes experts_grade), o moe_gpu (5 testes), os testes puros do cache_integra (23 anunciados, 20 passam, 3 sao de GPU e ignorados), os do cache_copia_gpu (4 anunciados, 1 passa,
 # 3 sao de GPU e ignorados), o v2a denso ate o CUBIN sm_120 (microbench_g8, linha "cubin ok: 9") e os 4 kernels agrupados ate o CUBIN (microbench_g13, --exact, linha "cubin ok: 4"; os dois exigem o
 # tileiras). Falha = NAO lance a janela.
 T=${B_TETO_COMPILA:-1800}
@@ -34,7 +34,7 @@ exige "testes do rascunho (chave, contagem, copias)" 7 7 "" --lib rascunho_fixo
 exige "testes do agrupamento (chave, plano, tabela, contadores)" 13 13 "" --lib experts_grade
 exige "testes do moe_gpu" 5 5 "" --lib moe_gpu::tests
 exige "testes da copia paralela (chave, fios, faixas, pool)" 10 10 "" --lib cache_copia
-exige "testes puros do cache_integra" 22 19 "" --test cache_integra
+exige "testes puros do cache_integra" 23 20 "" --test cache_integra
 exige "testes puros do cache_copia_gpu" 4 1 "" --test cache_copia_gpu
 exige "o v2a denso ate o cubin sm_120" 1 1 "cubin ok: 9 " --test microbench_g8 "$TESTE_CUBIN_DENSO" -- --exact --nocapture
 exige "os 4 kernels agrupados ate o cubin sm_120" 1 1 "cubin ok: 4 " --test microbench_g13 "$TESTE_CUBIN_GRADE" -- --exact --nocapture

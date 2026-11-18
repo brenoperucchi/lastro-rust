@@ -110,11 +110,14 @@ registra "binario sha256: $(sha256sum "$BIN" | cut -d' ' -f1)"
 INICIO=$(date +%s)
 registra "inicio $(date +%T)"
 # variaveis que mudam o que o teste mede nao podem vir do shell (contexto 32.768, KV F32, dumps padrao)
-unset LASTRO_G4E_CTX LASTRO_G4E_KV LASTRO_TESTES_DIR G1_DUMP_P1 G1_DUMP_P2 G1_DUMP_P3 G1_DUMP_P4 LASTRO_DUMP_IR LASTRO_GEMV LASTRO_GEMV_EXPERT LASTRO_EXPERTS_GRADE
+unset LASTRO_G4E_CTX LASTRO_G4E_KV LASTRO_TESTES_DIR G1_DUMP_P1 G1_DUMP_P2 G1_DUMP_P3 G1_DUMP_P4 LASTRO_DUMP_IR LASTRO_GEMV LASTRO_GEMV_EXPERT LASTRO_EXPERTS_GRADE LASTRO_RASCUNHO LASTRO_CACHE LASTRO_CACHE_FIOS
 # desde 16/11/2026 o padrao do motor e v2a (denso e experts) e grade (experts agrupados); esta janela mede v1 e ref (goldens bit a bit)
 export LASTRO_GEMV=v1
 export LASTRO_GEMV_EXPERT=v1
 export LASTRO_EXPERTS_GRADE=ref
+# desde 18/11/2026 o padrao e rascunho fixo e copia paralela; esta janela mede ref
+export LASTRO_RASCUNHO=ref
+export LASTRO_CACHE=ref
 unset LASTRO_G4D2_REF LASTRO_G4D2_CASOS LASTRO_G4D2_CALIB LASTRO_G4D2_TRAB LASTRO_G4D1_REF LASTRO_G4A_REF LASTRO_G4B_REF LASTRO_G4C_REF
 RC=0
 if [ "$PERFIL" = base ]; then

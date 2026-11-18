@@ -1,6 +1,6 @@
 //! Unidade B (cópia de experts do cache): a cópia mmap -> staging pinned de [`crate::cache_experts::DispositivoCuda`] feita por VÁRIAS threads, atrás da chave PRÓPRIA
-//! `LASTRO_CACHE` = `ref` (PADRÃO nesta unidade: o comportamento anterior, intocado) ou `paralelo`; valor inválido é ERRO (nunca vira outra chave em silêncio).
-//! Plano e critério: `qual-runs/B-CACHE-EXPERTS-20261117/`. A troca do padrão é decisão posterior do Breno.
+//! `LASTRO_CACHE` = `paralelo` (PADRÃO desde a troca de 18/11/2026, com [`FIOS_PADRAO`] fios) ou `ref` (o comportamento anterior, intocado, disponível por variável); valor inválido é ERRO (nunca vira outra chave em silêncio).
+//! Plano e critério: `qual-runs/B-CACHE-EXPERTS-20261117/`. A troca do padrão para `paralelo` (decisão do Breno, 18/11/2026, após a janela AB-JUNTAS) está em `qual-runs/TROCA-AB-PADRAO-20261118/`.
 //!
 //! # O que a chave `paralelo` muda (e o que não muda)
 //! O G14 mostrou que o custo de G1 no prefill é, em cerca de 88%, o `memcpy` da CPU do mmap do GGUF para a região pinned do anel (`cache_memcpy`: cerca de 90 us
@@ -18,9 +18,9 @@ use std::time::Duration;
 /// A chave de execução da cópia dos experts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChaveCache {
-    /// O `memcpy` de uma thread só (comportamento anterior); por `LASTRO_CACHE=ref` ou sem a variável.
+    /// O `memcpy` de uma thread só (comportamento anterior); por `LASTRO_CACHE=ref`.
     Ref,
-    /// O `memcpy` dividido entre [`fios`] threads; por `LASTRO_CACHE=paralelo`.
+    /// O `memcpy` dividido entre [`fios`] threads; por `LASTRO_CACHE=paralelo` ou sem a variável (padrão).
     Paralelo,
 }
 
@@ -42,10 +42,10 @@ pub fn le_chave(texto: &str) -> Result<ChaveCache, String> {
     }
 }
 
-/// Chave a partir do valor (opcional) da variável: ausente = `ref` (o padrão desta unidade); presente = [`le_chave`].
+/// Chave a partir do valor (opcional) da variável: ausente = `paralelo` (o padrão); presente = [`le_chave`].
 pub fn chave_do_texto(t: Option<&str>) -> Result<ChaveCache, String> {
     match t {
-        None => Ok(ChaveCache::Ref),
+        None => Ok(ChaveCache::Paralelo),
         Some(t) => le_chave(t),
     }
 }
@@ -119,7 +119,7 @@ fn inicial_do_ambiente() -> Result<ChaveCache, String> {
     }
 }
 
-/// A chave vigente: a fixada por [`define_chave`] ou, na primeira chamada sem fixação, `LASTRO_CACHE` (ausente = `ref`). Inválida = erro.
+/// A chave vigente: a fixada por [`define_chave`] ou, na primeira chamada sem fixação, `LASTRO_CACHE` (ausente = `paralelo`). Inválida = erro.
 pub fn chave() -> Result<ChaveCache, String> {
     resolve(&ESTADO, inicial_do_ambiente)
 }
@@ -357,8 +357,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn chave_ausente_e_ref_o_padrao_paralelo_so_com_o_texto_exato_e_valor_invalido_e_erro() {
-        assert_eq!(chave_do_texto(None).unwrap(), ChaveCache::Ref);
+    fn chave_ausente_e_paralelo_o_padrao_ref_so_com_o_texto_exato_e_valor_invalido_e_erro() {
+        assert_eq!(chave_do_texto(None).unwrap(), ChaveCache::Paralelo);
         assert_eq!(chave_do_texto(Some("ref")).unwrap(), ChaveCache::Ref);
         assert_eq!(chave_do_texto(Some("paralelo")).unwrap(), ChaveCache::Paralelo);
         for ruim in ["", "Paralelo", "PARALELO", "pinned", "paralelo ", " ref", "1", "true", "refparalelo", "off", "fixo"] {

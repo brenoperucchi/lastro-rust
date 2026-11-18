@@ -340,6 +340,8 @@ fn executa_a() {
     // o gemv denso e os experts ficam no padrão do motor (v2a) em TODOS os pedidos: só o agrupamento muda entre os modos
     define_chave_densa(ChaveDensa::V2a);
     define_chave_expert(ChaveExpert::V2a);
+    // a cópia dos experts fica em ref (o padrão do motor desde 18/11/2026 é paralelo, unidade B) nos DOIS modos: a medida de A isola o rascunho
+    moe_rt::cache_copia::define_chave(moe_rt::cache_copia::ChaveCache::Ref);
     let com_sufixo = |suf: &str| -> PathBuf {
         let mut o = prefixo.clone().into_os_string();
         o.push(suf);
@@ -423,6 +425,9 @@ fn executa_a() {
         define_chave_rascunho(ped.via);
         if chave_rascunho().ok() != Some(ped.via) {
             falhas.push(format!("pedido {pedido}: a chave do rascunho efetiva não é {nome}"));
+        }
+        if moe_rt::cache_copia::chave().ok() != Some(moe_rt::cache_copia::ChaveCache::Ref) {
+            falhas.push(format!("pedido {pedido}: a chave da cópia efetiva não é ref"));
         }
         // o agrupamento dos experts fica no padrão do motor (grade, implícito) nos DOIS modos: a unidade A não o altera
         if chave_grade().ok() != Some(moe_rt::experts_grade::ChaveGrade::Grade) {

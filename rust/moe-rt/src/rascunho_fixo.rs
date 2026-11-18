@@ -1,6 +1,6 @@
 //! Unidade A (lançamentos por token): menos alocação, subida, descida e espera por token, SEM mudar nenhuma conta numérica. Atrás da chave PRÓPRIA
-//! `LASTRO_RASCUNHO` = `ref` (PADRÃO nesta unidade: o comportamento anterior, intocado) ou `fixo`; valor inválido é ERRO (nunca vira outra chave em silêncio).
-//! Plano e critério: `qual-runs/A-LANCAMENTOS-20261117/`. A troca do padrão é uma unidade posterior, decidida pelo Breno.
+//! `LASTRO_RASCUNHO` = `fixo` (PADRÃO desde a troca de 18/11/2026) ou `ref` (o comportamento anterior, intocado, disponível por variável); valor inválido é ERRO (nunca vira outra chave em silêncio).
+//! Plano e critério: `qual-runs/A-LANCAMENTOS-20261117/`. A troca do padrão para `fixo` (decisão do Breno, 18/11/2026, após a janela AB-JUNTAS) está em `qual-runs/TROCA-AB-PADRAO-20261118/`.
 //!
 //! # O que a chave `fixo` muda (e o que não muda)
 //! Só movimentação de dados e sincronização; os MESMOS kernels, com os mesmos argumentos, na mesma ordem (o `moe_acc_grade` continua somando os 8 experts
@@ -24,9 +24,9 @@ use std::sync::Arc;
 /// A chave de execução dos lançamentos por token.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChaveRascunho {
-    /// O comportamento anterior (tensor temporário em cada descida, tensor novo em cada subida); por `LASTRO_RASCUNHO=ref` ou sem a variável.
+    /// O comportamento anterior (tensor temporário em cada descida, tensor novo em cada subida); por `LASTRO_RASCUNHO=ref`.
     Ref,
-    /// Descida direta, subida no lugar, tabela fixa e menos esperas; por `LASTRO_RASCUNHO=fixo`.
+    /// Descida direta, subida no lugar, tabela fixa e menos esperas; por `LASTRO_RASCUNHO=fixo` ou sem a variável (padrão).
     Fixo,
 }
 
@@ -48,10 +48,10 @@ pub fn le_chave(texto: &str) -> Result<ChaveRascunho, String> {
     }
 }
 
-/// Chave a partir do valor (opcional) da variável: ausente = `ref` (o padrão desta unidade); presente = [`le_chave`].
+/// Chave a partir do valor (opcional) da variável: ausente = `fixo` (o padrão); presente = [`le_chave`].
 pub fn chave_do_texto(t: Option<&str>) -> Result<ChaveRascunho, String> {
     match t {
-        None => Ok(ChaveRascunho::Ref),
+        None => Ok(ChaveRascunho::Fixo),
         Some(t) => le_chave(t),
     }
 }
@@ -103,7 +103,7 @@ fn inicial_do_ambiente() -> Result<ChaveRascunho, String> {
     }
 }
 
-/// A chave vigente: a fixada por [`define_chave`] ou, na primeira chamada sem fixação, `LASTRO_RASCUNHO` (ausente = `ref`). Inválida = erro.
+/// A chave vigente: a fixada por [`define_chave`] ou, na primeira chamada sem fixação, `LASTRO_RASCUNHO` (ausente = `fixo`). Inválida = erro.
 pub fn chave() -> Result<ChaveRascunho, String> {
     resolve(&ESTADO, inicial_do_ambiente)
 }
@@ -300,8 +300,8 @@ mod tests {
     const GROOT: FormaContagem = FormaContagem { camadas: 40, atencao: 10 };
 
     #[test]
-    fn chave_ausente_e_ref_o_padrao_fixo_so_com_o_texto_exato_e_valor_invalido_e_erro() {
-        assert_eq!(chave_do_texto(None).unwrap(), ChaveRascunho::Ref);
+    fn chave_ausente_e_fixo_o_padrao_ref_so_com_o_texto_exato_e_valor_invalido_e_erro() {
+        assert_eq!(chave_do_texto(None).unwrap(), ChaveRascunho::Fixo);
         assert_eq!(chave_do_texto(Some("ref")).unwrap(), ChaveRascunho::Ref);
         assert_eq!(chave_do_texto(Some("fixo")).unwrap(), ChaveRascunho::Fixo);
         for ruim in ["", "Fixo", "FIXO", "grade", "fixo ", " ref", "1", "true", "reffixo", "off"] {

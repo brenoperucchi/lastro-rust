@@ -399,6 +399,14 @@ fn hash_todos(l: &[Vec<f32>]) -> u64 {
     h
 }
 
+/// Chaves que a unidade B NÃO muda, fixadas por pedido (nunca pelo ambiente, que o harness recusa): gemv denso e dos experts em v2a e rascunho em `ref`.
+/// O rascunho é fixado porque o padrão do motor desde 18/11/2026 é `fixo` (unidade A); a medida de B isola a cópia, com o rascunho em `ref` nos dois modos.
+fn fixa_chaves_base_b() {
+    define_chave_densa(ChaveDensa::V2a);
+    define_chave_expert(ChaveExpert::V2a);
+    moe_rt::rascunho_fixo::define_chave(ChaveRascunho::Ref);
+}
+
 fn executa_b() {
     let Some(s) = sessao() else { return };
     let gguf = std::env::var_os("GROOT_GGUF").map(PathBuf::from).filter(|p| p.is_file());
@@ -412,9 +420,8 @@ fn executa_b() {
         sem_prova("LASTRO_GEMV, LASTRO_GEMV_EXPERT, LASTRO_EXPERTS_GRADE, LASTRO_RASCUNHO, LASTRO_CACHE e LASTRO_CACHE_FIOS não podem estar definidas: o harness da unidade B fixa as chaves (denso e experts em v2a, agrupamento e rascunho no padrão nos dois modos; a cópia por pedido)");
     }
     cache_copia::define_fios(FIOS_B).unwrap_or_else(|e| sem_prova(&e));
-    // o gemv denso e os experts ficam no padrão do motor (v2a) em TODOS os pedidos: só o agrupamento muda entre os modos
-    define_chave_densa(ChaveDensa::V2a);
-    define_chave_expert(ChaveExpert::V2a);
+    // o gemv denso e os experts ficam no padrão do motor (v2a) e o rascunho em ref em TODOS os pedidos: só a cópia muda entre os modos
+    fixa_chaves_base_b();
     let com_sufixo = |suf: &str| -> PathBuf {
         let mut o = prefixo.clone().into_os_string();
         o.push(suf);
@@ -808,6 +815,20 @@ fn executa_b() {
             println!("REPROVA-MOTIVO: {f}");
         }
         reprova(&format!("{} motivo(s) acima", falhas.len()));
+    }
+}
+
+#[test]
+fn configuracao_efetiva_do_harness_b_com_ambiente_limpo_tem_rascunho_ref_e_copia_alternavel() {
+    // sem GPU: só as chaves de processo. O ambiente (LASTRO_RASCUNHO, LASTRO_CACHE) não influi: o harness fixa por pedido.
+    fixa_chaves_base_b();
+    assert_eq!(chave_rascunho().ok(), Some(ChaveRascunho::Ref));
+    assert_eq!(moe_rt::gemv_despacho::chave().ok(), Some(ChaveDensa::V2a));
+    assert_eq!(moe_rt::gemv_despacho::chave_expert().ok(), Some(ChaveExpert::V2a));
+    for via in [Via::Ref, Via::Paralelo, Via::Ref] {
+        cache_copia::define_chave(via);
+        assert_eq!(cache_copia::chave().ok(), Some(via));
+        assert_eq!(chave_rascunho().ok(), Some(ChaveRascunho::Ref), "a cópia não mexe no rascunho");
     }
 }
 
