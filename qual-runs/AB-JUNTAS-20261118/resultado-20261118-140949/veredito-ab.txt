@@ -1,0 +1,7 @@
+  operacoes de GPU por token de decode (p2): ref 1979.0 (kernel 972.0, aloca 372.0, sobe 262.0, baixa 333.0, sync 40.0); fixo 1447.0 (kernel 972.0, aloca 0.0, sobe 182.0, baixa 253.0, sync 40.0); paralelo 1979.0 (kernel 972.0, aloca 372.0, sobe 262.0, baixa 333.0, sync 40.0); juntas 1447.0 (kernel 972.0, aloca 0.0, sobe 182.0, baixa 253.0, sync 40.0)
+  decode (ms/passo, media dos 3 prompts): ref 18.754, fixo 14.619, paralelo 18.769, juntas 14.672; ref/juntas 1.278 (minimo 1.217); por prompt p2 1.286, p4 1.283, p1 1.266 (piso 1.04); fixo/juntas 0.996 e paralelo/juntas 1.279 (minimo 0.95)
+  prefill p2+p4 (so prefill_resto): ref/juntas 1.409 (minimo 1.164); fixo/juntas 1.263 e paralelo/juntas 1.146 (minimo 0.95); relato dos sozinhos contra o ref: fixo 1.115, paralelo 1.229
+  prefill p3: ref/juntas 1.469 (minimo 1.25); paralelo/juntas 1.113 (minimo 0.95); relato do paralelo sozinho contra o ref: 1.320
+  relato do decode dos sozinhos contra o ref: fixo 1.283, paralelo 0.999
+  igualdade bit a bit com o ref (relato, nao exigida) nos pedidos dos outros bracos: true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true
+DECISAO: SUCESSO (corretude ok; decode juntas 1.278x >= 1.217, sem regressao contra fixo (0.996) e paralelo (1.279); prefill p2+p4 1.409x >= 1.164 e p3 1.469x >= 1.25; pico de VRAM dentro de 12 GiB)
