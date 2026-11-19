@@ -26,7 +26,8 @@
 #![allow(unsafe_code)]
 use crate::cache_experts::{CacheExperts, Dispositivo, DispositivoCuda, ErroCache, Lote};
 use crate::cache_sim::Fase;
-use crate::gemv_despacho::gemv_q8_sel;
+use crate::encadeia::{Lanc, Lanca, EsperaStream, Pendencia};
+use crate::gemv_despacho::gemv_q8_sel_l;
 use crate::gemv_despacho::gemv_q8_expert_sel;
 use crate::q8_gpu::{LayoutExpert, Mat};
 use cuda_core::Stream;
@@ -34,6 +35,7 @@ use crate::perfil_g6::{Op as OpPerfil, SyncOp};
 use cutile::prelude::*;
 use cutile::tensor::{PartitionMut, Reshape};
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 /// Colunas por passo do produto do roteador (o kernel percorre `n_embd / ROUTER_BK` fatias).
@@ -268,6 +270,24 @@ pub fn decide(logits: &[f32], n_usados: usize) -> Result<Roteamento, ErroMoeGpu>
     Ok(Roteamento { probs, ids, pesos })
 }
 
+// SÓ TESTE: gancho de falha dentro do segmento S3 encadeado (ver `segmento_experts`).
+static FALHA_SEGMENTO: AtomicBool = AtomicBool::new(false);
+static INJECAO_PENDENTE: AtomicBool = AtomicBool::new(false);
+static INJECAO_LOTE: AtomicUsize = AtomicUsize::new(0);
+static INJECOES: AtomicU64 = AtomicU64::new(0);
+
+/// SÓ TESTE: arma (ou desarma) uma falha no PRÓXIMO segmento S3 encadeado, logo depois de os experts serem lançados `Async` (kernels pendentes, lote aberto).
+#[doc(hidden)]
+pub fn injeta_falha_no_segmento(arma: bool) {
+    FALHA_SEGMENTO.store(arma, Ordering::SeqCst);
+}
+
+/// SÓ TESTE: `(injeções ocorridas, a pendência estava marcada na injeção, entradas do lote aberto na injeção)`.
+#[doc(hidden)]
+pub fn estado_da_injecao() -> (u64, bool, usize) {
+    (INJECOES.load(Ordering::SeqCst), INJECAO_PENDENTE.load(Ordering::SeqCst), INJECAO_LOTE.load(Ordering::SeqCst))
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Cache: pedir, conferir, trabalhar, liberar sempre
 
@@ -496,10 +516,24 @@ impl MoeGpu {
 
     /// Logits do roteador (`[n_expert]`) do `xn` (a entrada já normalizada por `attn_post_norm`).
     pub fn logits(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, xn: &[f32]) -> Result<Vec<f32>, ErroMoeGpu> {
+        self.logits_l(s, Lanc::Sync, scr, xn)
+    }
+
+    /// [`Self::logits`] com o modo de lançamento (G16 etapa 4): em `Async` (só com `LASTRO_RASCUNHO=fixo`, conferido pelo chamador) a subida de `xn` é
+    /// ENFILEIRADA e o roteador é lançado sem esperar; a descida dos logits espera a stream (e `xn` vive até lá). Um erro espera a stream antes de soltar.
+    pub fn logits_l(&self, s: &Arc<Stream>, lanc: Lanc, scr: &mut MoeRascunho, xn: &[f32]) -> Result<Vec<f32>, ErroMoeGpu> {
         self.confere_x(scr, xn)?;
         let d = self.d;
         let _perfil = crate::perfil_g6::escopo(crate::perfil_g6::Comp::Roteador);
-        if fixo_ativo()? {
+        let mut pend = Pendencia::nova(EsperaStream(s));
+        if lanc == Lanc::Async {
+            if !fixo_ativo()? {
+                return Err(forma("LASTRO_ENCADEIA=on exige LASTRO_RASCUNHO=fixo"));
+            }
+            pend.lancou();
+            // SAFETY: `xn` (parâmetro) vive e não é escrito até a descida dos logits abaixo, que espera a stream; `scr.x` tem `n_embd` floats (conferido).
+            unsafe { crate::rascunho_fixo::enfileira_em(s, &mut scr.x, xn).map_err(ErroMoeGpu::Cuda)? };
+        } else if fixo_ativo()? {
             crate::rascunho_fixo::sobe_em(s, &mut scr.x, xn).map_err(ErroMoeGpu::Cuda)?;
         } else {
             scr.x = sobe(s, xn, &[d.n_embd])?;
@@ -508,14 +542,24 @@ impl MoeGpu {
         // SAFETY: `unchecked_accesses`; `router` é `[n_expert, n_embd]` (fixado em `novo`), `x` tem `n_embd`, `logits` tem `n_expert` (múltiplo de
         // `ROUTER_BM`, `n_embd` múltiplo de `ROUTER_BK`: `valida`); campos privados; o lançamento espera a stream.
         unsafe {
-            moe_kernels::moe_router((&mut scr.logits).partition([ROUTER_BM]), &self.router, &scr.x).generics(gen).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
+            moe_kernels::moe_router((&mut scr.logits).partition([ROUTER_BM]), &self.router, &scr.x).generics(gen).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
         }
-        baixa(s, &scr.logits, d.n_expert)
+        let r = baixa(s, &scr.logits, d.n_expert);
+        // a descida esperou a stream (ou falhou: o Drop da pendência espera)
+        if r.is_ok() {
+            pend.esperou();
+        }
+        r
     }
 
     /// Roteador completo de um token: logits na GPU, depois [`decide`] no host.
     pub fn roteia(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, xn: &[f32]) -> Result<Roteamento, ErroMoeGpu> {
-        let l = self.logits(s, scr, xn)?;
+        self.roteia_l(s, Lanc::Sync, scr, xn)
+    }
+
+    /// [`Self::roteia`] com o modo de lançamento ([`Self::logits_l`]).
+    pub fn roteia_l(&self, s: &Arc<Stream>, lanc: Lanc, scr: &mut MoeRascunho, xn: &[f32]) -> Result<Roteamento, ErroMoeGpu> {
+        let l = self.logits_l(s, lanc, scr, xn)?;
         let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::Roteador);
         decide(&l, self.d.n_usados)
     }
@@ -562,12 +606,12 @@ impl MoeGpu {
     /// ```
     #[allow(clippy::too_many_arguments)]
     pub fn bloco(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, cache: &mut CacheExperts<DispositivoCuda>, xn: &[f32], rot: &Roteamento, fase: Fase, geracao: u64) -> Result<SaidasMoe, ErroMoeGpu> {
-        self.bloco_com(s, scr, cache, xn, rot, fase, geracao, false)
+        self.bloco_com(s, scr, cache, xn, rot, fase, geracao, false, Lanc::Sync)
     }
 
     /// [`Self::bloco`]; `x_no_device` = o roteador acabou de subir este mesmo `xn` para `scr.x` (só `passo`), e com `LASTRO_RASCUNHO=fixo` a subida não é repetida.
     #[allow(clippy::too_many_arguments)]
-    fn bloco_com(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, cache: &mut CacheExperts<DispositivoCuda>, xn: &[f32], rot: &Roteamento, fase: Fase, geracao: u64, x_no_device: bool) -> Result<SaidasMoe, ErroMoeGpu> {
+    fn bloco_com(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, cache: &mut CacheExperts<DispositivoCuda>, xn: &[f32], rot: &Roteamento, fase: Fase, geracao: u64, x_no_device: bool, lanc: Lanc) -> Result<SaidasMoe, ErroMoeGpu> {
         self.confere_x(scr, xn)?;
         let d = self.d;
         if rot.ids.len() != d.n_usados || rot.pesos.len() != d.n_usados || !finito(&rot.pesos) {
@@ -580,6 +624,10 @@ impl MoeGpu {
         let fonte = cache.fonte().clone();
         if self.camada >= fonte.n_camadas() || fonte.n_experts() != d.n_expert || fonte.layout(self.camada) != d.layout() {
             return Err(forma(format!("o cache não bate com a camada {} (experts, layout ou camadas)", self.camada)));
+        }
+        if lanc == Lanc::Async {
+            // G16 etapa 4: o segmento dos experts até as descidas num só trecho, TODO dentro do lote (a espera precede o `liberar`)
+            return self.bloco_encadeado(s, scr, cache, rot, fase, geracao, d.layout(), x_no_device);
         }
         let perfil_exp = crate::perfil_g6::escopo(crate::perfil_g6::Comp::Experts);
         let lay = d.layout();
@@ -599,7 +647,7 @@ impl MoeGpu {
         }
         let camada = self.camada;
         let r = com_lote(cache, camada, &rot.ids, fase, geracao, |lote| {
-            let r = self.experts(s, scr, lote, rot, lay);
+            let r = self.experts(s, scr, lote, rot, lay, Lanc::Sync);
             if r.is_err() {
                 // SAFETY: só espera a stream; lançamentos pendentes não podem ler o slot depois do `liberar`.
                 let _ = unsafe { s.synchronize() };
@@ -612,7 +660,7 @@ impl MoeGpu {
         }
         r?;
         drop(perfil_exp);
-        let r = self.shared(s, scr);
+        let r = self.shared(s, scr, Lanc::Sync);
         if r.is_err() {
             // SAFETY: só espera a stream.
             let _ = unsafe { s.synchronize() };
@@ -621,7 +669,7 @@ impl MoeGpu {
         let n = d.n_embd;
         let _perfil_soma = crate::perfil_g6::escopo(crate::perfil_g6::Comp::MoeSoma);
         // SAFETY: `unchecked_accesses`; `out`, `acc_a` e `shg` têm `n_embd` floats (rascunho validado), N = `n_embd` potência de dois; espera a stream.
-        let r = unsafe { moe_kernels::moe_soma((&mut scr.out).partition([n]), &scr.acc_a, &scr.shg).generics(vec![n.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda) };
+        let r = unsafe { moe_kernels::moe_soma((&mut scr.out).partition([n]), &scr.acc_a, &scr.shg).generics(vec![n.to_string()]).lanca(s, Lanc::Sync, OpPerfil::Kernel).map_err(cuda) };
         r?;
         if fx {
             // as três descidas viram três cópias e UMA espera
@@ -638,25 +686,81 @@ impl MoeGpu {
     /// Roteador e bloco de um token (o caminho real). Devolve o roteamento junto das saídas.
     #[allow(clippy::too_many_arguments)]
     pub fn passo(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, cache: &mut CacheExperts<DispositivoCuda>, xn: &[f32], fase: Fase, geracao: u64) -> Result<(Roteamento, SaidasMoe), ErroMoeGpu> {
+        self.passo_l(s, Lanc::Sync, scr, cache, xn, fase, geracao)
+    }
+
+    /// [`Self::passo`] com o modo de lançamento do passo (G16 etapa 4, lido UMA vez por `CamadaGpu`): `Async` encadeia o roteador e o bloco, esperando só nas
+    /// descidas (logits do roteador e `baixa_varias` do fim do bloco). `Sync` é o passo de sempre.
+    #[allow(clippy::too_many_arguments)]
+    pub fn passo_l(&self, s: &Arc<Stream>, lanc: Lanc, scr: &mut MoeRascunho, cache: &mut CacheExperts<DispositivoCuda>, xn: &[f32], fase: Fase, geracao: u64) -> Result<(Roteamento, SaidasMoe), ErroMoeGpu> {
         let chave = crate::rascunho_fixo::chave().map_err(ErroMoeGpu::Cuda)?;
         crate::rascunho_fixo::conta(chave);
-        let rot = self.roteia(s, scr, xn)?;
-        let out = self.bloco_com(s, scr, cache, xn, &rot, fase, geracao, true)?;
+        let rot = self.roteia_l(s, lanc, scr, xn)?;
+        let out = self.bloco_com(s, scr, cache, xn, &rot, fase, geracao, true, lanc)?;
         Ok((rot, out))
+    }
+
+    /// O caminho efetivo dos experts é o `grade`? (pré-requisito de `LASTRO_ENCADEIA=on`; chave inválida é erro).
+    pub fn usa_grade(&self) -> Result<bool, ErroMoeGpu> {
+        Ok(self.caminho(self.d.layout())? == crate::experts_grade::ChaveGrade::Grade)
+    }
+
+    /// G16 etapa 4 (`LASTRO_ENCADEIA=on`): o bloco inteiro depois do roteador, encadeado. Dentro do `com_lote`: tabela enfileirada, 4 fases dos experts, 6 do shared,
+    /// `moe_soma` e `baixa_varias` (a ÚNICA espera). O `liberar` do cache vem depois dela (invariante 1) e, num erro, depois da espera da [`Pendencia`] e da
+    /// espera explícita. Exige `LASTRO_RASCUNHO=fixo`, `x` já no device (o roteador o subiu) e o caminho `grade`.
+    #[allow(clippy::too_many_arguments)]
+    fn bloco_encadeado(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, cache: &mut CacheExperts<DispositivoCuda>, rot: &Roteamento, fase: Fase, geracao: u64, lay: LayoutExpert, x_no_device: bool) -> Result<SaidasMoe, ErroMoeGpu> {
+        if !x_no_device || !fixo_ativo()? || !self.usa_grade()? {
+            return Err(forma("LASTRO_ENCADEIA=on exige LASTRO_RASCUNHO=fixo, o caminho dos experts grade e x já no device"));
+        }
+        let n = self.d.n_embd;
+        com_lote(cache, self.camada, &rot.ids, fase, geracao, |lote| {
+            // declarada DEPOIS de tudo que o segmento usa e ANTES do primeiro lançamento: um `?` no meio espera a stream antes de o lote ser liberado
+            let mut pend = Pendencia::nova(EsperaStream(s));
+            pend.lancou();
+            let r = self.segmento_experts(s, scr, lote, rot, lay, n, &mut pend);
+            // erro: espera a stream (lançamentos pendentes não podem ler o slot depois do `liberar`, que o `com_lote` faz ao sair) e limpa a pendência
+            crate::encadeia::fecha_segmento(r, &mut pend)
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn segmento_experts(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert, n: usize, pend: &mut Pendencia<EsperaStream<'_>>) -> Result<SaidasMoe, ErroMoeGpu> {
+        self.experts(s, scr, lote, rot, lay, Lanc::Async)?;
+        // SÓ TESTE: falha injetada com os kernels dos experts PENDENTES lendo os slots do lote aberto (o teste de GPU confere a espera antes do `liberar`)
+        if FALHA_SEGMENTO.load(Ordering::SeqCst) && FALHA_SEGMENTO.swap(false, Ordering::SeqCst) {
+            INJECAO_PENDENTE.store(pend.pendente(), Ordering::SeqCst);
+            INJECAO_LOTE.store(lote.entradas().len(), Ordering::SeqCst);
+            INJECOES.fetch_add(1, Ordering::SeqCst);
+            return Err(forma("falha injetada no segmento S3 (so teste)"));
+        }
+        self.shared(s, scr, Lanc::Async)?;
+        // SAFETY: `unchecked_accesses`; `out`, `acc_a` e `shg` têm `n_embd` floats (rascunho validado), N = `n_embd` potência de dois; `Async`: os campos vivem no rascunho
+        // até a `baixa_varias` abaixo, que espera a stream.
+        unsafe { moe_kernels::moe_soma((&mut scr.out).partition([n]), &scr.acc_a, &scr.shg).generics(vec![n.to_string()]).lanca(s, Lanc::Async, OpPerfil::Kernel).map_err(cuda)? };
+        let mut v = crate::rascunho_fixo::baixa_varias(s, &[(&scr.acc_a, n), (&scr.shg, n), (&scr.out, n)]).map_err(ErroMoeGpu::Cuda)?.into_iter();
+        pend.esperou();
+        match (v.next(), v.next(), v.next()) {
+            (Some(moe_out), Some(shexp_gated), Some(ffn_out)) => Ok(SaidasMoe { moe_out, shexp_gated, ffn_out }),
+            _ => Err(forma("baixa_varias devolveu menos de três vetores")),
+        }
     }
 
     /// Os `n_usados` experts do roteamento, pela chave `LASTRO_EXPERTS_GRADE` (G13): `grade` (padrão) = os 8 experts em 4 grades
     /// ([`Self::experts_grade`]); `ref` = o laço por expert [`Self::experts_ref`]. No padrão IMPLÍCITO, experts em `v1`, `n_usados != 8` ou forma não suportada pelo grade ([`crate::experts_grade::forma_suportada`]) caem no `ref`
     /// ([`crate::experts_grade::caminho_efetivo`]); `grade` explícito nesses casos é erro. Chave inválida é erro. O resultado fica em `acc_a` nos dois caminhos.
-    fn experts(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert) -> Result<(), ErroMoeGpu> {
+    fn experts(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert, lanc: Lanc) -> Result<(), ErroMoeGpu> {
         match self.caminho(lay)? {
             crate::experts_grade::ChaveGrade::Ref => {
+                if lanc == Lanc::Async {
+                    return Err(forma("LASTRO_ENCADEIA=on exige o caminho dos experts grade (o laço por expert não é encadeado)"));
+                }
                 crate::experts_grade::conta_ref();
                 self.experts_ref(s, scr, lote, rot, lay)
             }
             crate::experts_grade::ChaveGrade::Grade => {
                 crate::experts_grade::conta_grade();
-                self.experts_grade(s, scr, lote, rot, lay)
+                self.experts_grade(s, scr, lote, rot, lay, lanc)
             }
         }
     }
@@ -671,7 +775,7 @@ impl MoeGpu {
 
     /// G13: os 8 experts em 4 lançamentos (gate+up, silu, down, acumulação ponderada) com a tabela de endereços dos slots (ver `experts_grade`). Exige os
     /// experts em `v2a` (o `ea`) e `n_usados == 8`; qualquer outro caso é erro (nunca cai para o laço em silêncio).
-    fn experts_grade(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert) -> Result<(), ErroMoeGpu> {
+    fn experts_grade(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert, lanc: Lanc) -> Result<(), ErroMoeGpu> {
         use crate::experts_grade as g;
         let d = self.d;
         if d.n_usados != g::N_EXPERTS_GRADE || rot.ids.len() != g::N_EXPERTS_GRADE {
@@ -689,6 +793,9 @@ impl MoeGpu {
             fatias.push(ent.addr());
         }
         let fx = fixo_ativo()?;
+        if lanc == Lanc::Async && !fx {
+            return Err(forma("LASTRO_ENCADEIA=on exige LASTRO_RASCUNHO=fixo (a tabela dos experts precisa do buffer fixo)"));
+        }
         let tab_local;
         let tab_d: &Tensor<i64> = if fx {
             // unidade A: a tabela é escrita no espelho fixo e a cópia para o buffer fixo do device é ENFILEIRADA, sem espera própria: o primeiro lançamento do
@@ -708,7 +815,7 @@ impl MoeGpu {
         // `liberar` que vem DEPOIS de o trabalho esperar a stream (cada fase espera: `Lanc::Sync`); `tab_d` vive até o fim desta função, depois da última espera;
         // formas dos tensores fixadas na construção do rascunho e conferidas de novo em cada fase.
         unsafe {
-            g::lanca_experts(s, g::Lanc::Sync, lay, tab_d, &scr.x, &mut scr.gu8, &mut scr.h8, &mut scr.dn8, &scr.zero, &mut scr.acc_a, &w).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            g::lanca_experts(s, lanc, lay, tab_d, &scr.x, &mut scr.gu8, &mut scr.h8, &mut scr.dn8, &scr.zero, &mut scr.acc_a, &w).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
         }
         Ok(())
     }
@@ -738,7 +845,7 @@ impl MoeGpu {
     }
 
     /// Shared expert com a porta: `shg = down(silu(gate x) * up x) * sigmoid(dot(porta, x))`.
-    fn shared(&self, s: &Arc<Stream>, scr: &mut MoeRascunho) -> Result<(), ErroMoeGpu> {
+    fn shared(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lanc: Lanc) -> Result<(), ErroMoeGpu> {
         let _perfil = crate::perfil_g6::escopo(crate::perfil_g6::Comp::Shared);
         let d = self.d;
         let (n, sx) = (d.n_embd, d.n_ff_shexp);
@@ -747,13 +854,13 @@ impl MoeGpu {
         // SAFETY: as três matrizes têm exatamente os bytes que `novo` conferiu (`n_ff_shexp x n_embd` e `n_embd x n_ff_shexp` em Q8_0, cabem em
         // 2 GiB) e vivem em `self`; os endereços de `cudaMalloc` são alinhados; x/g/u/h/sh têm as formas do rascunho; espera a stream a cada passo.
         unsafe {
-            gemv_q8_sel(s, addr(&self.gate_sh), sx, n, &scr.x, &mut scr.sg).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
-            gemv_q8_sel(s, addr(&self.up_sh), sx, n, &scr.x, &mut scr.su).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
-            moe_kernels::moe_silu_mul((&mut scr.sh).partition([sx]), &scr.sg, &scr.su).generics(vec![sx.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
-            gemv_q8_sel(s, addr(&self.down_sh), n, sx, &scr.sh, &mut scr.shd).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            gemv_q8_sel_l(s, lanc, addr(&self.gate_sh), sx, n, &scr.x, &mut scr.sg).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            gemv_q8_sel_l(s, lanc, addr(&self.up_sh), sx, n, &scr.x, &mut scr.su).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            moe_kernels::moe_silu_mul((&mut scr.sh).partition([sx]), &scr.sg, &scr.su).generics(vec![sx.to_string()]).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
+            gemv_q8_sel_l(s, lanc, addr(&self.down_sh), n, sx, &scr.sh, &mut scr.shd).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
             // a porta é uma linha só do mesmo produto F32 do roteador (`BM` = 1)
-            moe_kernels::moe_router((&mut scr.porta).partition([1]), &self.porta_w, &scr.x).generics(vec!["1".to_string(), ROUTER_BK.to_string(), gen[2].clone()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
-            moe_kernels::moe_porta((&mut scr.shg).partition([n]), &scr.shd, &scr.porta).generics(vec![n.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
+            moe_kernels::moe_router((&mut scr.porta).partition([1]), &self.porta_w, &scr.x).generics(vec!["1".to_string(), ROUTER_BK.to_string(), gen[2].clone()]).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
+            moe_kernels::moe_porta((&mut scr.shg).partition([n]), &scr.shd, &scr.porta).generics(vec![n.to_string()]).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
         }
         Ok(())
     }

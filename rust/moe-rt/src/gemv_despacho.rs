@@ -13,8 +13,9 @@
 //! # Contrato numérico
 //! A ordem das somas muda (ver `q8_gpu_v2`): com `v2a` o resultado NÃO é bit a bit igual ao de `v1`. Os limites D de `tests/q8_gpu_kernel.rs` valem sem
 //! ampliação; o critério de ponta a ponta está em `qual-runs/G9-INTEGRA-V2A-20261115/CRITERIO.md`.
-use crate::perfil_g6::{Op as OpPerfil, SyncOp};
-use crate::q8_gpu::{gemv_q8, gemv_q8_expert, ErroQ8Gpu, LayoutExpert, Mat};
+use crate::encadeia::{Lanc, Lanca};
+use crate::perfil_g6::Op as OpPerfil;
+use crate::q8_gpu::{gemv_q8_l, gemv_q8_expert, ErroQ8Gpu, LayoutExpert, Mat};
 use crate::q8_gpu_expert_v2::{gemv_q8_expert_v2, CandExp};
 use crate::q8_gpu_v2::{confere, generics, q8v2_kernels, Candidato};
 use cuda_core::Stream;
@@ -93,6 +94,15 @@ pub fn usa_v2a(linhas: usize, colunas: usize) -> bool {
 /// Mesmo contrato de `q8_gpu::gemv_q8`: `w_addr` aponta para `linhas * bytes_linha(colunas)` bytes legíveis do device, vivos durante a chamada,
 /// alinhados em 2 bytes. O kernel não confere limites.
 pub unsafe fn gemv_q8_sel(s: &Arc<Stream>, w_addr: u64, linhas: usize, colunas: usize, x: &Tensor<f32>, y: &mut Tensor<f32>) -> Result<(), ErroQ8Gpu> {
+    // SAFETY: o contrato é o mesmo; `Sync` espera a stream (o comportamento de sempre).
+    unsafe { gemv_q8_sel_l(s, Lanc::Sync, w_addr, linhas, colunas, x, y) }
+}
+
+/// [`gemv_q8_sel`] com o modo de lançamento (G16 etapa 4): `Sync` espera a stream; `Async` só enfileira.
+///
+/// # Safety
+/// O de [`gemv_q8_sel`]; em `Async` também o contrato de `encadeia::lanca` (tensores vivos até a espera da stream).
+pub unsafe fn gemv_q8_sel_l(s: &Arc<Stream>, lanc: Lanc, w_addr: u64, linhas: usize, colunas: usize, x: &Tensor<f32>, y: &mut Tensor<f32>) -> Result<(), ErroQ8Gpu> {
     if chave()? == Chave::V2a && usa_v2a(linhas, colunas) {
         let (bm, u) = confere(Candidato::V2a, w_addr, linhas, colunas, x, y)?;
         debug_assert_eq!((bm, u), (8, 8));
@@ -101,13 +111,13 @@ pub unsafe fn gemv_q8_sel(s: &Arc<Stream>, w_addr: u64, linhas: usize, colunas: 
         unsafe {
             q8v2_kernels::gemv_q8_v2(y.partition([bm]), w, x)
                 .generics(generics(bm, u, colunas))
-                .sync_op(s, OpPerfil::Kernel)
+                .lanca(s, lanc, OpPerfil::Kernel)
                 .map_err(|e| ErroQ8Gpu::Cuda(format!("{e:?}")))?;
         }
         return Ok(());
     }
     // SAFETY: o contrato é o mesmo.
-    unsafe { gemv_q8(s, w_addr, linhas, colunas, x, y) }
+    unsafe { gemv_q8_l(s, lanc, w_addr, linhas, colunas, x, y) }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

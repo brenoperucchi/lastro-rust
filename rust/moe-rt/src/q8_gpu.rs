@@ -28,7 +28,8 @@
 //! Este módulo NÃO integra o produto à camada de atenção nem ao motor; `gpu_model` segue com o caminho BF16.
 #![allow(unsafe_code)]
 use cuda_core::Stream;
-use crate::perfil_g6::{Op as OpPerfil, SyncOp};
+use crate::encadeia::{Lanc, Lanca};
+use crate::perfil_g6::Op as OpPerfil;
 use cutile::prelude::*;
 use cutile::tensor::PartitionMut;
 use cutile::tile_kernel::DevicePointer;
@@ -122,6 +123,15 @@ pub fn bm_para(linhas: usize) -> usize {
 /// `w_addr` tem de apontar para `linhas * bytes_linha(colunas)` bytes legíveis do device, vivos durante a chamada, e alinhados em
 /// 2 bytes (a escala f16 é lida como `f16`). O kernel não confere limites.
 pub unsafe fn gemv_q8(s: &Arc<Stream>, w_addr: u64, linhas: usize, colunas: usize, x: &Tensor<f32>, y: &mut Tensor<f32>) -> Result<(), ErroQ8Gpu> {
+    // SAFETY: o contrato é o mesmo; `Sync` espera a stream (o comportamento de sempre).
+    unsafe { gemv_q8_l(s, Lanc::Sync, w_addr, linhas, colunas, x, y) }
+}
+
+/// [`gemv_q8`] com o modo de lançamento (G16 etapa 4): `Sync` espera a stream; `Async` só enfileira.
+///
+/// # Safety
+/// O de [`gemv_q8`]; em `Async` também o contrato de `encadeia::lanca` (tensores vivos até a espera da stream).
+pub unsafe fn gemv_q8_l(s: &Arc<Stream>, lanc: Lanc, w_addr: u64, linhas: usize, colunas: usize, x: &Tensor<f32>, y: &mut Tensor<f32>) -> Result<(), ErroQ8Gpu> {
     let por_linha = bytes_linha(colunas)?;
     if linhas == 0 {
         return Err(ErroQ8Gpu::Forma("0 linhas".into()));
@@ -145,7 +155,7 @@ pub unsafe fn gemv_q8(s: &Arc<Stream>, w_addr: u64, linhas: usize, colunas: usiz
     unsafe {
         q8_kernels::gemv_q8(y.partition([bm]), w, x)
             .generics(vec![bm.to_string(), colunas.to_string()])
-            .sync_op(s, OpPerfil::Kernel)
+            .lanca(s, lanc, OpPerfil::Kernel)
             .map_err(|e| ErroQ8Gpu::Cuda(format!("{e:?}")))?;
     }
     Ok(())

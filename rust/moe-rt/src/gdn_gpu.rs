@@ -25,6 +25,7 @@
 //! critério da janela mede, com limite tirado da calibração em CPU (ver `CRITERIO.md`).
 #![allow(unsafe_code)]
 use cuda_core::Stream;
+use crate::encadeia::{Lanc, Lanca};
 use crate::perfil_g6::{Op as OpPerfil, SyncOp};
 use cutile::prelude::*;
 use cutile::tensor::{PartitionMut, Reshape};
@@ -434,6 +435,22 @@ impl GdnGpu {
     /// Cada lançamento espera a stream (`sync_on`): o objetivo desta etapa é medir a correção, não a latência.
     /// Saídas em `scr`: `conv_silu`, `gdn_out`, `gn`; as portas ficam em [`Self::le_portas`].
     pub fn passo(&mut self, s: &Arc<Stream>, scr: &mut GdnRascunho, qkv: &Tensor<f32>, z: &Tensor<f32>, alpha: &Tensor<f32>, beta: &Tensor<f32>) -> Result<(), ErroGdnGpu> {
+        // SAFETY: `Sync` espera a stream a cada lançamento e no fim: nada fica pendente quando esta função retorna (o contrato de `passo_l` é trivial).
+        unsafe { self.passo_l(s, Lanc::Sync, scr, qkv, z, alpha, beta) }
+    }
+
+    /// [`Self::passo`] com o modo de lançamento (G16 etapa 4): `Sync` é o passo de sempre (cada lançamento espera e o fim espera a stream); `Async` só enfileira os
+    /// cinco kernels e as quatro cópias, SEM esperar.
+    ///
+    /// # Safety
+    /// Em `Async` a função retorna com kernels e cópias PENDENTES na stream `s`, sem reter os empréstimos nem registrar dependência para acessos seguintes
+    /// (o `async_on` libera as retenções de acesso dos tensores ao retornar). O chamador garante: (1) vida útil: `scr`, `qkv`, `z`, `alpha`, `beta` e `self`
+    /// vivem, e nenhum é solto, até uma espera da MESMA stream `s`; (2) exclusão de acessos: nenhum outro acesso (host ou outra stream) lê ou escreve o
+    /// estado (`conv_st`, `ssm`), `scr.gn` ou os buffers do rascunho antes dessa espera; (3) espera: uma descida (que sincroniza `s`) antes de ler `gn` ou o
+    /// estado, e antes de soltar o rascunho; (4) erro: se retornar `Err` com lançamentos já enfileirados, o chamador espera `s` antes de soltar qualquer coisa.
+    /// Em `Sync` nenhuma dessas obrigações existe.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) unsafe fn passo_l(&mut self, s: &Arc<Stream>, lanc: Lanc, scr: &mut GdnRascunho, qkv: &Tensor<f32>, z: &Tensor<f32>, alpha: &Tensor<f32>, beta: &Tensor<f32>) -> Result<(), ErroGdnGpu> {
         let d = self.d;
         if scr.d != d {
             return Err(forma("rascunho de outras dimensões"));
@@ -452,11 +469,11 @@ impl GdnGpu {
         unsafe {
             gdn_kernels::gdn_gates((&mut scr.portas).partition([2, nv]), alpha, beta, &self.dt_bias, &self.ssm_a)
                 .generics(vec![nv.to_string()])
-                .sync_op(s, OpPerfil::Kernel)
+                .lanca(s, lanc, OpPerfil::Kernel)
                 .map_err(cuda)?;
             gdn_kernels::gdn_conv((&mut scr.conv_bloco).partition([4, cb]), &self.conv_st, &self.conv_w, qkv)
                 .generics(vec![cb.to_string()])
-                .sync_op(s, OpPerfil::Kernel)
+                .lanca(s, lanc, OpPerfil::Kernel)
                 .map_err(cuda)?;
             let blk = scr.conv_bloco.device_pointer().cu_deviceptr() as u64;
             cuda_core::memcpy_dtod_async::<f32>(self.conv_st.device_pointer().cu_deviceptr() as u64, blk, 3 * c, s).map_err(cuda)?;
@@ -469,18 +486,18 @@ impl GdnGpu {
             let (rb, hk, nk, svb, voff) = (RB, h, d.n_k, d.svb(), d.voff());
             gdn_kernels::gdn_estado((&mut scr.ssm_novo).partition([rb, hk]), &self.ssm, &scr.conv_silu, &scr.gate, &scr.bsig, d.eps)
                 .generics(vec![rb.to_string(), hk.to_string(), nk.to_string(), svb.to_string(), voff.to_string()])
-                .sync_op(s, OpPerfil::Kernel)
+                .lanca(s, lanc, OpPerfil::Kernel)
                 .map_err(cuda)?;
             cuda_core::memcpy_dtod_async::<f32>(self.ssm.device_pointer().cu_deviceptr() as u64, scr.ssm_novo.device_pointer().cu_deviceptr() as u64, nv * h * h, s).map_err(cuda)?;
             gdn_kernels::gdn_saida((&mut scr.gdn_out).partition([rb]), &self.ssm, &scr.conv_silu, d.eps, 1.0f32 / (h as f32).sqrt())
                 .generics(vec![rb.to_string(), hk.to_string(), nk.to_string(), svb.to_string()])
-                .sync_op(s, OpPerfil::Kernel)
+                .lanca(s, lanc, OpPerfil::Kernel)
                 .map_err(cuda)?;
             gdn_kernels::gdn_norma_porta((&mut scr.gn).partition([h]), &scr.gdn_out, z, &self.norma, d.eps)
                 .generics(vec![h.to_string()])
-                .sync_op(s, OpPerfil::Kernel)
+                .lanca(s, lanc, OpPerfil::Kernel)
                 .map_err(cuda)?;
-            crate::perfil_g6::sincroniza(s).map_err(cuda)?;
+            crate::encadeia::sincroniza_se_sync(s, lanc).map_err(cuda)?;
         }
         Ok(())
     }

@@ -15,6 +15,7 @@ pub mod cache_experts;
 pub mod cache_sim;
 pub mod cpu;
 pub mod diag;
+pub mod encadeia;
 pub mod e4b_regra;
 pub mod leitura_regra;
 #[cfg(not(motor_loom))]

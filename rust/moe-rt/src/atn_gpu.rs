@@ -28,6 +28,7 @@
 #![allow(unsafe_code)]
 use crate::orcamento_g4::FormatoKv;
 use cuda_core::Stream;
+use crate::encadeia::{Lanc, Lanca};
 use crate::perfil_g6::{Op as OpPerfil, SyncOp};
 use cutile::prelude::*;
 use cutile::tensor::{PartitionMut, Reshape};
@@ -527,6 +528,21 @@ impl AtnGpu {
     /// até `att_porta` (a entrada de `wo`) em `scr`, gravando K (depois do RoPE) e V no cache. Cada lançamento espera a stream (`sync_on`):
     /// o objetivo desta etapa é medir a correção, não a latência. A capacidade e as formas são conferidas ANTES de qualquer lançamento.
     pub fn passo(&mut self, s: &Arc<Stream>, scr: &mut AtnRascunho, qfull: &[f32], k: &[f32], v: &[f32]) -> Result<(), ErroAtnGpu> {
+        // SAFETY: `Sync` espera a stream a cada lançamento: nada fica pendente quando esta função retorna.
+        unsafe { self.passo_l(s, Lanc::Sync, scr, qfull, k, v) }
+    }
+
+    /// [`Self::passo`] com o modo de lançamento (G16 etapa 4a): `Sync` é o passo de sempre; `Async` enfileira só os kernels internos (norma, RoPE, split, combine,
+    /// porta) e as duas cópias para o cache, sem esperar; as subidas continuam esperando. O chamador espera a stream numa descida (`le_saidas`) antes de ler
+    /// `att_porta`; um erro espera a stream aqui mesmo antes de soltar qualquer coisa.
+    ///
+    /// # Safety
+    /// Em `Async` a função retorna com kernels e cópias PENDENTES na stream `s`, sem reter os empréstimos nem registrar dependência para acessos seguintes.
+    /// O chamador garante: (1) vida útil: `scr` e `self` (inclusive os caches `kc`/`vc`) vivem, e nada é solto, até uma espera da MESMA stream `s`;
+    /// (2) exclusão de acessos: nenhum outro acesso (host ou outra stream) lê ou escreve `att_porta`, os campos do rascunho ou o cache K/V antes dessa espera;
+    /// (3) espera: uma descida (`le_saidas`, que sincroniza `s`) antes de ler qualquer saída e antes da próxima camada escrever o rascunho;
+    /// (4) erro: em `Err` esta função já espera `s` e marca a camada inutilizada (o chamador exige `reset`). Em `Sync` nenhuma obrigação existe.
+    pub(crate) unsafe fn passo_l(&mut self, s: &Arc<Stream>, lanc: Lanc, scr: &mut AtnRascunho, qfull: &[f32], k: &[f32], v: &[f32]) -> Result<(), ErroAtnGpu> {
         let d = self.d;
         if self.inutil {
             return Err(forma("camada inutilizada por um erro anterior (chame reset)"));
@@ -545,7 +561,7 @@ impl AtnGpu {
             return Err(forma("entrada não finita"));
         }
         let off_bytes = self.pos.checked_mul(kvd).and_then(|e| e.checked_mul(4)).ok_or_else(|| forma("deslocamento do cache transborda"))?;
-        let r = self.lanca(s, scr, qfull, k, v, off_bytes);
+        let r = self.lanca(s, lanc, scr, qfull, k, v, off_bytes);
         if r.is_err() {
             self.inutil = true;
             // SAFETY: só espera a stream; tensores soltos no erro podem ter lançamentos pendentes.
@@ -556,7 +572,7 @@ impl AtnGpu {
         r
     }
 
-    fn lanca(&mut self, s: &Arc<Stream>, scr: &mut AtnRascunho, qfull: &[f32], k: &[f32], v: &[f32], off_bytes: usize) -> Result<(), ErroAtnGpu> {
+    fn lanca(&mut self, s: &Arc<Stream>, lanc: Lanc, scr: &mut AtnRascunho, qfull: &[f32], k: &[f32], v: &[f32], off_bytes: usize) -> Result<(), ErroAtnGpu> {
         let d = self.d;
         let (nh, nkv, h, kvd) = (d.n_head, d.n_kv, d.head, d.kv_dim());
         let meio = d.meio();
@@ -583,20 +599,20 @@ impl AtnGpu {
         // `pos * kvd * 4` bytes + `kvd * 4` cabe no cache de `max_len * kvd` floats; `lens = pos + 1 <= max_len`; cada lançamento espera a
         // stream, então nada fica pendente quando um tensor sai de escopo; as cópias são na mesma stream, em ordem.
         unsafe {
-            atn_kernels::atn_norma((&mut scr.q_norm).partition([1, h]), &scr.qfull, &self.q_norm, d.eps, 0i32).generics(vec![h.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
-            atn_kernels::atn_norma((&mut scr.k_norm).partition([1, h]), &scr.k_in, &self.k_norm, d.eps, 0i32).generics(vec![h.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
+            atn_kernels::atn_norma((&mut scr.q_norm).partition([1, h]), &scr.qfull, &self.q_norm, d.eps, 0i32).generics(vec![h.to_string()]).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
+            atn_kernels::atn_norma((&mut scr.k_norm).partition([1, h]), &scr.k_in, &self.k_norm, d.eps, 0i32).generics(vec![h.to_string()]).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
             let gen_rope = vec![h.to_string(), meio.to_string(), nch.to_string()];
-            atn_kernels::atn_rope((&mut scr.q_rope).partition([1, h]), &scr.q_norm, &scr.tab).generics(gen_rope.clone()).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
-            atn_kernels::atn_rope((&mut scr.k_rope).partition([1, h]), &scr.k_norm, &scr.tab).generics(gen_rope).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
+            atn_kernels::atn_rope((&mut scr.q_rope).partition([1, h]), &scr.q_norm, &scr.tab).generics(gen_rope.clone()).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
+            atn_kernels::atn_rope((&mut scr.k_rope).partition([1, h]), &scr.k_norm, &scr.tab).generics(gen_rope).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
             cuda_core::memcpy_dtod_async::<f32>(self.kc.device_pointer().cu_deviceptr() as u64 + off_bytes as u64, scr.k_rope.device_pointer().cu_deviceptr() as u64, kvd, s).map_err(cuda)?;
             cuda_core::memcpy_dtod_async::<f32>(self.vc.device_pointer().cu_deviceptr() as u64 + off_bytes as u64, scr.v_in.device_pointer().cu_deviceptr() as u64, kvd, s).map_err(cuda)?;
             atn_kernels::atn_split((&mut scr.part).partition([2, h]), &scr.q_rope, &self.kc, &self.vc, &scr.lens, escala, ATTN_NS as i32)
                 .generics(vec![ATTN_BN.to_string(), h.to_string(), g.to_string()])
-                .sync_op(s, OpPerfil::Kernel)
+                .lanca(s, lanc, OpPerfil::Kernel)
                 .map_err(cuda)?;
-            atn_kernels::atn_combine((&mut scr.att).partition([1, h]), &scr.part, &scr.lens, ATTN_NS as i32).generics(vec![ATTN_BN.to_string(), h.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
-            atn_kernels::atn_porta((&mut scr.att_porta).partition([1, h]), &scr.att, &scr.qfull).generics(vec![h.to_string()]).sync_op(s, OpPerfil::Kernel).map_err(cuda)?;
-            crate::perfil_g6::sincroniza(s).map_err(cuda)?;
+            atn_kernels::atn_combine((&mut scr.att).partition([1, h]), &scr.part, &scr.lens, ATTN_NS as i32).generics(vec![ATTN_BN.to_string(), h.to_string()]).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
+            atn_kernels::atn_porta((&mut scr.att_porta).partition([1, h]), &scr.att, &scr.qfull).generics(vec![h.to_string()]).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
+            crate::encadeia::sincroniza_se_sync(s, lanc).map_err(cuda)?;
         }
         Ok(())
     }

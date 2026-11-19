@@ -1,0 +1,224 @@
+//! G16 etapa 4: `LASTRO_ENCADEIA` = `ref` | `on` no MODELO completo (Groot-19B-A3B Q8_0, o mesmo carregamento, orçamento e cache de experts do G4e a G14; prompt p1 do G-1).
+//! Testes de GPU (`#[ignore]`, só com `LASTRO_GPU_TESTES=1` e `GROOT_GGUF`; o Debian não tem GPU: rodam só na janela/5090 com aval do coordenador). Os testes sem prefixo `gpu_` e sem `#[ignore]`
+//! rodam em CPU sempre.
+//!
+//! 1. `gpu_encadeia_ref_x_on_bit_a_bit`: o prefill de p1 e 8 passos de decode com cache FRIO (faltas, cópias H2D do cache dentro do segmento) em `ref`, `on`, `ref` e `on`: os
+//!    logits de todos os passos (hash e bits), os ids, as cópias do dispositivo e as faltas do cache têm de ser IGUAIS; o contador de passos prova que `on` rodou.
+//! 2. `gpu_encadeia_erro_injetado_em_on_deixa_o_cache_sem_lote_e_o_reset_recupera`: falha injetada no meio das camadas em `on`: erro, nenhum lote preso, `reset` e a saída volta a ser a de `ref`.
+//! 3. `gpu_encadeia_on_sem_prerequisito_e_erro_explicito`: `on` com `LASTRO_RASCUNHO=ref` e com o perfil G6 ligado recusa com a causa, sem cair em silêncio para `ref`.
+//!
+//! O carregamento, as constantes e as regras são os de `fechamento_g4e.rs` (incluído como módulo, como em `ab_integra.rs`).
+#![allow(dead_code)]
+#[path = "fechamento_g4e.rs"]
+mod g4e;
+
+use g4e::*;
+use moe_rt::cache_experts::*;
+use moe_rt::encadeia::{self, ChaveEncadeia};
+use moe_rt::gemv_despacho::{define_chave as define_chave_densa, define_chave_expert, Chave as ChaveDensa, ChaveExpert};
+use moe_rt::gguf::{ConjuntoGguf, ParamsQwen35Moe};
+use moe_rt::modelo_gpu::ModeloGpu;
+use moe_rt::moe_gpu::{estado_da_injecao, injeta_falha_no_segmento};
+use moe_rt::orcamento_g4::*;
+use moe_rt::perfil_g6::{self as perfil, Modo};
+use moe_rt::rascunho_fixo::{define_chave as define_chave_rascunho, ChaveRascunho};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+const DECODE: usize = 8;
+
+fn hash_f32(v: &[f32]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for x in v {
+        for b in x.to_le_bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+    }
+    h
+}
+
+/// Resultado de uma execução de p1: hash de cada passo, ids, cópias do dispositivo e faltas do cache.
+#[derive(Debug, PartialEq)]
+struct Rodada {
+    hashes: Vec<u64>,
+    ids: Vec<u32>,
+    copias: u64,
+    misses: u64,
+}
+
+struct Fixture {
+    s: Arc<cuda_core::Stream>,
+    c: ConjuntoGguf,
+    modelo: ModeloGpu,
+    f: Arc<FonteExperts>,
+    sobra_cache: u64,
+    prompt: Vec<u32>,
+    argmax0: u32,
+}
+
+fn monta() -> Option<Fixture> {
+    let s = sessao()?;
+    let Some(gguf) = std::env::var_os("GROOT_GGUF").map(PathBuf::from).filter(|p| p.is_file()) else {
+        sem_prova("GROOT_GGUF ausente ou inválida");
+    };
+    let base_bytes = std::env::var("LASTRO_G4E_BASE_BYTES").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
+    // o harness fixa as chaves que não são a testada (denso e experts em v2a, agrupamento no padrão grade, rascunho fixo)
+    if ["LASTRO_GEMV", "LASTRO_GEMV_EXPERT", "LASTRO_EXPERTS_GRADE", "LASTRO_RASCUNHO", "LASTRO_ENCADEIA"].iter().any(|v| std::env::var_os(v).is_some()) {
+        sem_prova("LASTRO_GEMV, LASTRO_GEMV_EXPERT, LASTRO_EXPERTS_GRADE, LASTRO_RASCUNHO e LASTRO_ENCADEIA não podem estar definidas: o harness fixa as chaves");
+    }
+    define_chave_densa(ChaveDensa::V2a);
+    define_chave_expert(ChaveExpert::V2a);
+    define_chave_rascunho(ChaveRascunho::Fixo);
+    let (fmt, ctx) = (FormatoKv::F32, CTX_PADRAO);
+    let dir = dir_dump("p1");
+    let ids = le_ids(&dir).unwrap_or_else(|e| sem_prova(&format!("p1: {e}")));
+    let c = ConjuntoGguf::abrir(&gguf).unwrap_or_else(|e| sem_prova(&format!("abrir o Groot: {e}")));
+    let p = ParamsQwen35Moe::de_conjunto(&c).unwrap_or_else(|e| sem_prova(&format!("parâmetros: {e}")));
+    let (_, total_cuda) = DispositivoCuda::memoria_livre_total().unwrap_or_else(|e| reprova(&format!("cuMemGetInfo: {e}")));
+    let vram_total = VRAM_NOMINAL.min(total_cuda).saturating_sub(base_bytes);
+    let inv = InventarioBytes::de_gguf(&c, NCAM).unwrap_or_else(|e| sem_prova(&format!("inventário: {e}")));
+    let estado = PlanoEstado::de_params(&p).unwrap_or_else(|e| sem_prova(&format!("estado: {e}")));
+    let lw = LargurasWorkspace::de_params(&p).unwrap_or_else(|| sem_prova("larguras do workspace"));
+    let ws = bytes_workspace(&lw, D as u64, VOCAB as u64, PASSO_PREFILL).unwrap_or_else(|| sem_prova("workspace transborda"));
+    let po = ParamsOrcamento { vram_total, contexto_tokens: ctx, formato_kv: fmt, embedding_na_gpu: true, folga: FOLGA, pouso: POUSO, tokens_por_passo: PASSO_PREFILL };
+    let o = orcamento(&inv, &estado, Some(ws), &po);
+    if o.estoura || o.invalido || o.sobra_cache == 0 {
+        sem_prova("o orçamento declarado estoura a VRAM disponível (nada a medir)");
+    }
+    // SAFETY: o GGUF do modelo é somente leitura e nenhum teste o altera.
+    let f = Arc::new(unsafe { FonteExperts::de_conjunto(&c, NCAM) }.unwrap_or_else(|e| sem_prova(&format!("fonte do Groot: {e}"))));
+    let pg = PesosGroot::carrega(&c);
+    let d = dims_modelo(&p, VOCAB, ctx as usize, fmt);
+    let modelo = ModeloGpu::novo(&s, d, &pg.pesos()).unwrap_or_else(|e| reprova(&format!("erro de GPU: ModeloGpu::novo: {e}")));
+    Some(Fixture { s, c, modelo, f, sobra_cache: o.sobra_cache, prompt: ids.prompt.clone(), argmax0: ids.argmax[0] })
+}
+
+fn cache_frio(fx: &Fixture) -> CacheExperts<DispositivoCuda> {
+    let dev = DispositivoCuda::novo(fx.s.clone(), STAGING).unwrap_or_else(|e| reprova(&format!("erro de GPU: dispositivo: {e}")));
+    let cfg = ConfigCache { orcamento_bytes: fx.sobra_cache, pouso_bytes: POUSO, politica: PoliticaCache::SemDespejoNoPrefill, registrar_eventos: false };
+    CacheExperts::novo(fx.f.clone(), cfg, dev).unwrap_or_else(|e| reprova(&format!("erro de GPU: cache: {e}")))
+}
+
+fn roda(fx: &mut Fixture, chave: ChaveEncadeia) -> Rodada {
+    encadeia::define_chave(chave);
+    let mut cache = cache_frio(fx);
+    fx.modelo.reset(&fx.s).unwrap_or_else(|e| reprova(&format!("erro de GPU: reset: {e}")));
+    let mut ultimo = fx.modelo.prefill(&fx.s, &mut cache, &fx.prompt).unwrap_or_else(|e| reprova(&format!("erro de GPU: prefill ({}): {e}", chave.nome())));
+    let logits0 = ultimo.pop().and_then(|t| t.logits).unwrap_or_else(|| reprova("prefill sem logits no último token"));
+    let mut ids = vec![argmax_de(&logits0).0];
+    let mut hashes = vec![hash_f32(&logits0)];
+    let mut proximo = fx.argmax0;
+    for passo in 1..=DECODE {
+        let saida = fx.modelo.decode(&fx.s, &mut cache, proximo).unwrap_or_else(|e| reprova(&format!("erro de GPU: decode passo {passo} ({}): {e}", chave.nome())));
+        let lg = saida.logits.unwrap_or_else(|| reprova("decode sem logits"));
+        ids.push(argmax_de(&lg).0);
+        hashes.push(hash_f32(&lg));
+        proximo = *ids.last().unwrap_or(&0);
+    }
+    let dg = cache.diagnostico();
+    assert_eq!((dg.lotes_abertos, dg.pinos, dg.pouso_ocupados), (0, 0, 0), "o cache terminou com lote, pino ou pouso preso ({})", chave.nome());
+    Rodada { hashes, ids, copias: cache.dispositivo().copias, misses: cache.metricas().misses }
+}
+
+#[test]
+#[ignore = "GPU: só com LASTRO_GPU_TESTES=1 e GROOT_GGUF"]
+fn gpu_encadeia_ref_x_on_bit_a_bit() {
+    let Some(mut fx) = monta() else { return };
+    let (_, on0) = encadeia::contadores();
+    let a = roda(&mut fx, ChaveEncadeia::Ref);
+    let (_, on1) = encadeia::contadores();
+    assert_eq!(on1, on0, "ref não conta passos em on");
+    let b = roda(&mut fx, ChaveEncadeia::On);
+    let (_, on2) = encadeia::contadores();
+    assert!(on2 > on1, "on não rodou (contador de passos em on parado)");
+    let c = roda(&mut fx, ChaveEncadeia::Ref);
+    let d = roda(&mut fx, ChaveEncadeia::On);
+    assert!(a.misses > 0 && a.copias > 0, "o cache frio tinha de ter faltas e cópias H2D: {a:?}");
+    assert_eq!(a, c, "duas execuções ref divergiram");
+    assert_eq!(a, b, "on difere de ref (hashes dos logits, ids, cópias ou faltas)");
+    assert_eq!(b, d, "duas execuções on divergiram");
+}
+
+#[test]
+#[ignore = "GPU: só com LASTRO_GPU_TESTES=1 e GROOT_GGUF"]
+fn gpu_encadeia_erro_injetado_em_on_deixa_o_cache_sem_lote_e_o_reset_recupera() {
+    let Some(mut fx) = monta() else { return };
+    let referencia = roda(&mut fx, ChaveEncadeia::Ref);
+    encadeia::define_chave(ChaveEncadeia::On);
+    let mut cache = cache_frio(&fx);
+    fx.modelo.reset(&fx.s).unwrap_or_else(|e| reprova(&format!("reset: {e}")));
+    fx.modelo.injeta_falha_apos_camada(Some(3));
+    let r = fx.modelo.prefill(&fx.s, &mut cache, &fx.prompt[..1]);
+    assert!(r.is_err(), "a falha injetada em on tinha de dar erro");
+    let dg = cache.diagnostico();
+    assert_eq!((dg.lotes_abertos, dg.pinos, dg.pouso_ocupados), (0, 0, 0), "erro em on deixou lote, pino ou pouso preso");
+    // o modelo inutilizado recusa o passo até o reset
+    assert!(fx.modelo.decode(&fx.s, &mut cache, fx.argmax0).is_err());
+    drop(cache);
+    let depois = roda(&mut fx, ChaveEncadeia::On);
+    assert_eq!(depois, referencia, "depois do erro e do reset, on volta a dar a saída de ref");
+}
+
+#[test]
+#[ignore = "GPU: só com LASTRO_GPU_TESTES=1 e GROOT_GGUF"]
+fn gpu_encadeia_erro_dentro_do_segmento_s3_espera_antes_de_liberar_e_o_reset_recupera() {
+    let Some(mut fx) = monta() else { return };
+    let referencia = roda(&mut fx, ChaveEncadeia::Ref);
+    encadeia::define_chave(ChaveEncadeia::On);
+    let mut cache = cache_frio(&fx);
+    fx.modelo.reset(&fx.s).unwrap_or_else(|e| reprova(&format!("reset: {e}")));
+    let (inj0, _, _) = estado_da_injecao();
+    let esp0 = encadeia::esperas_de_erro();
+    // a falha vem DENTRO do S3, depois dos experts lançados Async (kernels pendentes lendo os slots do lote aberto)
+    injeta_falha_no_segmento(true);
+    let r = fx.modelo.prefill(&fx.s, &mut cache, &fx.prompt[..1]);
+    injeta_falha_no_segmento(false);
+    let e = r.err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(e.contains("falha injetada no segmento S3"), "o erro tinha de ser o injetado no S3: {e:?}");
+    let (inj1, pendente, lote) = estado_da_injecao();
+    assert_eq!(inj1, inj0 + 1, "a injeção no S3 não ocorreu (exatamente uma vez)");
+    assert!(pendente, "na injeção a pendência tinha de estar MARCADA (lançamentos Async sem espera)");
+    assert!(lote > 0, "na injeção o lote tinha de estar aberto com entradas (slots lidos pelos kernels pendentes)");
+    assert!(encadeia::esperas_de_erro() > esp0, "o erro do segmento tinha de esperar a stream (fecha_segmento) antes do liberar");
+    let dg = cache.diagnostico();
+    assert_eq!((dg.lotes_abertos, dg.pinos, dg.pouso_ocupados), (0, 0, 0), "erro no S3 deixou lote, pino ou pouso preso");
+    assert!(fx.modelo.decode(&fx.s, &mut cache, fx.argmax0).is_err(), "o modelo inutilizado recusa o passo até o reset");
+    drop(cache);
+    let depois = roda(&mut fx, ChaveEncadeia::On);
+    assert_eq!(depois, referencia, "depois do erro no S3 e do reset, on volta a dar a saída de ref");
+}
+
+#[test]
+#[ignore = "GPU: só com LASTRO_GPU_TESTES=1 e GROOT_GGUF"]
+fn gpu_encadeia_on_sem_prerequisito_e_erro_explicito() {
+    let Some(mut fx) = monta() else { return };
+    encadeia::define_chave(ChaveEncadeia::On);
+    let mut cache = cache_frio(&fx);
+    // sem LASTRO_RASCUNHO=fixo
+    define_chave_rascunho(ChaveRascunho::Ref);
+    fx.modelo.reset(&fx.s).unwrap_or_else(|e| reprova(&format!("reset: {e}")));
+    let e = fx.modelo.prefill(&fx.s, &mut cache, &fx.prompt[..1]).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(e.contains("LASTRO_RASCUNHO=fixo"), "esperava recusa por rascunho: {e:?}");
+    // com o perfil G6 ligado
+    define_chave_rascunho(ChaveRascunho::Fixo);
+    perfil::define_modo(Modo::Parede);
+    fx.modelo.reset(&fx.s).unwrap_or_else(|e| reprova(&format!("reset: {e}")));
+    let e = fx.modelo.prefill(&fx.s, &mut cache, &fx.prompt[..1]).err().map(|e| e.to_string()).unwrap_or_default();
+    perfil::define_modo(Modo::Desligado);
+    assert!(e.contains("perfil G6"), "esperava recusa por perfil: {e:?}");
+    // e o cache não ficou com lote preso
+    let dg = cache.diagnostico();
+    assert_eq!((dg.lotes_abertos, dg.pinos, dg.pouso_ocupados), (0, 0, 0));
+}
+
+#[test]
+fn hash_muda_com_um_bit_e_rodada_compara_todos_os_campos() {
+    let a = [1.0f32, 2.0, 3.0];
+    let mut b = a;
+    b[1] = f32::from_bits(b[1].to_bits() ^ 1);
+    assert_ne!(hash_f32(&a), hash_f32(&b));
+    let r = Rodada { hashes: vec![1], ids: vec![2], copias: 3, misses: 4 };
+    assert_eq!(r, Rodada { hashes: vec![1], ids: vec![2], copias: 3, misses: 4 });
+    assert_ne!(r, Rodada { hashes: vec![1], ids: vec![2], copias: 3, misses: 5 });
+}

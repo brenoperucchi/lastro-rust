@@ -31,7 +31,8 @@ use crate::camada_gpu::{cam_kernels, CamadaGpu, CamadaRascunho, DimsCamada, Dims
 use crate::gdn_gpu::DimsGdn;
 use crate::atn_gpu::DimsAtn;
 use crate::moe_gpu::DimsMoe;
-use crate::gemv_despacho::gemv_q8_sel;
+use crate::encadeia::{EsperaStream, Lanc, Lanca, Pendencia};
+use crate::gemv_despacho::{gemv_q8_sel, gemv_q8_sel_l};
 use crate::q8_gpu::bytes_linha;
 use crate::quant::dequantiza_linha_q8_0;
 use cuda_core::Stream;
@@ -545,6 +546,12 @@ impl ModeloGpu {
             return Ok(SaidaToken { embedding, camadas: traco, result_norm: None, logits: None });
         }
         let _perfil_head = crate::perfil_g6::escopo(crate::perfil_g6::Comp::LmHead);
+        // `LASTRO_ENCADEIA` é lida UMA vez na cauda do token (como em `CamadaGpu::passo_interno`); `ref` devolve `Sync` e o código abaixo é o de sempre
+        let primeira = self.camadas.first().ok_or_else(|| forma("modelo sem camadas"))?;
+        let lanc = crate::encadeia::lanc_do_passo(|| primeira.prereq_encadeia()).map_err(forma)?;
+        if lanc == Lanc::Async {
+            return self.cauda_encadeada(s, &x, embedding, traco);
+        }
         if crate::rascunho_fixo::fixo().map_err(forma)? {
             crate::rascunho_fixo::sobe_em(s, &mut self.x, &x).map_err(forma)?;
         } else {
@@ -561,6 +568,33 @@ impl ModeloGpu {
         // `cudaMalloc` é alinhado; `xn` tem `n_embd` floats e `logits` tem `n_vocab`; o lançamento espera a stream.
         unsafe { gemv_q8_sel(s, addr(&self.lm_head), self.d.n_vocab, e, &self.xn, &mut self.logits).map_err(|er| ErroModeloGpu::Cuda(er.to_string()))? };
         let logits = baixa(s, &self.logits, self.d.n_vocab)?;
+        let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::LmHead);
+        confere_finito("logits", &logits)?;
+        drop(_perfil_cpu);
+        Ok(SaidaToken { embedding, camadas: traco, result_norm: Some(result_norm), logits: Some(logits) })
+    }
+
+    /// G16 etapa 4 (`LASTRO_ENCADEIA=on`): a cauda do modelo encadeada: subida de `x` enfileirada, norma final e gemv da cabeça sem esperar, e UMA descida
+    /// (`result_norm` e logits, `baixa_varias`). Mesmos kernels e argumentos da cauda de `ref`.
+    fn cauda_encadeada(&mut self, s: &Arc<Stream>, x: &[f32], embedding: Vec<f32>, traco: Vec<TracoCamada>) -> Result<SaidaToken, ErroModeloGpu> {
+        let e = self.d.n_embd;
+        let mut pend = Pendencia::nova(EsperaStream(s));
+        pend.lancou();
+        // SAFETY: `x` (parâmetro) vive e não é escrito até a `baixa_varias` abaixo, que espera a stream; `self.x` tem `n_embd` floats (conferido por `enfileira_em`).
+        unsafe { crate::rascunho_fixo::enfileira_em(s, &mut self.x, x).map_err(forma)? };
+        // SAFETY: `unchecked_accesses`; `xn`, `x` e `out_norm` têm `n_embd` floats (construção), `n_embd` é potência de dois (`valida`); campos privados que vivem
+        // até a `baixa_varias`; `output` `[n_vocab][n_embd]` tem exatamente `bytes_tabela_vocab` bytes (conferido em `novo`) e vive em `self`; `xn` tem `n_embd` floats e
+        // `logits` tem `n_vocab`.
+        unsafe {
+            cam_kernels::cam_rms((&mut self.xn).partition([e]), &self.x, &self.out_norm, self.d.eps).generics(vec![e.to_string()]).lanca(s, Lanc::Async, OpPerfil::Kernel).map_err(cuda)?;
+            gemv_q8_sel_l(s, Lanc::Async, addr(&self.lm_head), self.d.n_vocab, e, &self.xn, &mut self.logits).map_err(|er| ErroModeloGpu::Cuda(er.to_string()))?;
+        }
+        let mut v = crate::rascunho_fixo::baixa_varias(s, &[(&self.xn, e), (&self.logits, self.d.n_vocab)]).map_err(forma)?.into_iter();
+        pend.esperou();
+        let (Some(result_norm), Some(logits)) = (v.next(), v.next()) else {
+            return Err(forma("baixa_varias devolveu menos de dois vetores"));
+        };
+        confere_finito("result_norm", &result_norm)?;
         let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::LmHead);
         confere_finito("logits", &logits)?;
         drop(_perfil_cpu);
