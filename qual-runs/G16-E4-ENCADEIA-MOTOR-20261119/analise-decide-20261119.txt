@@ -1,0 +1,4 @@
+  controle ref (p2, operacoes de GPU por token de decode): 1447.0 (kernel 972.0, aloca 0.0, sobe 182.0, baixa 253.0, sync 40.0); esperas por token (modelo): ref 1447, encadeia 363 (o perfil esta desligado em encadeia: a contagem real de esperas nao e medida na janela)
+  decode ref/encadeia (media das duas medidas): p2 1.457, p4 1.449, p1 1.447 (meta 1.15 em p2 e p4, piso 1.05 em cada); ms/passo ref p2 14.718, p4 14.685, p1 14.643, encadeia p2 10.099, p4 10.133, p1 10.118
+  prefill_resto ref/encadeia: p2+p4 1.196, p3 1.134 (minimo 0.95)
+DECISAO: SUCESSO (saida bit a bit igual ao ref em todos os pedidos; decode p2 1.457x, p4 1.449x, p1 1.447x (p2 e p4 >= 1.15, piso 1.05); prefill p2+p4 1.196x e p3 1.134x >= 0.95; pico de VRAM dentro de 12 GiB)

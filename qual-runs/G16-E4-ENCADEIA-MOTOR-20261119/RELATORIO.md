@@ -104,3 +104,12 @@ Saída bit a bit igual ao `ref` em todos os 21 pedidos, o ganho de decode (meta 
 - Mutantes: rodada única final de **191 de 191 detectados** (script e oráculos finais, rc 0, 191 linhas ok contadas, 39 min 51 s, 4 jobs, vigia e timeout de 4 h). As rodadas 189/191 e 16/16 acima são histórico.
 - test-janela-g16e4.sh com a compilação real do pacote no Debian: rc 0 (a primeira tentativa falhou por layout da cópia de trabalho no Debian, symlink de qual-runs, e foi repetida com pasta real; nenhum arquivo do repositório mudou).
 - Hashes finais conferidos: CONGELADO.sha256 76d58a81…6384, CRITERIO.md 9030ec60…7a77, analisa-g16e4.py d39df383…2309.
+
+## Resultado da janela do motor (19/11 16:11 a 16:16, pasta resultado-20261119-161054)
+Janela VALIDA, etapa de segurança OK (4 testes gpu_encadeia_, incluindo erro dentro do S3), critério e roteiro sem alteração após os dados. Análise em analise-decide-20261119.txt.
+- **DECISAO: SUCESSO.** Saída bit a bit igual ao ref em todos os pedidos.
+- Decode ref/encadeia: p2 1,457x, p4 1,449x, p1 1,447x (meta 1,15 em p2 e p4; piso 1,05). ms/passo: ref 14,72 (p2) e 14,69 (p4); encadeia 10,10 e 10,13. Ganho de ~4,6 ms/token, dentro do esperado (2,5 a 4 ms era a hipótese; o teto do microbench era 5,0).
+- Prefill (prefill_resto) ref/encadeia: p2+p4 1,196x e p3 1,134x (mínimo 0,95): também ganhou.
+- VRAM de pico dentro do orçamento. Controle ref: 1447 esperas/token (modelo), contra 363 no encadeia.
+- O padrão da chave continua `ref`. Trocar o padrão para `on` é decisão do Breno (como nas unidades anteriores).
+- Próximo: 4b (cortar descidas inúteis da atenção, `le_att_porta` 24→19 esperas por camada de atenção) e as frentes seguintes de L/O.

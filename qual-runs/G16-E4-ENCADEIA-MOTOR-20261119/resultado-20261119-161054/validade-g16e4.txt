@@ -1,0 +1,8 @@
+G16E4-VALIDADE v1
+estado=VALIDA
+rc=0
+veredito=VALIDO
+seguranca=OK
+resumo_sha256=bb5ae00c1e0ff033dfd357f52b4d44e247ef09c78cfe2f1c41668bd96fe9ad8e
+passos_sha256=73cc66f8053f1d1c3a36bd7daac9503f5d1b4aeda5db070c910b956fcd96ed2c
+FIM-VALIDADE
