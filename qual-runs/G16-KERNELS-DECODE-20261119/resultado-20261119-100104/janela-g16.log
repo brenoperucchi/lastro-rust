@@ -1,0 +1,81 @@
+modo: janela; estagios: isolados gdn cauda token; teto unico 1200 s
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: c78c3a8c182e02f064448fa3933b772b92e8288ce5d3bf59dca4d412b93b3b1b
+roteiro sha256: 503b2637bc4e64cd71c2efdff68e8539c49a7154ee1d4110552decb97dc26295
+binario microbench_g16 sha256: 82125729a7c65e215c40dc2fd8d6a39594d3718db819a55003a963afa0c58c1d
+placa: GPU-<uuid>, NVIDIA GeForce RTX 5090, 12.0, 32607 (MiB)
+limite de potencia (so registrado): 600.00 W
+ocupacao: 0 processo(s) de computacao
+base B (memoria usada sem processo de computacao): 14 MiB
+INICIO 10:01:30
+== G16-isolados (microbench gpu_g16_isolados), teto da etapa 300 s
+
+running 1 test
+test gpu_g16_isolados ... IGUAL-BIT-A-BIT alfabeta b/a: sim
+ok alfabeta: 64 unidades por repetição, modos ["b", "a"]
+IGUAL-BIT-A-BIT norma b/a: sim
+ok norma: 64 unidades por repetição, modos ["b", "a"]
+IGUAL-BIT-A-BIT roteador b/a: sim
+ok roteador: 64 unidades por repetição, modos ["b", "a"]
+IGUAL-BIT-A-BIT porta b/a: sim
+ok porta: 64 unidades por repetição, modos ["b", "a"]
+IGUAL-BIT-A-BIT shared b/a: sim
+ok shared: 64 unidades por repetição, modos ["b", "a"]
+IGUAL-BIT-A-BIT experts b/a: sim
+ok experts: 64 unidades por repetição, modos ["b", "a"]
+IGUAL-BIT-A-BIT gdn_proj b/a: sim
+ok gdn_proj: 64 unidades por repetição, modos ["b", "a"]
+VEREDITO: PASSA (medida válida: harness, finitude e repetições completas; a equivalência bit a bit e a regra de decisão são do analisador)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 3.56s
+
+G16-isolados: teste rc=0
+I6 G16-isolados: processo microbench_g16 apareceu na lista de processos de computacao da placa
+G16-isolados veredito: VALIDO
+== G16-gdn (microbench gpu_g16_gdn), teto da etapa 300 s
+
+running 1 test
+test gpu_g16_gdn ... GRAFO-DISPONIVEL: 10 grafos capturados
+IGUAL-BIT-A-BIT gdn b/a: sim
+IGUAL-BIT-A-BIT gdn b/g: sim
+ok gdn: 30 unidades por repetição, modos ["b", "a", "g"]
+VEREDITO: PASSA (medida válida: harness, finitude e repetições completas; a equivalência bit a bit e a regra de decisão são do analisador)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 2.39s
+
+G16-gdn: teste rc=0
+I6 G16-gdn: processo microbench_g16 apareceu na lista de processos de computacao da placa
+G16-gdn veredito: VALIDO
+== G16-cauda (microbench gpu_g16_cauda), teto da etapa 300 s
+
+running 1 test
+test gpu_g16_cauda ... GRAFO-DISPONIVEL: 10 grafos capturados
+IGUAL-BIT-A-BIT cauda b/a: sim
+IGUAL-BIT-A-BIT cauda b/g: sim
+ok cauda: 40 unidades por repetição, modos ["b", "a", "g"]
+VEREDITO: PASSA (medida válida: harness, finitude e repetições completas; a equivalência bit a bit e a regra de decisão são do analisador)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 2.40s
+
+G16-cauda: teste rc=0
+I6 G16-cauda: processo microbench_g16 apareceu na lista de processos de computacao da placa
+G16-cauda veredito: VALIDO
+== G16-token (microbench gpu_g16_token), teto da etapa 400 s
+
+running 1 test
+test gpu_g16_token ... GRAFO-DISPONIVEL: 30 grafos capturados
+IGUAL-BIT-A-BIT token b/a: sim
+IGUAL-BIT-A-BIT token b/g: sim
+ok token: 16 unidades por repetição, modos ["b", "a", "g"]
+VEREDITO: PASSA (medida válida: harness, finitude e repetições completas; a equivalência bit a bit e a regra de decisão são do analisador)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 9.41s
+
+G16-token: teste rc=0
+I6 G16-token: processo microbench_g16 apareceu na lista de processos de computacao da placa
+G16-token veredito: VALIDO
+FIM 10:01:52 (22 s desde o inicio) rc=0

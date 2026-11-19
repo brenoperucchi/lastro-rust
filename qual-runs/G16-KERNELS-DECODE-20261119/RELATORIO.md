@@ -41,3 +41,13 @@ Grafo: camadas GDN e cauda MoE (no token também o S2); atenção fica em B e A,
 3. O resultado é teto da integração (sem viagens ao host, top-k nem política do cache).
 4. Dispersão acima de 5% torna a frente SEM PROVA.
 5. A janela depende de autorização do Breno e de aviso ao coordenador; uma execução por pasta de saída.
+
+## Resultado da janela 1 (19/11 10:01, pasta resultado-20261119-100104)
+
+Medida VALIDA nos 4 estagios (grafo disponivel: 10, 10 e 30 grafos capturados). Analise em analise-decide-20261119.txt (critério congelado, sem alteração após os dados).
+- Token sintetico de 40 camadas: B 10,617 ms, A (encadeado sem espera) 5,600 ms, G (grafo) 5,685 ms; todas as saídas A e G iguais bit a bit ao ref.
+- **H1: SUCESSO**, ganho 5,017 ms/token (dispersao 0,43%), muito acima do limite de 1,91 ms.
+- **H2: NAO PAGA sobre H1** (margem -0,086 ms, limite 0,44 ms): grafo fica fora da primeira versao.
+- H3 fora de escopo; H4 so relato (estimativa 2,005 ms, nao decide).
+- Veredito: H1 vence. E teto de integracao do microbench (sem viagens ao host, top-k, politica do cache); o ganho real so se mede no motor.
+- Proposta: etapa 4 = encadear sem espera (async_on) no decode do motor atras de chave, bit a bit igual ao ref; depois janela do motor com os criterios de motor do plano (>=1,15x em p2/p4, piso 1,05x por prompt, R1<=1,05, R2<=15%, prefill >=0,95x). Aguarda aval do coordenador antes de virar código.

@@ -1,0 +1,20 @@
+G16 JANELA 1: analise (microbench; teto da integracao, nao previsao)
+grafo: disponivel
+  alfabeta; b=18.88 us/unid (disp 0.019); a=9.91 us/unid (disp 0.008); igual ao ref: a=sim
+  norma; b=5.79 us/unid (disp 0.056); a=1.68 us/unid (disp 0.012); igual ao ref: a=sim
+  roteador; b=9.20 us/unid (disp 0.013); a=5.02 us/unid (disp 0.004); igual ao ref: a=sim
+  porta; b=5.86 us/unid (disp 0.029); a=1.83 us/unid (disp 0.009); igual ao ref: a=sim
+  shared; b=44.64 us/unid (disp 0.005); a=14.54 us/unid (disp 0.001); igual ao ref: a=sim
+  experts; b=67.44 us/unid (disp 0.004); a=45.97 us/unid (disp 0.001); igual ao ref: a=sim
+  gdn_proj; b=78.71 us/unid (disp 0.001); a=52.96 us/unid (disp 0.001); igual ao ref: a=sim
+  gdn; b=126.75 us/unid (disp 0.007); a=73.00 us/unid (disp 0.002); g=73.95 us/unid (disp 0.001); igual ao ref: a=sim, g=sim
+  cauda; b=118.20 us/unid (disp 0.022); a=62.14 us/unid (disp 0.001); g=61.67 us/unid (disp 0.001); igual ao ref: a=sim, g=sim
+  token; b=10616.54 us/unid (disp 0.004); a=5599.85 us/unid (disp 0.000); g=5685.46 us/unid (disp 0.000); igual ao ref: a=sim, g=sim
+token: B 10.617 ms, A 5.600 ms, G 5.685 ms; B/passo de referencia 0.723
+  gdn por token (x30): ganho H1 1.613 ms, ganho H2 1.584 ms
+  cauda por token (x40): ganho H1 2.242 ms, ganho H2 2.261 ms
+H1: SUCESSO, ganho 5.017 ms (dispersao 0.0043)
+H2: NAO PAGA SOBRE H1, ganho 4.931 ms (margem sobre H1 -0.0856 ms <= 0.44 ms)
+H3: fora do escopo da unidade
+H4 (estimativa, nao medida): 2.005 ms
+VEREDITO: H1 (H1 vence (g 5.017 ms))

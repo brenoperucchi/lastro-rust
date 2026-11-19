@@ -1,0 +1,8 @@
+modo: preflight; estagios: isolados gdn cauda token; teto unico 1200 s
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: c78c3a8c182e02f064448fa3933b772b92e8288ce5d3bf59dca4d412b93b3b1b
+roteiro sha256: 503b2637bc4e64cd71c2efdff68e8539c49a7154ee1d4110552decb97dc26295
+binario microbench_g16 sha256: 82125729a7c65e215c40dc2fd8d6a39594d3718db819a55003a963afa0c58c1d
+I7 groot: <dir>/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf 20230129536 bytes sha256 7e414a5e4dbb5aa3074a69b36104b2c8cdc188432527956a6ed9c916906a1882
+PREFLIGHT OK (nao usou GPU)
+FIM (interrompida) rc=0
