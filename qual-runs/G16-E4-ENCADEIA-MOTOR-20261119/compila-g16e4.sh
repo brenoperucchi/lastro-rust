@@ -29,7 +29,7 @@ exige() {  # $1 = rotulo, $2 = testes que "running" anuncia, $3 = testes que pas
   [ -z "$extra" ] || printf '%s\n' "$out" | grep -q "^$extra" || { echo "FALHA: $rot sem a linha '$extra' (nao lance a janela)"; exit 4; }
 }
 exige "testes do despacho" 7 7 "" --lib gemv_despacho
-exige "testes do rascunho (chave, contagem, copias)" 7 7 "" --lib rascunho_fixo
+exige "testes do rascunho (chave, contagem, copias)" 7 7 "" --lib rascunho_fixo::tests
 exige "testes do agrupamento (chave, plano, tabela, contadores)" 13 13 "" --lib experts_grade
 exige "testes do moe_gpu" 5 5 "" --lib moe_gpu::tests
 exige "testes da copia paralela (chave, fios, faixas, pool)" 10 10 "" --lib cache_copia
