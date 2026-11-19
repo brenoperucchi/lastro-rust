@@ -513,7 +513,7 @@ def perfil_valido(pasta, ident):
     kv = le_chave_valor(os.path.join(pasta, "validade-g15.txt"))
     if kv is None:
         return False, "validade-g15.txt ausente ou malformada"
-    esp_ch = "/".join(CHAVES[braco])
+    esp_ch = "/".join(CHAVES[braco][:6])   # a validade registra as 6 chaves de ambiente (sem experts_grade_explicita, que so existe na tabela)
     chv = kv.get("chaves_efetivas" if braco == "principal" else "chaves_controle")
     if chv != esp_ch:
         return False, "chaves efetivas do braco %s registradas na validade ('%s') diferem de %s" % (braco, chv if chv is not None else "ausente", esp_ch)
@@ -728,7 +728,7 @@ def fixture(pasta, ident, T=None, K=600.0, est=500.0, lanc=100.0, sobe=50.0, P=1
     open(pref + ".resumo.tsv", "w").write(r)
 
 
-def valida(pasta, vered=None, chaves_efetivas="/".join(CHAVES["principal"]), chaves_controle="/".join(CHAVES["controle"]), ruim=None, ids=PERFIS + CONTROLES):
+def valida(pasta, vered=None, chaves_efetivas="/".join(CHAVES["principal"][:6]), chaves_controle="/".join(CHAVES["controle"][:6]), ruim=None, ids=PERFIS + CONTROLES):
     vered = vered or {}
     linhas = ["G15-VALIDADE v1", "estado=VALIDA", "rc=0", "chaves_efetivas=" + chaves_efetivas, "chaves_controle=" + chaves_controle]
     for i in PERFIS + CONTROLES:
@@ -835,7 +835,7 @@ def autoteste():
     def cena(**kw):
         with tempfile.TemporaryDirectory() as tmp:
             pasta = os.path.join(tmp, "r")
-            ve = kw.pop("vered", None); ce = kw.pop("chaves_efetivas", "/".join(CHAVES["principal"])); cc = kw.pop("chaves_controle", "/".join(CHAVES["controle"])); ruim = kw.pop("ruim", None); alt = kw.pop("alt", {})
+            ve = kw.pop("vered", None); ce = kw.pop("chaves_efetivas", "/".join(CHAVES["principal"][:6])); cc = kw.pop("chaves_controle", "/".join(CHAVES["controle"][:6])); ruim = kw.pop("ruim", None); alt = kw.pop("alt", {})
             for i in IDS:
                 fixture(pasta, i, **dict(kw, **alt.get(i, {})))
             valida(pasta, ve, ce, cc, ruim)

@@ -247,6 +247,7 @@ roda analisador-ops-sem-conferir analisa-g15.py 'if any(abs(got[o] - OPS_TOKEN[b
 roda analisador-ops-do-braco-trocado analisa-g15.py 'abs(got[o] - OPS_TOKEN[braco][o]) > 1e-9' 'abs(got[o] - OPS_TOKEN["principal"][o]) > 1e-9' "$A" "AssertionError"
 roda analisador-ops-tolerancia-larga analisa-g15.py 'abs(got[o] - OPS_TOKEN[braco][o]) > 1e-9' 'abs(got[o] - OPS_TOKEN[braco][o]) > 5.0' "$A" "AssertionError"
 roda analisador-ops-sem-pedido-de-parede analisa-g15.py 'return False, "sem pedido de parede"' 'return True, "ok"' "$A" "AssertionError"
+roda analisador-validade-compara-7-chaves analisa-g15.py 'esp_ch = "/".join(CHAVES[braco][:6])' 'esp_ch = "/".join(CHAVES[braco])' "$A" "AssertionError"   # defeito real achado em 19/11 com os dados: a validade registra 6 chaves, nao 7
 }
 
 J_CTRL=1
