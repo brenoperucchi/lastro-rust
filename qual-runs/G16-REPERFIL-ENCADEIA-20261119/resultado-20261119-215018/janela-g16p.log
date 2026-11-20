@@ -1,0 +1,67 @@
+modo: janela; teto 840 s
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: 33b2a54426084afb39f1e341d7bf72233ebaad923298c7adf91a2d28487c6e25
+roteiro sha256: 66d89d91c69df762c7d4a5e77e4c54538f410cb8b776c7e1711d2dda35cebe90
+binario g16p_integra sha256: 21420241f7850debb43dbd4430bdddac2927099409fa2fe9432aa09fb6576286
+binario encadeia_gpu sha256: 47f8621d8f19e0d78e350c2233e6a9e6749ee0aceb27cccf555f2ab46a709ac3
+placa: GPU-<uuid>, NVIDIA GeForce RTX 5090, 12.0, 32607 (MiB)
+limite de potencia (so registrado): 600.00 W
+ocupacao: 0 processo(s) de computacao
+base G16P (memoria usada sem processo de computacao): 14 MiB
+INICIO 21:51:14
+== SEGURANCA (encadeia_gpu, filtro gpu_encadeia_: 4 testes de GPU, incluindo o erro dentro do segmento S3), teto da etapa 300 s
+
+running 4 tests
+test gpu_encadeia_erro_dentro_do_segmento_s3_espera_antes_de_liberar_e_o_reset_recupera ... ok
+test gpu_encadeia_erro_injetado_em_on_deixa_o_cache_sem_lote_e_o_reset_recupera ... ok
+test gpu_encadeia_on_sem_prerequisito_e_erro_explicito ... ok
+test gpu_encadeia_ref_x_on_bit_a_bit ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 14.23s
+
+G16P seguranca: teste rc=0
+I6 seguranca: processo encadeia_gpu apareceu na lista de processos de computacao da placa
+G16P seguranca veredito: OK
+== re-perfil por segmento (LASTRO_ENCADEIA=on, LASTRO_PERFIL_SEG off e on, vias ref, sem e com, teste gpu_g16p_integra), teto da etapa 840 s
+
+running 1 test
+test gpu_g16p_integra ... ORCAMENTO: vram_total=12870221824 kv=1342177280 estado_gdn=65863680 workspace=104146944 folga=1073741824 pouso=268435456 residente=5490602496 sobra_cache=7379619328 base_outros=14680064 ctx=32768
+CARGA: modelo na GPU em 1.0 s, pesos medidos 2636237312 bytes
+CACHE: orcamento 7379619328 bytes, alocado 7643922432 bytes
+PEDIDO 1 (p2 ref, descartado): prefill 53 tokens em 7.54 s = 7.0264 tok/s; decode 16 passos em 0.549 s = 29.1383 tok/s (mediana 30.04 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit None; cópias 15990 (ref 0 paralelo 15990 divididos 15990), misses 5330; rascunho ref 0 fixo 2760; experts() grade 2760
+PEDIDO 2 (p2 sem, descartado): prefill 53 tokens em 1.17 s = 45.1148 tok/s; decode 16 passos em 0.165 s = 97.1763 tok/s (mediana 10.29 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 9750 (ref 0 paralelo 9750 divididos 9750), misses 3250; rascunho ref 0 fixo 2760; experts() grade 2760
+PEDIDO 3 (p2 com, descartado): prefill 53 tokens em 1.16 s = 45.5595 tok/s; decode 16 passos em 0.163 s = 98.0091 tok/s (mediana 10.16 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 9750 (ref 0 paralelo 9750 divididos 9750), misses 3250; rascunho ref 0 fixo 2760; experts() grade 2760
+PEDIDO 4 (p2 sem): prefill 53 tokens em 1.17 s = 45.2886 tok/s; decode 16 passos em 0.164 s = 97.3088 tok/s (mediana 10.26 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 9750 (ref 0 paralelo 9750 divididos 9750), misses 3250; rascunho ref 0 fixo 2760; experts() grade 2760
+PEDIDO 5 (p2 com): prefill 53 tokens em 1.17 s = 45.4125 tok/s; decode 16 passos em 0.164 s = 97.5414 tok/s (mediana 10.25 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 9750 (ref 0 paralelo 9750 divididos 9750), misses 3250; rascunho ref 0 fixo 2760; experts() grade 2760
+PEDIDO 6 (p2 com): prefill 53 tokens em 1.17 s = 45.4705 tok/s; decode 16 passos em 0.164 s = 97.6121 tok/s (mediana 10.23 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 9750 (ref 0 paralelo 9750 divididos 9750), misses 3250; rascunho ref 0 fixo 2760; experts() grade 2760
+PEDIDO 7 (p2 sem): prefill 53 tokens em 1.18 s = 45.0262 tok/s; decode 16 passos em 0.162 s = 98.7069 tok/s (mediana 10.12 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 9750 (ref 0 paralelo 9750 divididos 9750), misses 3250; rascunho ref 0 fixo 2760; experts() grade 2760
+PEDIDO 8 (p4 ref, descartado): prefill 37 tokens em 1.69 s = 21.8476 tok/s; decode 16 passos em 0.308 s = 51.9237 tok/s (mediana 17.03 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit None; cópias 16524 (ref 0 paralelo 16524 divididos 16524), misses 5508; rascunho ref 0 fixo 2120; experts() grade 2120
+PEDIDO 9 (p4 sem, descartado): prefill 37 tokens em 0.99 s = 37.4970 tok/s; decode 16 passos em 0.163 s = 98.3827 tok/s (mediana 10.17 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 9780 (ref 0 paralelo 9780 divididos 9780), misses 3260; rascunho ref 0 fixo 2120; experts() grade 2120
+PEDIDO 10 (p4 com, descartado): prefill 37 tokens em 0.99 s = 37.5370 tok/s; decode 16 passos em 0.162 s = 98.8197 tok/s (mediana 10.08 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 9780 (ref 0 paralelo 9780 divididos 9780), misses 3260; rascunho ref 0 fixo 2120; experts() grade 2120
+PEDIDO 11 (p4 sem): prefill 37 tokens em 0.99 s = 37.5339 tok/s; decode 16 passos em 0.162 s = 98.8636 tok/s (mediana 10.10 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 9780 (ref 0 paralelo 9780 divididos 9780), misses 3260; rascunho ref 0 fixo 2120; experts() grade 2120
+PEDIDO 12 (p4 com): prefill 37 tokens em 0.99 s = 37.5411 tok/s; decode 16 passos em 0.164 s = 97.3744 tok/s (mediana 10.26 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 9780 (ref 0 paralelo 9780 divididos 9780), misses 3260; rascunho ref 0 fixo 2120; experts() grade 2120
+PEDIDO 13 (p4 com): prefill 37 tokens em 1.00 s = 37.0793 tok/s; decode 16 passos em 0.165 s = 97.2028 tok/s (mediana 10.28 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 9780 (ref 0 paralelo 9780 divididos 9780), misses 3260; rascunho ref 0 fixo 2120; experts() grade 2120
+PEDIDO 14 (p4 sem): prefill 37 tokens em 0.99 s = 37.2695 tok/s; decode 16 passos em 0.162 s = 98.9429 tok/s (mediana 10.09 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 9780 (ref 0 paralelo 9780 divididos 9780), misses 3260; rascunho ref 0 fixo 2120; experts() grade 2120
+PEDIDO 15 (p1 ref, descartado): prefill 5 tokens em 0.19 s = 26.6525 tok/s; decode 16 passos em 0.409 s = 39.0894 tok/s (mediana 24.96 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit None; cópias 3750 (ref 0 paralelo 3750 divididos 3750), misses 1250; rascunho ref 0 fixo 840; experts() grade 840
+PEDIDO 16 (p1 sem, descartado): prefill 5 tokens em 0.10 s = 48.5119 tok/s; decode 16 passos em 0.163 s = 98.1885 tok/s (mediana 10.15 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 798 (ref 0 paralelo 798 divididos 798), misses 266; rascunho ref 0 fixo 840; experts() grade 840
+PEDIDO 17 (p1 com, descartado): prefill 5 tokens em 0.10 s = 48.7639 tok/s; decode 16 passos em 0.162 s = 98.7874 tok/s (mediana 10.12 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 798 (ref 0 paralelo 798 divididos 798), misses 266; rascunho ref 0 fixo 840; experts() grade 840
+PEDIDO 18 (p1 sem): prefill 5 tokens em 0.10 s = 48.7668 tok/s; decode 16 passos em 0.162 s = 98.7171 tok/s (mediana 10.13 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 798 (ref 0 paralelo 798 divididos 798), misses 266; rascunho ref 0 fixo 840; experts() grade 840
+PEDIDO 19 (p1 com): prefill 5 tokens em 0.10 s = 48.3905 tok/s; decode 16 passos em 0.162 s = 98.6838 tok/s (mediana 10.14 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 798 (ref 0 paralelo 798 divididos 798), misses 266; rascunho ref 0 fixo 840; experts() grade 840
+PEDIDO 20 (p1 com): prefill 5 tokens em 0.10 s = 48.5324 tok/s; decode 16 passos em 0.162 s = 98.4636 tok/s (mediana 10.14 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 798 (ref 0 paralelo 798 divididos 798), misses 266; rascunho ref 0 fixo 840; experts() grade 840
+PEDIDO 21 (p1 sem): prefill 5 tokens em 0.10 s = 48.7391 tok/s; decode 16 passos em 0.162 s = 98.8964 tok/s (mediana 10.10 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 798 (ref 0 paralelo 798 divididos 798), misses 266; rascunho ref 0 fixo 840; experts() grade 840
+PEDIDO 22 (p3 ref, descartado): prefill 2217 tokens em 102.56 s = 21.6172 tok/s; decode 4 passos em 0.153 s = 26.1025 tok/s (mediana 37.98 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit None; cópias 1139877 (ref 0 paralelo 1139877 divididos 1139877), misses 379959; rascunho ref 0 fixo 88840; experts() grade 88840
+PEDIDO 23 (p3 sem): prefill 2217 tokens em 76.17 s = 29.1050 tok/s; decode 4 passos em 0.041 s = 97.2653 tok/s (mediana 10.30 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 881622 (ref 0 paralelo 881622 divididos 881622), misses 293874; rascunho ref 0 fixo 88840; experts() grade 88840
+PEDIDO 24 (p3 com): prefill 2217 tokens em 76.12 s = 29.1257 tok/s; decode 4 passos em 0.041 s = 98.0582 tok/s (mediana 10.20 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 881622 (ref 0 paralelo 881622 divididos 881622), misses 293874; rascunho ref 0 fixo 88840; experts() grade 88840
+VRAM: base_outros=14680064 u0=544473088 u1=4610850816 u2=12257067008 pico=12257067008 pico_processo=12242386944 sobrecusto_real=554186240 aux_do_modelo=22099456
+CACHE-DIAGNOSTICO: Diagnostico { pools: [DiagPool { classe_bytes_por_item: 3342336, orcamento_do_pool_bytes: 7379619328, slots: 2207, ocupados: 2207, bytes_alocados: 7376535552 }], pouso_slots: 80, pouso_ocupados: 0, lotes_abertos: 0, pinos: 0 }
+REF-HASHES-IGUAIS: true (relato: bit a bit entre os pedidos ref de cada prompt)
+REF-IDS-IGUAIS: true (relato)
+VEREDITO: PASSA (4 prompts nas vias ref, sem e com na mesma execução; VRAM dentro do orçamento, logits dentro do limite D, saída de sem e com bit a bit igual à do ref, contadores do cronômetro conferidos; ranking decidido pelo analisador)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 19 filtered out; finished in 284.15s
+
+G16P: teste rc=0
+I6 G16P: processo g16p_integra apareceu na lista de processos de computacao da placa
+G16P veredito: VALIDO
+FIM 21:56:14 (300 s desde o inicio) rc=0

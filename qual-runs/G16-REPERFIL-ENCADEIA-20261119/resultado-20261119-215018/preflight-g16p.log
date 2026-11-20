@@ -1,0 +1,9 @@
+modo: preflight; teto 840 s
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: 33b2a54426084afb39f1e341d7bf72233ebaad923298c7adf91a2d28487c6e25
+roteiro sha256: 66d89d91c69df762c7d4a5e77e4c54538f410cb8b776c7e1711d2dda35cebe90
+binario g16p_integra sha256: 21420241f7850debb43dbd4430bdddac2927099409fa2fe9432aa09fb6576286
+binario encadeia_gpu sha256: 47f8621d8f19e0d78e350c2233e6a9e6749ee0aceb27cccf555f2ab46a709ac3
+I7 groot: <dir>/GrootTeam_Groot-19B-A3B-261023-Q8_0.gguf 20230129536 bytes sha256 7e414a5e4dbb5aa3074a69b36104b2c8cdc188432527956a6ed9c916906a1882
+PREFLIGHT OK (nao usou GPU)
+FIM (interrompida) rc=0

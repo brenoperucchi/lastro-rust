@@ -1,0 +1,17 @@
+  overhead da medicao com/sem - 1 (decode): p2 0.46%, p4 1.72%, p1 0.21% (limite 3.0%); ms/passo sem p2 10.192, p4 10.095, p1 10.119, com p2 10.239, p4 10.269, p1 10.140
+  parcela nao atribuida (parede do passo menos soma dos trechos): p2 0.01%, p4 0.01%, p1 0.01%, p3 0.01% (limite 15% em p2, p4 e p1; p3 so relato)
+  ranking em p2 e p4 (medidas com; parede do passo 10.264 ms/token, 64 passos; parcela = fracao da parede do passo):
+    1. s3_kernels: 31.83% = 3.266 ms/token (ganho teorico se eliminado: 1.467x) | unidade candidata: fusao H3 e/ou grafo H2 dos kernels do S3 (experts, shared, soma)
+    2. mixer_gdn: 24.43% = 2.507 ms/token (ganho teorico se eliminado: 1.323x) | unidade candidata: fusao H3 dos kernels do S1 do GDN
+    3. atencao: 20.31% = 2.084 ms/token (ganho teorico se eliminado: 1.255x) | unidade candidata: 4b: le_att_porta (corta as descidas inuteis da atencao, 24 para 19 esperas por camada) e fusao das projecoes q/k/v
+    4. roteador_topk: 9.88% = 1.014 ms/token (ganho teorico se eliminado: 1.110x) | unidade candidata: top-k e softmax na GPU junto do roteador (corta a descida dos logits do roteador)
+    5. cauda: 7.09% = 0.727 ms/token (ganho teorico se eliminado: 1.076x) | unidade candidata: fusao da norma final com a cabeca / cabeca em grade
+    6. residual_host: 5.70% = 0.585 ms/token (ganho teorico se eliminado: 1.060x) | unidade candidata: soma residual e norma pos-mixer na GPU (corta a descida de xn2 e as somas do host)
+    7. cache_h2d: 0.52% = 0.053 ms/token (ganho teorico se eliminado: 1.005x) | unidade candidata: cache de experts: copias H2D sobrepostas ao S1 e ao roteador (prefetch)
+    fora dos grupos (embedding do host): 0.25%; nao atribuida: 0.01%
+  por segmento (ms/token e ms por camada do tipo): gdn/mixer_fim 2.507 ms/token 0.0836 ms/camada; gdn/s3 2.446 ms/token 0.0815 ms/camada; atn/atn_nucleo 1.033 ms/token 0.1033 ms/camada; atn/s3 0.820 ms/token 0.0820 ms/camada; atn/atn_qkv 0.761 ms/token 0.0761 ms/camada; tok/cauda 0.727 ms/token; gdn/roteador 0.634 ms/token 0.0211 ms/camada; gdn/pos_mixer 0.345 ms/token 0.0115 ms/camada
+  relato p1: s3_kernels 32.2%, mixer_gdn 24.7%, atencao 20.0%
+  relato p3: s3_kernels 31.7%, mixer_gdn 24.6%, atencao 20.8%
+  relato p2: maior grupo s3_kernels (31.8%)
+  relato p4: maior grupo s3_kernels (31.8%)
+DECISAO: VALIDA (ALVO: s3_kernels, 31.83% do passo = 3.266 ms/token; unidade candidata: fusao H3 e/ou grafo H2 dos kernels do S3 (experts, shared, soma); saida bit a bit igual ao ref em todos os pedidos; overhead e nao atribuida dentro do limite)
