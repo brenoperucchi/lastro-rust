@@ -560,6 +560,7 @@ impl MoeGpu {
     /// [`Self::roteia`] com o modo de lançamento ([`Self::logits_l`]).
     pub fn roteia_l(&self, s: &Arc<Stream>, lanc: Lanc, scr: &mut MoeRascunho, xn: &[f32]) -> Result<Roteamento, ErroMoeGpu> {
         let l = self.logits_l(s, lanc, scr, xn)?;
+        crate::perfil_seg::marca(crate::perfil_seg::Seg::Roteador);
         let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::Roteador);
         decide(&l, self.d.n_usados)
     }
@@ -696,6 +697,7 @@ impl MoeGpu {
         let chave = crate::rascunho_fixo::chave().map_err(ErroMoeGpu::Cuda)?;
         crate::rascunho_fixo::conta(chave);
         let rot = self.roteia_l(s, lanc, scr, xn)?;
+        crate::perfil_seg::marca(crate::perfil_seg::Seg::TopK);
         let out = self.bloco_com(s, scr, cache, xn, &rot, fase, geracao, true, lanc)?;
         Ok((rot, out))
     }
@@ -715,6 +717,7 @@ impl MoeGpu {
         }
         let n = self.d.n_embd;
         com_lote(cache, self.camada, &rot.ids, fase, geracao, |lote| {
+            crate::perfil_seg::marca(crate::perfil_seg::Seg::CacheH2d);
             // declarada DEPOIS de tudo que o segmento usa e ANTES do primeiro lançamento: um `?` no meio espera a stream antes de o lote ser liberado
             let mut pend = Pendencia::nova(EsperaStream(s));
             pend.lancou();
@@ -740,6 +743,7 @@ impl MoeGpu {
         unsafe { moe_kernels::moe_soma((&mut scr.out).partition([n]), &scr.acc_a, &scr.shg).generics(vec![n.to_string()]).lanca(s, Lanc::Async, OpPerfil::Kernel).map_err(cuda)? };
         let mut v = crate::rascunho_fixo::baixa_varias(s, &[(&scr.acc_a, n), (&scr.shg, n), (&scr.out, n)]).map_err(ErroMoeGpu::Cuda)?.into_iter();
         pend.esperou();
+        crate::perfil_seg::marca(crate::perfil_seg::Seg::S3);
         match (v.next(), v.next(), v.next()) {
             (Some(moe_out), Some(shexp_gated), Some(ffn_out)) => Ok(SaidasMoe { moe_out, shexp_gated, ffn_out }),
             _ => Err(forma("baixa_varias devolveu menos de três vetores")),

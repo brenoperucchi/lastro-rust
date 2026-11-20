@@ -508,7 +508,9 @@ impl ModeloGpu {
     /// Um token pelas camadas. Um erro aqui inutiliza o modelo (o estado de parte das camadas já andou).
     fn token(&mut self, s: &Arc<Stream>, cache: &mut CacheExperts<DispositivoCuda>, id: u32, fase: Fase, com_logits: bool) -> Result<SaidaToken, ErroModeloGpu> {
         let _perfil_token = crate::perfil_g6::mede(crate::perfil_g6::Op::Token);
+        crate::perfil_seg::inicia(fase == Fase::Decode && com_logits).map_err(forma)?;
         let r = self.token_interno(s, cache, id, fase, com_logits);
+        crate::perfil_seg::termina(r.is_ok());
         if r.is_err() {
             self.inutil = true;
             // SAFETY: só espera a stream; lançamentos pendentes não podem sobreviver a tensores soltos no erro.
@@ -523,6 +525,7 @@ impl ModeloGpu {
         confere_finito("embedding", &embedding)?;
         let mut x = embedding.clone();
         let mut traco = Vec::with_capacity(self.camadas.len());
+        crate::perfil_seg::marca(crate::perfil_seg::Seg::Embedding);
         let falha_apos = self.falha_apos.take();
         for il in 0..self.camadas.len() {
             let geracao = self.geracao;
@@ -536,6 +539,7 @@ impl ModeloGpu {
             x = o.l_out.clone();
             traco.push(TracoCamada { l_out: o.l_out, ids: o.roteamento.ids().to_vec(), probs: o.roteamento.probs().to_vec() });
             drop(_perfil_cpu);
+            crate::perfil_seg::marca(crate::perfil_seg::Seg::HostCamada);
             if falha_apos == Some(il) {
                 return Err(forma(format!("falha injetada depois da camada {il}")));
             }
@@ -598,6 +602,7 @@ impl ModeloGpu {
         let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::LmHead);
         confere_finito("logits", &logits)?;
         drop(_perfil_cpu);
+        crate::perfil_seg::marca(crate::perfil_seg::Seg::Cauda);
         Ok(SaidaToken { embedding, camadas: traco, result_norm: Some(result_norm), logits: Some(logits) })
     }
 }

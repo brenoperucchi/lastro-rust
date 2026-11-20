@@ -1,0 +1,3 @@
+# CRITERIO.md e analisa-g16p.py ainda sem nenhum dado de GPU (re-perfil do decode com LASTRO_ENCADEIA=on, por segmento).
+33b2a54426084afb39f1e341d7bf72233ebaad923298c7adf91a2d28487c6e25  qual-runs/G16-REPERFIL-ENCADEIA-20261119/CRITERIO.md
+09ff6ba108542fd8799222dfd233e0ddd4d6060fdc181353d5df82971fec1c43  qual-runs/G16-REPERFIL-ENCADEIA-20261119/analisa-g16p.py

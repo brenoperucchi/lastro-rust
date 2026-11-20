@@ -668,11 +668,13 @@ impl CamadaGpu {
         let e = self.d.n_embd;
         // a chave `LASTRO_ENCADEIA` é lida UMA vez por passo (aqui) e vira o `Lanc` passado aos segmentos; `ref` devolve `Sync` e nada mais muda
         let lanc = crate::encadeia::lanc_do_passo(|| self.prereq_encadeia()).map_err(forma)?;
+        crate::perfil_seg::tipo(!self.eh_gdn());
         // na camada de atenção (etapa 4a) a norma e as projeções q/k/v ficam esperando a stream: só os kernels internos da atenção são encadeados
         let lanc_mixer = if self.eh_gdn() { lanc } else { Lanc::Sync };
         sobe_em_l(s, &mut scr.x, x, lanc)?;
         self.norma(s, lanc_mixer, scr, &self.attn_norm)?;
         let saida = self.mixer_passo(s, scr, lanc)?;
+        crate::perfil_seg::marca(crate::perfil_seg::Seg::MixerFim);
         let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::Outro);
         confere_finito("saída do mixer", &saida)?;
         let x1 = soma(x, &saida);
@@ -684,12 +686,14 @@ impl CamadaGpu {
         let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::Outro);
         confere_finito("attn_post_norm", &xn2)?;
         drop(_perfil_cpu);
+        crate::perfil_seg::marca(crate::perfil_seg::Seg::PosMixer);
         let (rot, moe) = self.moe.passo_l(s, lanc, &mut scr.moe, cache, &xn2, fase, geracao).map_err(ErroCamadaGpu::Moe)?;
         let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::Outro);
         confere_finito("ffn_out", &moe.ffn_out)?;
         let l_out = soma(&x1, &moe.ffn_out);
         confere_finito("l_out", &l_out)?;
         drop(_perfil_cpu);
+        crate::perfil_seg::marca(crate::perfil_seg::Seg::HostMoe);
         Ok(SaidasCamada { attn_residual: x1, attn_post_norm: xn2, roteamento: rot, moe, l_out })
     }
 
@@ -742,6 +746,7 @@ impl CamadaGpu {
                 confere_finito("q/k/v", &hv)?;
                 drop(perfil_cpu);
                 drop(perfil_proj);
+                crate::perfil_seg::marca(crate::perfil_seg::Seg::AtnQkv);
                 let perfil_nucleo = crate::perfil_g6::escopo(crate::perfil_g6::Comp::AtnNucleo);
                 // SAFETY: contrato de `passo_l`: `ra`, `atn` e os vetores do host vivem até `le_saidas` logo abaixo (descida que espera `s`); nenhum outro acesso ao rascunho
                 // ou ao cache K/V antes disso (`&mut`); mesma stream; em erro `passo_l` já espera a stream e marca a camada inutilizada.
@@ -751,6 +756,7 @@ impl CamadaGpu {
                     return Err(forma(format!("att_porta com {} valores, esperado {qd}", ap.len())));
                 }
                 confere_finito("att_porta", &ap)?;
+                crate::perfil_seg::marca(crate::perfil_seg::Seg::AtnNucleo);
                 drop(perfil_nucleo);
                 let _perfil_proj = crate::perfil_g6::escopo(crate::perfil_g6::Comp::AtnProj);
                 sobe_em(s, t_ap, &ap)?;
