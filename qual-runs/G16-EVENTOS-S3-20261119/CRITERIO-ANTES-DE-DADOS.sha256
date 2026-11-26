@@ -1,0 +1,3 @@
+# CRITERIO.md e analisa-g16s.py ainda sem nenhum dado de GPU (eventos CUDA por kernel no S3 do decode com LASTRO_ENCADEIA=on).
+690af31973486ec993f8669aae31a15b56ee981e8ce2f06f5551565eacbc0b40  qual-runs/G16-EVENTOS-S3-20261119/CRITERIO.md
+673dd49b9ed9fc466ed592729f0d12c2352c703b040fd982b1c2b821e410fb68  qual-runs/G16-EVENTOS-S3-20261119/analisa-g16s.py

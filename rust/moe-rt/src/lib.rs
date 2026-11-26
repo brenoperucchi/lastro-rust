@@ -40,6 +40,7 @@ pub mod npy;
 pub mod orcamento_g4;
 pub mod perfil_bloco;
 pub mod perfil_g6;
+pub mod event_profile;
 pub mod perfil_seg;
 pub mod pool;
 pub mod q8_gpu;

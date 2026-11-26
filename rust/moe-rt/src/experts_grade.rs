@@ -488,10 +488,18 @@ pub unsafe fn lanca_experts(
     let p_dn = plano_gemv(N_EXPERTS_GRADE, l_dn, c_dn, 2 * N_EXPERTS_GRADE, true)?;
     // SAFETY: contrato acima, repassado a cada fase.
     unsafe {
+        crate::event_profile::before(s, crate::event_profile::Stage::ExpGateUp);
         gemv_grade(s, lanc, &p_gu, tab, x, gu)?;
+        crate::event_profile::after(s, crate::event_profile::Stage::ExpGateUp);
+        crate::event_profile::before(s, crate::event_profile::Stage::ExpSilu);
         silu_grade(s, lanc, h, gu, layout.inter)?;
+        crate::event_profile::after(s, crate::event_profile::Stage::ExpSilu);
+        crate::event_profile::before(s, crate::event_profile::Stage::ExpDown);
         gemv_grade(s, lanc, &p_dn, tab, h, dn)?;
+        crate::event_profile::after(s, crate::event_profile::Stage::ExpDown);
+        crate::event_profile::before(s, crate::event_profile::Stage::ExpAcc);
         acc_grade(s, lanc, out, zero, dn, w, layout.hidden)?;
+        crate::event_profile::after(s, crate::event_profile::Stage::ExpAcc);
     }
     Ok(())
 }

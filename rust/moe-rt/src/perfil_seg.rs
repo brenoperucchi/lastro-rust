@@ -488,7 +488,7 @@ mod tests {
 
     /// FNV-1a de 64 bits (sem dependência) do código de produção sem as linhas de instrumentação (linhas que começam em `crate::perfil_seg::`).
     fn hash_sem_marcas(src: &str) -> u64 {
-        let texto = producao(src).lines().filter(|l| !l.trim_start().starts_with("crate::perfil_seg::")).collect::<Vec<_>>().join("\n");
+        let texto = producao(src).lines().filter(|l| !l.trim_start().starts_with("crate::perfil_seg::") && !l.trim_start().starts_with("crate::event_profile::") && !l.trim_start().starts_with("let _release_guard = crate::event_profile::")).collect::<Vec<_>>().join("\n");
         let mut h: u64 = 0xcbf29ce484222325;
         for b in texto.bytes() {
             h ^= u64::from(b);

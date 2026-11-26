@@ -721,7 +721,9 @@ impl MoeGpu {
             // declarada DEPOIS de tudo que o segmento usa e ANTES do primeiro lançamento: um `?` no meio espera a stream antes de o lote ser liberado
             let mut pend = Pendencia::nova(EsperaStream(s));
             pend.lancou();
+            let _release_guard = crate::event_profile::release_guard();
             let r = self.segmento_experts(s, scr, lote, rot, lay, n, &mut pend);
+            crate::event_profile::release();
             // erro: espera a stream (lançamentos pendentes não podem ler o slot depois do `liberar`, que o `com_lote` faz ao sair) e limpa a pendência
             crate::encadeia::fecha_segmento(r, &mut pend)
         })
@@ -729,6 +731,7 @@ impl MoeGpu {
 
     #[allow(clippy::too_many_arguments)]
     fn segmento_experts(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert, n: usize, pend: &mut Pendencia<EsperaStream<'_>>) -> Result<SaidasMoe, ErroMoeGpu> {
+        crate::event_profile::open_layer();
         self.experts(s, scr, lote, rot, lay, Lanc::Async)?;
         // SÓ TESTE: falha injetada com os kernels dos experts PENDENTES lendo os slots do lote aberto (o teste de GPU confere a espera antes do `liberar`)
         if FALHA_SEGMENTO.load(Ordering::SeqCst) && FALHA_SEGMENTO.swap(false, Ordering::SeqCst) {
@@ -738,11 +741,16 @@ impl MoeGpu {
             return Err(forma("falha injetada no segmento S3 (so teste)"));
         }
         self.shared(s, scr, Lanc::Async)?;
+        crate::event_profile::before(s, crate::event_profile::Stage::Sum);
         // SAFETY: `unchecked_accesses`; `out`, `acc_a` e `shg` têm `n_embd` floats (rascunho validado), N = `n_embd` potência de dois; `Async`: os campos vivem no rascunho
         // até a `baixa_varias` abaixo, que espera a stream.
         unsafe { moe_kernels::moe_soma((&mut scr.out).partition([n]), &scr.acc_a, &scr.shg).generics(vec![n.to_string()]).lanca(s, Lanc::Async, OpPerfil::Kernel).map_err(cuda)? };
+        crate::event_profile::after(s, crate::event_profile::Stage::Sum);
+        crate::event_profile::descent_start();
         let mut v = crate::rascunho_fixo::baixa_varias(s, &[(&scr.acc_a, n), (&scr.shg, n), (&scr.out, n)]).map_err(ErroMoeGpu::Cuda)?.into_iter();
+        crate::event_profile::descent_end();
         pend.esperou();
+        crate::event_profile::close_layer();
         crate::perfil_seg::marca(crate::perfil_seg::Seg::S3);
         match (v.next(), v.next(), v.next()) {
             (Some(moe_out), Some(shexp_gated), Some(ffn_out)) => Ok(SaidasMoe { moe_out, shexp_gated, ffn_out }),
@@ -858,13 +866,25 @@ impl MoeGpu {
         // SAFETY: as três matrizes têm exatamente os bytes que `novo` conferiu (`n_ff_shexp x n_embd` e `n_embd x n_ff_shexp` em Q8_0, cabem em
         // 2 GiB) e vivem em `self`; os endereços de `cudaMalloc` são alinhados; x/g/u/h/sh têm as formas do rascunho; espera a stream a cada passo.
         unsafe {
+            crate::event_profile::before(s, crate::event_profile::Stage::ShGate);
             gemv_q8_sel_l(s, lanc, addr(&self.gate_sh), sx, n, &scr.x, &mut scr.sg).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            crate::event_profile::after(s, crate::event_profile::Stage::ShGate);
+            crate::event_profile::before(s, crate::event_profile::Stage::ShUp);
             gemv_q8_sel_l(s, lanc, addr(&self.up_sh), sx, n, &scr.x, &mut scr.su).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            crate::event_profile::after(s, crate::event_profile::Stage::ShUp);
+            crate::event_profile::before(s, crate::event_profile::Stage::ShSilu);
             moe_kernels::moe_silu_mul((&mut scr.sh).partition([sx]), &scr.sg, &scr.su).generics(vec![sx.to_string()]).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
+            crate::event_profile::after(s, crate::event_profile::Stage::ShSilu);
+            crate::event_profile::before(s, crate::event_profile::Stage::ShDown);
             gemv_q8_sel_l(s, lanc, addr(&self.down_sh), n, sx, &scr.sh, &mut scr.shd).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            crate::event_profile::after(s, crate::event_profile::Stage::ShDown);
             // a porta é uma linha só do mesmo produto F32 do roteador (`BM` = 1)
+            crate::event_profile::before(s, crate::event_profile::Stage::ShRouter);
             moe_kernels::moe_router((&mut scr.porta).partition([1]), &self.porta_w, &scr.x).generics(vec!["1".to_string(), ROUTER_BK.to_string(), gen[2].clone()]).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
+            crate::event_profile::after(s, crate::event_profile::Stage::ShRouter);
+            crate::event_profile::before(s, crate::event_profile::Stage::ShRouterMul);
             moe_kernels::moe_porta((&mut scr.shg).partition([n]), &scr.shd, &scr.porta).generics(vec![n.to_string()]).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
+            crate::event_profile::after(s, crate::event_profile::Stage::ShRouterMul);
         }
         Ok(())
     }

@@ -509,8 +509,10 @@ impl ModeloGpu {
     fn token(&mut self, s: &Arc<Stream>, cache: &mut CacheExperts<DispositivoCuda>, id: u32, fase: Fase, com_logits: bool) -> Result<SaidaToken, ErroModeloGpu> {
         let _perfil_token = crate::perfil_g6::mede(crate::perfil_g6::Op::Token);
         crate::perfil_seg::inicia(fase == Fase::Decode && com_logits).map_err(forma)?;
+        crate::event_profile::begin_step(fase == Fase::Decode && com_logits).map_err(forma)?;
         let r = self.token_interno(s, cache, id, fase, com_logits);
         crate::perfil_seg::termina(r.is_ok());
+        crate::event_profile::end_step(r.is_ok());
         if r.is_err() {
             self.inutil = true;
             // SAFETY: só espera a stream; lançamentos pendentes não podem sobreviver a tensores soltos no erro.
