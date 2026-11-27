@@ -1,0 +1,2 @@
+  overhead dos eventos com/sem - 1 (decode): p2 12.26%, p4 12.42%, p1 11.82% (limite 3.0%); ms/passo sem p2 10.090, p4 10.087, p1 10.162, com p2 11.327, p4 11.339, p1 11.363
+DECISAO: SEM PROVA (os proprios eventos custam mais que 3.0% do passo: p2 12.26%; p4 12.42%; p1 11.82%)
