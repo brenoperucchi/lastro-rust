@@ -1,0 +1,6 @@
+G16S-VALIDADE v1
+estado=INVALIDA
+rc=3
+veredito=SEM PROVA
+seguranca=FALHA
+FIM-VALIDADE

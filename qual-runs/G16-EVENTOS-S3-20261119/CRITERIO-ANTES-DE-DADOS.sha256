@@ -1,3 +1,5 @@
-# CRITERIO.md e analisa-g16s.py ainda sem nenhum dado de GPU (eventos CUDA por kernel no S3 do decode com LASTRO_ENCADEIA=on).
-690af31973486ec993f8669aae31a15b56ee981e8ce2f06f5551565eacbc0b40  qual-runs/G16-EVENTOS-S3-20261119/CRITERIO.md
-673dd49b9ed9fc466ed592729f0d12c2352c703b040fd982b1c2b821e410fb68  qual-runs/G16-EVENTOS-S3-20261119/analisa-g16s.py
+# CRITERIO.md e analisa-g16s.py ainda sem nenhum dado de MEDIDA (nenhum pedido real rodou) de GPU (eventos CUDA por kernel no S3 do decode com LASTRO_ENCADEIA=on).
+# Digest HISTORICO usado na janela de 26/11 (resultado-20261126-155928/janela-g16s.log, linha 3): CRITERIO.md 690af31973486ec993f8669aae31a15b56ee981e8ce2f06f5551565eacbc0b40; analisa-g16s.py 673dd49b9ed9fc466ed592729f0d12c2352c703b040fd982b1c2b821e410fb68 (inalterado antes da revisao 301).
+# Os digests ATUAIS abaixo sao a revisao POS-TESTE DE SEGURANCA: o teste de GPU do harness (so o micro-kernel, 1 transicao por camada) deu SEM PROVA na janela de 26/11; o criterio e o analisador foram revistos DEPOIS desse resultado (limite absoluto da asserção 4, regra da folga com piso por transicao, rollback dos construtores), mas ANTES dos 34 pedidos reais, dos quais nenhum rodou. Ver PLANO.md.
+9a021b1f6ef9c81dc20a972b24570226e26f77598a8166004e4337586ea86d2b  qual-runs/G16-EVENTOS-S3-20261119/CRITERIO.md
+d62c36025594eeea7de3c98e6753dde204f394d153112c63ef29eb75c15d3fb0  qual-runs/G16-EVENTOS-S3-20261119/analisa-g16s.py

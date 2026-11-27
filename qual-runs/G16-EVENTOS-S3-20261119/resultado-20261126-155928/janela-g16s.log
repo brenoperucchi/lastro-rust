@@ -1,0 +1,39 @@
+modo: janela; teto 1000 s
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: 690af31973486ec993f8669aae31a15b56ee981e8ce2f06f5551565eacbc0b40
+roteiro sha256: 7370015f79bd222d514bcf126da7aa1e943f37626f25d1250256dc9b0f0d6048
+binario g16s_integra sha256: f2ce306cadac6d006bb0a94dfb987c2cf240f95f4c52e9e6c22835358e85df8e
+binario encadeia_gpu sha256: 1c28dd954309d98f10414242ccad8eeff76275f7c51c3ccb38863db9318a4aaf
+binario g16s_separa_gpu sha256: 525334e838964896ba2c1366ff2f0deda1f816daf5f7d8a99e73120e5b9da0ba
+placa: GPU-<uuid>, NVIDIA GeForce RTX 5090, 12.0, 32607 (MiB)
+limite de potencia (so registrado): 600.00 W
+ocupacao: 0 processo(s) de computacao
+base G16S (memoria usada sem processo de computacao): 14 MiB
+INICIO 16:00:13
+== SEGURANCA (encadeia_gpu, filtro gpu_encadeia_: 4 testes de GPU, incluindo o erro dentro do segmento S3), teto da etapa 300 s
+
+running 4 tests
+test gpu_encadeia_erro_dentro_do_segmento_s3_espera_antes_de_liberar_e_o_reset_recupera ... ok
+test gpu_encadeia_erro_injetado_em_on_deixa_o_cache_sem_lote_e_o_reset_recupera ... ok
+test gpu_encadeia_on_sem_prerequisito_e_erro_explicito ... ok
+test gpu_encadeia_ref_x_on_bit_a_bit ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 15.54s
+
+G16S seguranca: teste rc=0
+I6 seguranca: processo encadeia_gpu apareceu na lista de processos de computacao da placa
+G16S seguranca veredito: OK
+== SEGURANCA (separacao da espera do host: teste gpu_g16s_separates_host_wait_from_pure_gpu_and_queue_lane_has_no_deadlock, harness so de teste, teto da etapa 90 s)
+
+running 1 test
+test gpu_g16s_separates_host_wait_from_pure_gpu_and_queue_lane_has_no_deadlock ... descent/span us per layer: long 400.3/2.5 early 400.2/4.7
+gpu(Sum) us: normal0 1.06 normal50 51.27 queue0 1.06 queue50 1.06
+L us: wait0 0.81 wait50 50.57
+
+thread 'gpu_g16s_separates_host_wait_from_pure_gpu_and_queue_lane_has_no_deadlock' (1669704) panicked at tests/g16s_separa_gpu.rs:139:5:
+queue lane gap above 5% of the span: 110592 of 747744
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+G16S separacao: teste rc=139
+G16S separacao veredito: FALHA
+G16S: a separacao falhou: janela SEM PROVA, as medidas de desempenho nao rodam
+FIM 16:00:31 (18 s desde o inicio) rc=3

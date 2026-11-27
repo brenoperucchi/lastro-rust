@@ -36,7 +36,7 @@ exige "testes do moe_gpu" 5 5 "" --lib moe_gpu::tests
 exige "testes da copia paralela (chave, fios, faixas, pool)" 10 10 "" --lib cache_copia
 exige "testes do encadeia (chave, pre-requisitos, esperas, Pendencia)" 22 22 "" --lib encadeia::tests
 exige "testes do perfil por segmento (chave, contadores, guardas de fonte)" 10 10 "" --lib perfil_seg::tests
-exige "testes dos eventos por kernel (chave, contadores, fila, guardas de fonte)" 23 23 "" --lib event_profile::tests
+exige "testes dos eventos por kernel (chave, contadores, fila, guardas de fonte)" 25 25 "" --lib event_profile::tests
 exige "testes puros do encadeia_gpu" 16 10 "" --test encadeia_gpu
 exige "testes puros do g16s_integra" 20 17 "" --test g16s_integra
 exige "testes do harness de GPU da separacao (o de GPU e ignorado; o de fontes passa)" 2 1 "" --test g16s_separa_gpu

@@ -415,27 +415,144 @@ struct Pool {
 
 impl Drop for Pool {
     fn drop(&mut self) {
-        for &e in &self.ev {
-            // SAFETY: criados por `cuEventCreate` nesta thread; o erro (contexto já destruído, por exemplo) é ignorado.
-            unsafe { cuda_core::sys::cuEventDestroy_v2(e) };
-        }
+        // Deliberately destroys NOTHING (post-window fix, same policy as `cuda-core`, which never destroys its own streams): this destructor runs in a thread-local destructor, AFTER the
+        // session `Device` released the primary context, and destroying events of a released context brings libcuda down (segfault, rc 139). The process is short and the context release reclaims them.
     }
 }
 
 impl Pool {
     fn new(s: &Arc<Stream>) -> Result<Pool, String> {
         s.device().bind_to_thread().map_err(|e| format!("bind_to_thread: {e:?}"))?;
-        let mut p = Pool { ev: Vec::with_capacity(NEV) };
-        for _ in 0..NEV {
-            let mut e: cuda_core::sys::CUevent = std::ptr::null_mut();
-            // SAFETY: `e` é um ponteiro de saída válido; flags 0 = CU_EVENT_DEFAULT (com cronometragem).
-            let r = unsafe { cuda_core::sys::cuEventCreate(&mut e, 0) };
-            if r != cuda_core::sys::cudaError_enum_CUDA_SUCCESS {
-                return Err(format!("cuEventCreate -> CUDA code {}", r as u32));
-            }
-            p.ev.push(e);
+        Ok(Pool { ev: build_pool(&mut RealOps, NEV)? })
+    }
+}
+
+/// The only place where CUDA objects are destroyed or freed: the two ROLLBACK functions below (`rollback_pool`, `rollback_hold`), called from a constructor that failed halfway, with the context
+/// still alive. Nothing is ever destroyed or freed from a `Drop` (see the destructors): those run after the context release.
+trait RawOps {
+    fn alloc_host(&mut self) -> Result<*mut std::os::raw::c_void, String>;
+    fn device_pointer(&mut self, host: *mut std::os::raw::c_void) -> Result<cuda_core::sys::CUdeviceptr, String>;
+    fn create_stream(&mut self) -> Result<cuda_core::sys::CUstream, String>;
+    fn create_event(&mut self) -> Result<cuda_core::sys::CUevent, String>;
+    fn free_host(&mut self, host: *mut std::os::raw::c_void);
+    fn destroy_event(&mut self, e: cuda_core::sys::CUevent);
+}
+
+/// The real CUDA driver calls behind [`RawOps`].
+struct RealOps;
+
+impl RawOps for RealOps {
+    /// Aloca a palavra mapeada. NÃO consulta o atributo da API v1 (obsoleta, desligada por padrão: vale 0 nesta máquina mesmo com a v2 funcionando); o suporte é o sucesso da alocação, do ponteiro e do
+    /// próprio `cuStreamWaitValue32_v2` (um `CUDA_ERROR_NOT_SUPPORTED` conta `queue_failures`). Qualquer falha é erro (a via falha FECHADA).
+    fn alloc_host(&mut self) -> Result<*mut std::os::raw::c_void, String> {
+        let mut p: *mut std::os::raw::c_void = std::ptr::null_mut();
+        // SAFETY: `p` é um ponteiro de saída válido; 4 bytes de memória pinned mapeada no device.
+        let r = unsafe { cuda_core::sys::cuMemHostAlloc(&mut p, 4, cuda_core::sys::CU_MEMHOSTALLOC_DEVICEMAP) };
+        if r != cuda_core::sys::cudaError_enum_CUDA_SUCCESS || p.is_null() {
+            return Err(format!("cuMemHostAlloc -> CUDA code {}", r as u32));
         }
         Ok(p)
+    }
+
+    fn device_pointer(&mut self, host: *mut std::os::raw::c_void) -> Result<cuda_core::sys::CUdeviceptr, String> {
+        let mut d: cuda_core::sys::CUdeviceptr = 0;
+        // SAFETY: `host` acabou de ser alocada com `DEVICEMAP`; `d` é de saída válida.
+        let r = unsafe { cuda_core::sys::cuMemHostGetDevicePointer_v2(&mut d, host, 0) };
+        if r != cuda_core::sys::cudaError_enum_CUDA_SUCCESS || d == 0 {
+            return Err(format!("cuMemHostGetDevicePointer -> CUDA code {}", r as u32));
+        }
+        Ok(d)
+    }
+
+    fn create_stream(&mut self) -> Result<cuda_core::sys::CUstream, String> {
+        let mut st: cuda_core::sys::CUstream = std::ptr::null_mut();
+        // SAFETY: `st` é um ponteiro de saída válido; flag NON_BLOCKING = sem sincronização implícita com a stream 0.
+        let r = unsafe { cuda_core::sys::cuStreamCreate(&mut st, cuda_core::sys::CUstream_flags_enum_CU_STREAM_NON_BLOCKING as _) };
+        if r != cuda_core::sys::cudaError_enum_CUDA_SUCCESS {
+            return Err(format!("cuStreamCreate -> CUDA code {}", r as u32));
+        }
+        Ok(st)
+    }
+
+    fn create_event(&mut self) -> Result<cuda_core::sys::CUevent, String> {
+        let mut e: cuda_core::sys::CUevent = std::ptr::null_mut();
+        // SAFETY: `e` é um ponteiro de saída válido; flags 0 = CU_EVENT_DEFAULT (com cronometragem).
+        let r = unsafe { cuda_core::sys::cuEventCreate(&mut e, 0) };
+        if r != cuda_core::sys::cudaError_enum_CUDA_SUCCESS {
+            return Err(format!("cuEventCreate -> CUDA code {}", r as u32));
+        }
+        Ok(e)
+    }
+
+    fn free_host(&mut self, host: *mut std::os::raw::c_void) {
+        // SAFETY: only reached from a rollback, with the context alive, for memory allocated by `cuMemHostAlloc` and not yet freed.
+        unsafe { cuda_core::sys::cuMemFreeHost(host) };
+    }
+
+    fn destroy_event(&mut self, e: cuda_core::sys::CUevent) {
+        // SAFETY: only reached from a rollback, with the context alive, for an event created by `cuEventCreate` and not yet destroyed.
+        unsafe { cuda_core::sys::cuEventDestroy_v2(e) };
+    }
+}
+
+/// Creates the `n` pool events; if one fails, rolls back (destroys once) the ones already created, so repeated attempts never accumulate handles.
+fn build_pool<O: RawOps>(o: &mut O, n: usize) -> Result<Vec<cuda_core::sys::CUevent>, String> {
+    let mut ev = Vec::with_capacity(n);
+    for _ in 0..n {
+        match o.create_event() {
+            Ok(e) => ev.push(e),
+            Err(m) => {
+                rollback_pool(o, &mut ev);
+                return Err(m);
+            }
+        }
+    }
+    Ok(ev)
+}
+
+/// Rollback of a half-built pool (constructor failure, context alive): destroys each created event exactly once.
+fn rollback_pool<O: RawOps>(o: &mut O, ev: &mut Vec<cuda_core::sys::CUevent>) {
+    for e in ev.drain(..) {
+        o.destroy_event(e);
+    }
+}
+
+/// Builds the hold word step by step: mapped host word, device pointer, mark event, and the control STREAM LAST (so no failure path ever has a stream to destroy: no stream destroy exists in production).
+/// A failure rolls back what was already acquired, once.
+fn build_hold<O: RawOps>(o: &mut O) -> Result<HoldWord, String> {
+    let host = o.alloc_host()?;
+    let dev = match o.device_pointer(host) {
+        Ok(d) => d,
+        Err(m) => {
+            rollback_hold(o, host, std::ptr::null_mut());
+            return Err(m);
+        }
+    };
+    let mark = match o.create_event() {
+        Ok(e) => e,
+        Err(m) => {
+            rollback_hold(o, host, std::ptr::null_mut());
+            return Err(m);
+        }
+    };
+    let ctl = match o.create_stream() {
+        Ok(st) => st,
+        Err(m) => {
+            rollback_hold(o, host, mark);
+            return Err(m);
+        }
+    };
+    Ok(HoldWord { host: host.cast(), dev, ctl, mark })
+}
+
+/// Rollback of a half-built hold word (constructor failure, context alive): destroys the mark event (if created, and never recorded), then frees the host word; each handle exactly once. The control stream is the LAST
+/// acquisition, so when it fails there is nothing of it to return, and a stream is never destroyed.
+fn rollback_hold<O: RawOps>(o: &mut O, host: *mut std::os::raw::c_void, mark: cuda_core::sys::CUevent) {
+    if !mark.is_null() {
+        o.destroy_event(mark);
+    }
+    if !host.is_null() {
+        o.free_host(host);
     }
 }
 
@@ -451,48 +568,18 @@ struct HoldWord {
 
 impl Drop for HoldWord {
     fn drop(&mut self) {
-        // SAFETY: `host` veio de `cuMemHostAlloc`, `ctl` de `cuStreamCreate` e `mark` de `cuEventCreate` nesta thread; o erro (contexto já destruído, por exemplo) é ignorado.
-        unsafe {
-            if !self.mark.is_null() {
-                cuda_core::sys::cuEventDestroy_v2(self.mark);
-            }
-            if !self.ctl.is_null() {
-                cuda_core::sys::cuStreamDestroy_v2(self.ctl);
-            }
-            cuda_core::sys::cuMemFreeHost(self.host.cast());
-        }
+        // Deliberately destroys and frees NOTHING (post-window fix): the control stream, the mark event and the mapped word are leaked on purpose. This destructor runs in a thread-local destructor,
+        // AFTER the session `Device` released the primary context, and destroying or freeing the stream, event or pinned memory of a released context brings libcuda down (segfault,
+        // rc 139), as `cuda-core` documents: it never destroys its own streams, and it records libcuda segfaults on a concurrent stream destroy and on reusing a stream after teardown. The process is short and the context release reclaims them. The host write of 1 that releases the hold is NOT done here: it is done by
+        // `release_hold` and the `ReleaseGuard`, while the mapped word is still alive.
     }
 }
 
 impl HoldWord {
-    /// Aloca a palavra mapeada e obtém o ponteiro do device. NÃO consulta o atributo da API v1 (obsoleta, desligada por padrão: vale 0 nesta máquina mesmo com a v2 funcionando); o suporte é o sucesso da
-    /// alocação, do ponteiro e do próprio `cuStreamWaitValue32_v2` (um `CUDA_ERROR_NOT_SUPPORTED` conta `queue_failures`). Qualquer falha é erro (a via falha FECHADA).
+    /// Builds the word (see [`build_hold`]); any failure is an error (the lane fails CLOSED) and leaves nothing acquired.
     fn new(s: &Arc<Stream>) -> Result<HoldWord, String> {
         s.device().bind_to_thread().map_err(|e| format!("bind_to_thread: {e:?}"))?;
-        let mut p: *mut std::os::raw::c_void = std::ptr::null_mut();
-        // SAFETY: `p` é um ponteiro de saída válido; 4 bytes de memória pinned mapeada no device.
-        let r = unsafe { cuda_core::sys::cuMemHostAlloc(&mut p, 4, cuda_core::sys::CU_MEMHOSTALLOC_DEVICEMAP) };
-        if r != cuda_core::sys::cudaError_enum_CUDA_SUCCESS || p.is_null() {
-            return Err(format!("cuMemHostAlloc -> CUDA code {}", r as u32));
-        }
-        let mut d: cuda_core::sys::CUdeviceptr = 0;
-        // SAFETY: `p` acabou de ser alocada com `DEVICEMAP`; `d` é de saída válida.
-        let r = unsafe { cuda_core::sys::cuMemHostGetDevicePointer_v2(&mut d, p, 0) };
-        let mut ret = HoldWord { host: p.cast(), dev: d, ctl: std::ptr::null_mut(), mark: std::ptr::null_mut() };
-        if r != cuda_core::sys::cudaError_enum_CUDA_SUCCESS || d == 0 {
-            return Err(format!("cuMemHostGetDevicePointer -> CUDA code {}", r as u32));
-        }
-        // SAFETY: `ret.ctl` é um ponteiro de saída válido; flag NON_BLOCKING = sem sincronização implícita com a stream 0.
-        let r = unsafe { cuda_core::sys::cuStreamCreate(&mut ret.ctl, cuda_core::sys::CUstream_flags_enum_CU_STREAM_NON_BLOCKING as _) };
-        if r != cuda_core::sys::cudaError_enum_CUDA_SUCCESS {
-            return Err(format!("cuStreamCreate -> CUDA code {}", r as u32));
-        }
-        // SAFETY: `ret.marca` é um ponteiro de saída válido; flags 0 = com cronometragem.
-        let r = unsafe { cuda_core::sys::cuEventCreate(&mut ret.mark, 0) };
-        if r != cuda_core::sys::cudaError_enum_CUDA_SUCCESS {
-            return Err(format!("cuEventCreate -> CUDA code {}", r as u32));
-        }
-        Ok(ret)
+        build_hold(&mut RealOps)
     }
 
     /// Grava a marca de tempo na stream de CONTROLE (ociosa, sem relação com a stream do S3). Devolve `false` se o comando falhar.
@@ -1206,8 +1293,8 @@ mod tests {
         assert!(body.find("ret.write(0);").unwrap() < body.find("cuStreamWaitValue32_v2(").unwrap());
         assert!(body.contains("ret.dev, 1, cuda_core::sys::CUstreamWaitValue_flags_enum_CU_STREAM_WAIT_VALUE_GEQ"));
         // o suporte é o sucesso da alocação, do ponteiro e da espera v2 (falha fechada); o atributo da API v1 (desligado por padrão, 0 nesta máquina) NÃO é consultado
-        let r = f.find("fn new(s: &Arc<Stream>) -> Result<HoldWord, String>").unwrap();
-        let rc = &f[r..r + f[r..].find("\n    }\n").unwrap()];
+        let r = f.find("impl RawOps for RealOps {").unwrap();
+        let rc = &f[r..r + f[r..].find("\n}\n").unwrap()];
         assert!(!rc.contains("cuDeviceGetAttribute") && !rc.contains("MEM_OPS") && !rc.contains("v == 0") && !rc.contains("cu_device"));
         assert!(rc.contains("cuMemHostAlloc(") && rc.contains("cuMemHostGetDevicePointer_v2(") && rc.matches("return Err(").count() == 4);
         assert!(body.contains("l.queue_failures") || body.contains("queue_failures"));
@@ -1261,13 +1348,39 @@ mod tests {
         assert_eq!(f.matches("cuEventQuery(").count(), 2);
         assert_eq!(f.matches("const MARK_DEADLINE: Duration = Duration::from_millis(50);").count(), 1);
         // as vias sem retenção não ganham comando CUDA: a stream de controle e o evento de liberação nascem SÓ em `HoldWord::novo`, chamado SÓ de `hold` (que sai logo sem a via fila)
+        // no `impl Drop` destroys or frees anything (leaking on purpose: destroying after the context release brings libcuda down)
+        for imp in ["impl Drop for Pool {", "impl Drop for HoldWord {"] {
+            let at = f.find(imp).unwrap();
+            let blk = &f[at..at + f[at..].find("\n}\n").unwrap()];
+            assert!(!blk.contains("Destroy") && !blk.contains("FreeHost") && !blk.contains("unsafe") && !blk.contains("destroy_") && !blk.contains("free_host") && !blk.contains("rollback"), "{imp}: the destructor must not destroy or free CUDA objects");
+            assert!(blk.contains("libcuda") && blk.contains("segfault"), "{imp}: the reason must stay documented");
+        }
+        // destroy/free exist ONLY as the two raw calls of `RealOps` (event destroy, host free), and are reached ONLY from the two named rollback functions
+        for (call, name) in [("cuEventDestroy_v2(", "fn destroy_event("), ("cuMemFreeHost(", "fn free_host(")] {
+            assert_eq!(f.matches(call).count(), 1, "{call}");
+            let at = f.find(call).unwrap();
+            assert!(f[..at].rfind(name).unwrap() > f[..at].rfind("impl RawOps for RealOps {").unwrap() && f[..at].rfind(name).unwrap() + 400 > at, "{call} lives in RealOps::{name}");
+        }
+        assert_eq!(f.matches("cuStreamDestroy").count() + f.matches("destroy_stream").count(), 0, "a stream is never destroyed in production");
+        let bh = &f[f.find("fn build_hold<").unwrap()..f.find("fn rollback_hold<").unwrap()];
+        assert!(bh.find("o.create_event()").unwrap() < bh.find("o.create_stream()").unwrap(), "the stream is the LAST acquisition");
+        for name in ["destroy_event(", "free_host("] {
+            for (at, _) in f.match_indices(&format!(".{name}")) {
+                let fn_start = f[..at].rfind("\nfn ").unwrap();
+                let head = &f[fn_start..fn_start + 40];
+                assert!(head.starts_with("\nfn rollback_pool<") || head.starts_with("\nfn rollback_hold<"), "{name} is only called from a rollback function, found in {head:?}");
+            }
+        }
+        assert_eq!(f.matches("rollback_pool(").count(), 1); // the one call in `build_pool`
+        assert_eq!(f.matches("rollback_hold(").count(), 3); // the three failure exits of `build_hold`
         assert_eq!(f.matches("HoldWord::new(").count(), 1);
         assert!(body.contains("HoldWord::new(s)"));
         assert_eq!(f.matches("cuStreamCreate(").count(), 1);
         assert_eq!(f.matches("cuEventRecord(self.mark").count(), 1);
         assert_eq!(f.matches("cuEventQuery(").count(), 2);
         assert_eq!(f.matches("cuEventQuery(self.mark)").count(), 1);
-        assert_eq!(f.matches("cuEventCreate(&mut ret.mark").count(), 1);
+        assert_eq!(f.matches("cuEventCreate(").count(), 1);
+        assert!(f.contains("let mark = match o.create_event() {"));
         // a conferência de ordem em `close_layer` só acontece para camada retida e compara a marca com o PRIMEIRO evento do S3
         let fe2 = f.find("pub fn close_layer()").unwrap();
         let fc2 = &f[fe2..fe2 + f[fe2..].find("\n}\n").unwrap()];
@@ -1453,6 +1566,130 @@ mod tests {
     }
 
     // ----- guardas de fontes: a instrumentação não mexe em lançamento, ordem, espera nem cópia
+
+    /// A fake driver for the constructors: counts creations and releases of each resource kind, and fails the `fail_at`-th acquisition (1-based, counted over all kinds in call order).
+    #[derive(Default)]
+    struct FakeOps {
+        fail_at: usize,
+        calls: usize,
+        next: usize,
+        live_host: Vec<usize>,
+        live_stream: Vec<usize>,
+        live_event: Vec<usize>,
+        double_release: usize,
+    }
+
+    impl FakeOps {
+        fn failing_at(n: usize) -> FakeOps {
+            FakeOps { fail_at: n, ..Default::default() }
+        }
+        fn step(&mut self) -> Result<usize, String> {
+            self.calls += 1;
+            if self.calls == self.fail_at {
+                return Err(format!("injected failure at acquisition {}", self.calls));
+            }
+            self.next += 1;
+            Ok(self.next * 16)
+        }
+        fn take(v: &mut Vec<usize>, id: usize, double: &mut usize) {
+            match v.iter().position(|&x| x == id) {
+                Some(i) => {
+                    v.remove(i);
+                }
+                None => *double += 1,
+            }
+        }
+        fn nothing_live(&self) -> bool {
+            self.live_host.is_empty() && self.live_stream.is_empty() && self.live_event.is_empty()
+        }
+    }
+
+    impl RawOps for FakeOps {
+        fn alloc_host(&mut self) -> Result<*mut std::os::raw::c_void, String> {
+            let id = self.step()?;
+            self.live_host.push(id);
+            Ok(id as *mut _)
+        }
+        fn device_pointer(&mut self, host: *mut std::os::raw::c_void) -> Result<cuda_core::sys::CUdeviceptr, String> {
+            self.step()?;
+            Ok(host as usize as u64 + 1)
+        }
+        fn create_stream(&mut self) -> Result<cuda_core::sys::CUstream, String> {
+            let id = self.step()?;
+            self.live_stream.push(id);
+            Ok(id as *mut _)
+        }
+        fn create_event(&mut self) -> Result<cuda_core::sys::CUevent, String> {
+            let id = self.step()?;
+            self.live_event.push(id);
+            Ok(id as *mut _)
+        }
+        fn free_host(&mut self, host: *mut std::os::raw::c_void) {
+            let mut d = self.double_release;
+            FakeOps::take(&mut self.live_host, host as usize, &mut d);
+            self.double_release = d;
+        }
+        fn destroy_event(&mut self, e: cuda_core::sys::CUevent) {
+            let mut d = self.double_release;
+            FakeOps::take(&mut self.live_event, e as usize, &mut d);
+            self.double_release = d;
+        }
+    }
+
+    #[test]
+    fn a_pool_that_fails_on_any_event_rolls_back_every_created_event_exactly_once_and_repeated_attempts_do_not_accumulate() {
+        // the failure at each acquisition, including the LAST event of the pool
+        for fail_at in 1..=NEV {
+            let mut o = FakeOps::failing_at(fail_at);
+            let r = build_pool(&mut o, NEV);
+            assert!(r.is_err(), "failure at {fail_at}");
+            assert!(o.live_event.is_empty(), "failure at {fail_at}: every created event was destroyed");
+            assert_eq!(o.double_release, 0, "failure at {fail_at}: nothing destroyed twice");
+            assert_eq!(o.next, fail_at - 1, "failure at {fail_at}: exactly the events before it were created");
+        }
+        // repeated failed attempts (one per mark without a pool) never accumulate live handles
+        let mut o = FakeOps::failing_at(0);
+        for _ in 0..5 {
+            o.calls = 0;
+            o.fail_at = NEV; // the last event fails each time
+            assert!(build_pool(&mut o, NEV).is_err());
+            assert!(o.live_event.is_empty());
+        }
+        assert_eq!(o.double_release, 0);
+        // success: all NEV events stay alive (owned by the pool, leaked on purpose at thread exit)
+        let mut o = FakeOps::failing_at(0);
+        let ev = build_pool(&mut o, NEV).unwrap();
+        assert_eq!((ev.len(), o.live_event.len(), o.double_release), (NEV, NEV, 0));
+    }
+
+    #[test]
+    fn a_hold_word_that_fails_after_the_mapped_allocation_returns_each_acquired_resource_exactly_once() {
+        // acquisitions in order: 1 mapped host word, 2 device pointer, 3 mark event, 4 control stream (LAST: never needs destroying)
+        for fail_at in 1..=4 {
+            let mut o = FakeOps::failing_at(fail_at);
+            assert!(build_hold(&mut o).is_err(), "failure at {fail_at}");
+            assert!(o.nothing_live(), "failure at {fail_at}: host {:?} stream {:?} event {:?} still live", o.live_host, o.live_stream, o.live_event);
+            assert_eq!(o.double_release, 0, "failure at {fail_at}: nothing released twice");
+            // the control stream is the LAST acquisition: when the mark event fails (3) it was never created, and when it fails (4) the event and the word were returned (nothing live)
+            assert_eq!(o.next, fail_at - 1, "failure at {fail_at}: only the acquisitions before it happened");
+        }
+        // repeated failed attempts do not accumulate handles
+        let mut o = FakeOps::failing_at(0);
+        for fail_at in [2, 3, 4, 3, 4, 4] {
+            o.calls = 0;
+            o.fail_at = fail_at;
+            assert!(build_hold(&mut o).is_err());
+            assert!(o.nothing_live());
+        }
+        assert_eq!(o.double_release, 0);
+        // success: exactly one of each stays alive, nothing is released
+        let mut o = FakeOps::failing_at(0);
+        let h = build_hold(&mut o).unwrap();
+        assert_eq!((o.live_host.len(), o.live_stream.len(), o.live_event.len(), o.double_release), (1, 1, 1, 0));
+        assert!(!h.ctl.is_null() && !h.mark.is_null() && !h.host.is_null() && h.dev != 0);
+        // the handles are fake: never let a destructor reach the real driver with them (what the destructors may do is pinned by the source guard, not by running them here)
+        std::mem::forget(h);
+    }
 
     fn production(src: &str) -> &str {
         src.split("#[cfg(test)]\nmod tests").next().unwrap_or("")

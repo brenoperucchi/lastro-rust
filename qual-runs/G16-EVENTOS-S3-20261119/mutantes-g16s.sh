@@ -66,7 +66,7 @@ J="G16S_SEM_COMPILACAO=1 ./test-janela-g16s.sh"
 A="python3 -I analisa-g16s.py autoteste"
 RS="cd ../../rust/moe-rt && CARGO_TARGET_DIR=$CT CARGO_BUILD_JOBS=6 CUDA_VISIBLE_DEVICES= cargo test --release --offline --lib encadeia::tests"   # testes puros do encadeia (22), so no Debian
 RP="${RS%encadeia::tests} perfil_seg::tests"
-RE="${RS%encadeia::tests} event_profile::tests"   # testes puros dos eventos por kernel (23), so no Debian
+RE="${RS%encadeia::tests} event_profile::tests"   # testes puros dos eventos por kernel (25), so no Debian
 RT="${RS%--lib encadeia::tests}--test g16s_separa_gpu"   # testes do harness de GPU da separacao (so o de fontes roda sem GPU)
 lista() {
 roda placa-sem-memoria janela-g16s.sh '[ "${1##*, }" -ge 30000 ]' 'true' "$J" 'FALHA placa mem'
@@ -99,9 +99,9 @@ roda tabelas-evt-sem-contar-linhas janela-g16s.sh '"$p.evt.tsv")" = $((esp * 11)
 roda tabelas-evt-pedido-fora-do-roteiro janela-g16s.sh '$1 > e) {c++} END {print c+0}'"'"' "$p.evt.tsv")" = 0 ] || return 1' '$1 > e) {c++} END {print c+0}'"'"' "$p.evt.tsv")" = 0 ] || true' "$J" 'FALHA tabelas_ok evt 999'
 roda ambiente-herda-perfil-evt janela-g16s.sh '-u LASTRO_EVENT_PROFILE ' '' "$J" 'FALHA janela-g16s nao remove LASTRO_EVENT_PROFILE'
 roda validade-sem-hash-da-tabela-de-eventos janela-g16s.sh '[ -f "$SAIDA/g16s.evt.tsv" ] && echo "evt_sha256=$(sha256sum "$SAIDA/g16s.evt.tsv" | cut -d'"'"' '"'"' -f1)"' 'true' "$J" 'FALHA validade do produtor real ilegivel'
-roda compila-sem-testes-do-perfil-evt compila-g16s.sh 'exige "testes dos eventos por kernel (chave, contadores, fila, guardas de fonte)" 23 23 "" --lib event_profile::tests
+roda compila-sem-testes-do-perfil-evt compila-g16s.sh 'exige "testes dos eventos por kernel (chave, contadores, fila, guardas de fonte)" 25 25 "" --lib event_profile::tests
 ' '' "$J" 'FALHA compila-g16s: etapas'
-roda compila-contagem-perfil-evt-errada compila-g16s.sh 'guardas de fonte)" 23 23' 'guardas de fonte)" 22 23' "$J" 'FALHA compila-g16s: etapas'
+roda compila-contagem-perfil-evt-errada compila-g16s.sh 'guardas de fonte)" 25 25' 'guardas de fonte)" 24 25' "$J" 'FALHA compila-g16s: etapas'
 roda tabelas-sem-pedidos-declarados janela-g16s.sh 'fios:3 pedidos:$esp ' 'fios:3 ' "$J" 'FALHA tabelas_ok sem pedidos'
 roda pedidos-esperados-errado janela-g16s.sh 'npedidos=34' 'npedidos=35' "$J" 'FALHA janela falsa a'
 roda ambiente-herda-perfil-seg janela-g16s.sh '-u LASTRO_PERFIL_SEG ' '' "$J" 'FALHA janela-g16s nao remove LASTRO_PERFIL_SEG'
@@ -513,9 +513,9 @@ roda analisador-fila-folga-max analisa-g16s.py 'QUEUE_GAP_MAX = Fraction(1, 20)'
 roda analisador-gp-kernel-max analisa-g16s.py 'GP_KERNEL_MAX = Fraction(11, 10)' 'GP_KERNEL_MAX = Fraction(12, 10)' "$A" 'assert const == lit and txt in crit, (const, lit, txt)'
 roda analisador-gp-total-max analisa-g16s.py 'GP_TOTAL_MAX = Fraction(21, 20)' 'GP_TOTAL_MAX = Fraction(22, 20)' "$A" 'assert const == lit and txt in crit, (const, lit, txt)'
 roda analisador-tol-gp analisa-g16s.py 'TOL_GP_NS = 500 ' 'TOL_GP_NS = 501 ' "$A" 'assert const == lit and txt in crit, (const, lit, txt)'
-roda analisador-fila-folga-inclusiva analisa-g16s.py 'if Fraction(F) > QUEUE_GAP_MAX * SP:' 'if Fraction(F) >= QUEUE_GAP_MAX * SP:' "$A" 'assert r\.startswith(esperado) and (esperado == "VALIDA" or "folga total" in r), (F_, esperado, r)'
-roda analisador-fila-folga-exclusiva analisa-g16s.py 'if Fraction(F) > QUEUE_GAP_MAX * SP:' 'if Fraction(F) > QUEUE_GAP_MAX * SP + 1:' "$A" 'assert r\.startswith(esperado) and (esperado == "VALIDA" or "folga total" in r), (F_, esperado, r)'
-roda analisador-fila-folga-ignorada analisa-g16s.py 'if Fraction(F) > QUEUE_GAP_MAX * SP:' 'if False:' "$A" 'assert r\.startswith(esperado) and (esperado == "VALIDA" or "folga total" in r), (F_, esperado, r)'
+roda analisador-fila-folga-inclusiva analisa-g16s.py 'if Fraction(F) > gap_limit:' 'if Fraction(F) >= gap_limit:' "$A" 'assert r\.startswith(esperado) and (esperado == "VALIDA" or "total gap" in r), (F_, esperado, r)'
+roda analisador-fila-folga-exclusiva analisa-g16s.py 'if Fraction(F) > gap_limit:' 'if Fraction(F) > gap_limit + 1:' "$A" 'assert r\.startswith(esperado) and (esperado == "VALIDA" or "total gap" in r), (F_, esperado, r)'
+roda analisador-fila-folga-ignorada analisa-g16s.py 'if Fraction(F) > gap_limit:' 'if False:' "$A" 'assert r\.startswith(esperado) and (esperado == "VALIDA" or "total gap" in r), (F_, esperado, r)'
 roda analisador-fila-folga-so-medidos analisa-g16s.py '    for i, (caso, via, _) in enumerate(ROTEIRO, start=1):
         if via != "queue":
             continue
@@ -536,7 +536,7 @@ roda analisador-gp-so-com-os-medidos-da-fila-trocados analisa-g16s.py '        f
             cp += inteiro(pedidos[i]["evt_layers"])' "$A" 'assert r\.startswith(esperado) and (esperado == "VALIDA" or f"kernel {STAGES\[k\]}" in r), (k, dk, esperado, r)'
 roda analisador-valida-fila-nao-chamada analisa-g16s.py '    erro = validate_queue(pedidos, ev)
     if erro:' '    erro = None
-    if erro:' "$A" 'assert r\.startswith(esperado) and (esperado == "VALIDA" or "folga total" in r), (F_, esperado, r)'
+    if erro:' "$A" 'assert r\.startswith(esperado) and (esperado == "VALIDA" or "total gap" in r), (F_, esperado, r)'
 roda analisador-fila-falhas-ignoradas analisa-g16s.py 'if fl["evt_queue_failures"] != 0:' 'if False:' "$A" 'r = cl(cam={(i_, "evt_queue_failures"): 1}); assert r\.startswith("SEM PROVA") and "falhas da retencao" in r, (i_, r)'
 roda analisador-fila-retencao-ignorada analisa-g16s.py 'if (fl["evt_queue_held"], fl["evt_queue_released"]) != (CAMADAS * n, CAMADAS * n):' 'if False:' "$A" 'r = cl(cam={(i_, campo): v}); assert r\.startswith("SEM PROVA") and "retida" in r, (i_, campo, v, r)'
 roda analisador-fila-retidas-nao-conferidas analisa-g16s.py 'if (fl["evt_queue_held"], fl["evt_queue_released"]) != (CAMADAS * n, CAMADAS * n):' 'if (fl["evt_queue_released"],) != (CAMADAS * n,):' "$A" 'r = cl(cam={(i_, campo): v}); assert r\.startswith("SEM PROVA") and "retida" in r, (i_, campo, v, r)'
@@ -571,11 +571,11 @@ roda rust-evt-segura-sem-zerar-a-palavra ../../rust/moe-rt/src/event_profile.rs 
 ' '' "$RE" 'event_profile::tests::the_queue_lane_only_holds_with_an_active_queue_step_once_per_layer_and_open_layer_releases_before_restarting ... FAILED'
 roda rust-evt-wait-valor-errado ../../rust/moe-rt/src/event_profile.rs 'ret.dev, 1, cuda_core' 'ret.dev, 2, cuda_core' "$RE" 'event_profile::tests::the_queue_lane_only_holds_with_an_active_queue_step_once_per_layer_and_open_layer_releases_before_restarting ... FAILED'
 roda rust-evt-wait-flag-errada ../../rust/moe-rt/src/event_profile.rs 'CUstreamWaitValue_flags_enum_CU_STREAM_WAIT_VALUE_GEQ as u32' 'CUstreamWaitValue_flags_enum_CU_STREAM_WAIT_VALUE_EQ as u32' "$RE" 'event_profile::tests::the_queue_lane_only_holds_with_an_active_queue_step_once_per_layer_and_open_layer_releases_before_restarting ... FAILED'
-roda rust-evt-v1-reposto ../../rust/moe-rt/src/event_profile.rs '        s.device().bind_to_thread().map_err(|e| format!("bind_to_thread: {e:?}"))?;
-        let mut p: *mut std::os::raw::c_void = std::ptr::null_mut();' '        s.device().bind_to_thread().map_err(|e| format!("bind_to_thread: {e:?}"))?;
+roda rust-evt-v1-reposto ../../rust/moe-rt/src/event_profile.rs '    fn alloc_host(&mut self) -> Result<*mut std::os::raw::c_void, String> {
+        let mut p: *mut std::os::raw::c_void = std::ptr::null_mut();' '    fn alloc_host(&mut self) -> Result<*mut std::os::raw::c_void, String> {
         let mut v: std::os::raw::c_int = 0;
         // SAFETY: saida valida.
-        let r = unsafe { cuda_core::sys::cuDeviceGetAttribute(&mut v, cuda_core::sys::CUdevice_attribute_enum_CU_DEVICE_ATTRIBUTE_CAN_USE_STREAM_MEM_OPS_V1, s.device().cu_device()) };
+        let r = unsafe { cuda_core::sys::cuDeviceGetAttribute(&mut v, cuda_core::sys::CUdevice_attribute_enum_CU_DEVICE_ATTRIBUTE_CAN_USE_STREAM_MEM_OPS_V1, 0) };
         if r != cuda_core::sys::cudaError_enum_CUDA_SUCCESS || v == 0 {
             return Err(format!("sem suporte {v}"));
         }
@@ -650,7 +650,7 @@ roda janela-sep-sem-sha-no-registro janela-g16s.sh 'registra "binario g16s_separ
 ' "$J" 'FALHA janela falsa: separacao na janela valida'
 roda janela-sep-nome-do-teste janela-g16s.sh 'SEP_TEST=gpu_g16s_separates_host_wait_from_pure_gpu_and_queue_lane_has_no_deadlock;' 'SEP_TEST=gpu_g16s_separa_a_espera;' "$J" 'FALHA janela-g16s.sh: filtro da separacao diferente do teste Rust'
 roda compila-sem-binario-da-separacao compila-g16s.sh 'for alvo in g16s_integra g16s_separa_gpu encadeia_gpu; do' 'for alvo in g16s_integra encadeia_gpu; do' "$J" 'FALHA compila-b: sem a checagem de binario unico'
-roda rust-evt-novo-consulta-device ../../rust/moe-rt/src/event_profile.rs '        if r != cuda_core::sys::cudaError_enum_CUDA_SUCCESS || p.is_null() {' '        if r != cuda_core::sys::cudaError_enum_CUDA_SUCCESS || p.is_null() || s.device().cu_device() == 0 {' "$RE" 'event_profile::tests::the_queue_lane_only_holds_with_an_active_queue_step_once_per_layer_and_open_layer_releases_before_restarting ... FAILED'
+roda rust-evt-novo-consulta-device ../../rust/moe-rt/src/event_profile.rs '        if r != cuda_core::sys::cudaError_enum_CUDA_SUCCESS || p.is_null() {' '        if r != cuda_core::sys::cudaError_enum_CUDA_SUCCESS || p.is_null() || { let cu_device = 0; cu_device == 1 } {' "$RE" 'event_profile::tests::the_queue_lane_only_holds_with_an_active_queue_step_once_per_layer_and_open_layer_releases_before_restarting ... FAILED'
 roda rust-teste-gpu-sem-espera-entre-marcas ../../rust/moe-rt/tests/g16s_separa_gpu.rs '        busy_wait(between_us);
 ' '
 ' "$RT" 'the_gpu_harness_only_uses_the_module_test_api_and_the_wait_comes_between_before_and_launch ... FAILED'
@@ -754,6 +754,122 @@ roda rust-deadline-liberacao-sem-relogio ../../rust/moe-rt/src/event_profile.rs 
 roda rust-teste-gpu-preparacao-sem-mensagem-distinta ../../rust/moe-rt/tests/g16s_separa_gpu.rs 'panic!("PREPARATION FAILURE:' 'panic!("failure:' "$RT" 'the_gpu_harness_only_uses_the_module_test_api_and_the_wait_comes_between_before_and_launch ... FAILED'
 roda janela-deadline-kill-config-sem-validacao janela-g16s.sh '[[ "${LASTRO_KILL_APOS:-10}" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "RECUSADO: LASTRO_KILL_APOS invalid' '[[ "${LASTRO_KILL_APOS:-10}" =~ ^[0-9]{1,4}$ ]] || { echo "RECUSADO: LASTRO_KILL_APOS invalid' "$J" 'FALHA deadline kill config'
 roda janela-deadline-kill-config-sem-valor janela-g16s.sh 'RECUSADO: LASTRO_KILL_APOS invalid '"'"'${LASTRO_KILL_APOS}'"'"' (positive integer up to 9999; 0 would disable the safety KILL)' 'RECUSADO: LASTRO_KILL_APOS invalid (positive integer up to 9999; 0 would disable the safety KILL)' "$J" 'FALHA deadline kill config'
+roda rust-teste-gpu-folga-queue-limite-relaxado ../../rust/moe-rt/tests/g16s_separa_gpu.rs 'assert!(f50.sum_gap_ns() <= 1000 * LAYERS, "queue lane gap above 1000 ns' 'assert!(f50.sum_gap_ns() <= 1_000_000 * LAYERS, "queue lane gap above 1000 ns' "$RT" 'the_gpu_harness_only_uses_the_module_test_api_and_the_wait_comes_between_before_and_launch ... FAILED'
+roda rust-teste-gpu-folga-queue-assertion-removed ../../rust/moe-rt/tests/g16s_separa_gpu.rs 'assert!(f50.sum_gap_ns() <= 1000 * LAYERS, "queue lane gap above 1000 ns' 'assert!(true || f50.sum_gap_ns() <= 1000 * LAYERS, "queue lane gap above 1000 ns' "$RT" 'the_gpu_harness_only_uses_the_module_test_api_and_the_wait_comes_between_before_and_launch ... FAILED'
+roda rust-teste-gpu-folga-queue-volta-a-5-por-cento ../../rust/moe-rt/tests/g16s_separa_gpu.rs 'assert!(f50.sum_gap_ns() <= 1000 * LAYERS, "queue lane gap above 1000 ns' 'assert!(f50.sum_gap_ns() as f64 <= 0.05 * f50.span_ns as f64, "queue lane gap above 1000 ns' "$RT" 'the_gpu_harness_only_uses_the_module_test_api_and_the_wait_comes_between_before_and_launch ... FAILED'
+roda rust-drop-pool-destroys-events ../../rust/moe-rt/src/event_profile.rs 'context release reclaims them.
+    }' 'context release reclaims them.
+        for &e in &self.ev {
+            unsafe { cuda_core::sys::cuEventDestroy_v2(e) };
+        }
+    }' "$RE" 'event_profile::tests::the_queue_lane_only_holds_with_an_active_queue_step_once_per_layer_and_open_layer_releases_before_restarting ... FAILED'
+roda rust-drop-hold-destroys-stream ../../rust/moe-rt/src/event_profile.rs 'while the mapped word is still alive.
+    }' 'while the mapped word is still alive.
+        unsafe { cuda_core::sys::cuStreamDestroy_v2(self.ctl) };
+    }' "$RE" 'event_profile::tests::the_queue_lane_only_holds_with_an_active_queue_step_once_per_layer_and_open_layer_releases_before_restarting ... FAILED'
+roda rust-drop-hold-destroys-event ../../rust/moe-rt/src/event_profile.rs 'while the mapped word is still alive.
+    }' 'while the mapped word is still alive.
+        unsafe { cuda_core::sys::cuEventDestroy_v2(self.mark) };
+    }' "$RE" 'event_profile::tests::the_queue_lane_only_holds_with_an_active_queue_step_once_per_layer_and_open_layer_releases_before_restarting ... FAILED'
+roda rust-drop-hold-frees-host-memory ../../rust/moe-rt/src/event_profile.rs 'while the mapped word is still alive.
+    }' 'while the mapped word is still alive.
+        unsafe { cuda_core::sys::cuMemFreeHost(self.host.cast()) };
+    }' "$RE" 'event_profile::tests::the_queue_lane_only_holds_with_an_active_queue_step_once_per_layer_and_open_layer_releases_before_restarting ... FAILED'
+roda analisador-fila-piso-constante-mais-um analisa-g16s.py 'QUEUE_GAP_FLOOR_NS = 1000 ' 'QUEUE_GAP_FLOOR_NS = 1001 ' "$A" 'assert const == lit and txt in crit, (const, lit, txt)'
+roda analisador-fila-piso-constante-menos-um analisa-g16s.py 'QUEUE_GAP_FLOOR_NS = 1000 ' 'QUEUE_GAP_FLOOR_NS = 999 ' "$A" 'assert const == lit and txt in crit, (const, lit, txt)'
+roda analisador-fila-piso-removido-da-regra analisa-g16s.py 'QUEUE_GAP_MAX * SP + QUEUE_GAP_FLOOR_NS * TRANSITIONS * cam' 'QUEUE_GAP_MAX * SP' "$A" 'assert r\.startswith(esperado) and (esperado == "VALIDA" or "total gap" in r), (F_, esperado, r)'
+roda analisador-fila-piso-operador-menos analisa-g16s.py 'QUEUE_GAP_MAX * SP + QUEUE_GAP_FLOOR_NS * TRANSITIONS * cam' 'QUEUE_GAP_MAX * SP - QUEUE_GAP_FLOOR_NS * TRANSITIONS * cam' "$A" 'assert r0\.startswith("VALIDA (O TEMPO PURO DOS KERNELS DOMINA O S3")'
+roda analisador-fila-transicoes-igual-a-etapas analisa-g16s.py 'TRANSITIONS = NET - 1 ' 'TRANSITIONS = NET ' "$A" 'assert const == lit and txt in crit, (const, lit, txt)'
+roda analisador-fila-transicoes-menos-uma analisa-g16s.py 'TRANSITIONS = NET - 1 ' 'TRANSITIONS = NET - 2 ' "$A" 'assert const == lit and txt in crit, (const, lit, txt)'
+roda analisador-fila-piso-sem-transicoes analisa-g16s.py 'QUEUE_GAP_FLOOR_NS * TRANSITIONS * cam' 'QUEUE_GAP_FLOOR_NS * cam' "$A" 'assert r\.startswith(esperado) and (esperado == "VALIDA" or "total gap" in r), (F_, esperado, r)'
+roda analisador-fila-piso-sem-camadas analisa-g16s.py 'QUEUE_GAP_FLOOR_NS * TRANSITIONS * cam' 'QUEUE_GAP_FLOOR_NS * TRANSITIONS' "$A" 'assert r\.startswith(esperado) and (esperado == "VALIDA" or "total gap" in r), (F_, esperado, r)'
+roda rust-rollback-pool-sem-destruir ../../rust/moe-rt/src/event_profile.rs '    for e in ev.drain(..) {
+        o.destroy_event(e);
+    }' '    for e in ev.drain(..) {
+        let _ = e;
+    }' "$RE" 'event_profile::tests::a_pool_that_fails_on_any_event_rolls_back_every_created_event_exactly_once_and_repeated_attempts_do_not_accumulate ... FAILED'
+roda rust-rollback-pool-destroi-duas-vezes ../../rust/moe-rt/src/event_profile.rs '    for e in ev.drain(..) {
+        o.destroy_event(e);
+    }' '    for e in ev.drain(..) {
+        o.destroy_event(e);
+        o.destroy_event(e);
+    }' "$RE" 'event_profile::tests::a_pool_that_fails_on_any_event_rolls_back_every_created_event_exactly_once_and_repeated_attempts_do_not_accumulate ... FAILED'
+roda rust-build-pool-sem-rollback ../../rust/moe-rt/src/event_profile.rs '                rollback_pool(o, &mut ev);
+                return Err(m);' '                return Err(m);' "$RE" 'event_profile::tests::a_pool_that_fails_on_any_event_rolls_back_every_created_event_exactly_once_and_repeated_attempts_do_not_accumulate ... FAILED'
+roda rust-rollback-hold-sem-liberar-host ../../rust/moe-rt/src/event_profile.rs '    if !host.is_null() {
+        o.free_host(host);
+    }' '    if false {
+        o.free_host(host);
+    }' "$RE" 'event_profile::tests::a_hold_word_that_fails_after_the_mapped_allocation_returns_each_acquired_resource_exactly_once ... FAILED'
+roda rust-rollback-hold-libera-host-duas-vezes ../../rust/moe-rt/src/event_profile.rs '    if !host.is_null() {
+        o.free_host(host);
+    }' '    if !host.is_null() {
+        o.free_host(host);
+        o.free_host(host);
+    }' "$RE" 'event_profile::tests::a_hold_word_that_fails_after_the_mapped_allocation_returns_each_acquired_resource_exactly_once ... FAILED'
+roda rust-drop-hold-chama-o-rollback ../../rust/moe-rt/src/event_profile.rs 'while the mapped word is still alive.
+    }' 'while the mapped word is still alive.
+        rollback_hold(&mut RealOps, self.host.cast(), self.mark);
+    }' "$RE" 'event_profile::tests::the_queue_lane_only_holds_with_an_active_queue_step_once_per_layer_and_open_layer_releases_before_restarting ... FAILED'
+roda rust-drop-pool-chama-o-rollback ../../rust/moe-rt/src/event_profile.rs 'context release reclaims them.
+    }' 'context release reclaims them.
+        rollback_pool(&mut RealOps, &mut self.ev);
+    }' "$RE" 'event_profile::tests::the_queue_lane_only_holds_with_an_active_queue_step_once_per_layer_and_open_layer_releases_before_restarting ... FAILED'
+roda rust-rollback-hold-sem-destruir-evento ../../rust/moe-rt/src/event_profile.rs '    if !mark.is_null() {
+        o.destroy_event(mark);
+    }' '    if false {
+        o.destroy_event(mark);
+    }' "$RE" 'event_profile::tests::a_hold_word_that_fails_after_the_mapped_allocation_returns_each_acquired_resource_exactly_once ... FAILED'
+roda rust-rollback-hold-destroi-evento-duas-vezes ../../rust/moe-rt/src/event_profile.rs '    if !mark.is_null() {
+        o.destroy_event(mark);
+    }' '    if !mark.is_null() {
+        o.destroy_event(mark);
+        o.destroy_event(mark);
+    }' "$RE" 'event_profile::tests::a_hold_word_that_fails_after_the_mapped_allocation_returns_each_acquired_resource_exactly_once ... FAILED'
+roda rust-build-hold-perde-o-evento-na-falha-da-stream ../../rust/moe-rt/src/event_profile.rs '            rollback_hold(o, host, mark);' '            rollback_hold(o, host, std::ptr::null_mut());' "$RE" 'event_profile::tests::a_hold_word_that_fails_after_the_mapped_allocation_returns_each_acquired_resource_exactly_once ... FAILED'
+roda rust-build-hold-sem-rollback-na-falha-da-stream ../../rust/moe-rt/src/event_profile.rs '            rollback_hold(o, host, mark);
+            return Err(m);' '            return Err(m);' "$RE" 'event_profile::tests::a_hold_word_that_fails_after_the_mapped_allocation_returns_each_acquired_resource_exactly_once ... FAILED'
+roda rust-build-hold-sem-rollback-na-falha-do-ponteiro ../../rust/moe-rt/src/event_profile.rs '        Err(m) => {
+            rollback_hold(o, host, std::ptr::null_mut());
+            return Err(m);
+        }
+    };
+    let mark' '        Err(m) => {
+            return Err(m);
+        }
+    };
+    let mark' "$RE" 'event_profile::tests::a_hold_word_that_fails_after_the_mapped_allocation_returns_each_acquired_resource_exactly_once ... FAILED'
+roda rust-build-hold-sem-rollback-na-falha-do-evento ../../rust/moe-rt/src/event_profile.rs '        Err(m) => {
+            rollback_hold(o, host, std::ptr::null_mut());
+            return Err(m);
+        }
+    };
+    let ctl' '        Err(m) => {
+            return Err(m);
+        }
+    };
+    let ctl' "$RE" 'event_profile::tests::a_hold_word_that_fails_after_the_mapped_allocation_returns_each_acquired_resource_exactly_once ... FAILED'
+roda rust-build-hold-stream-criada-antes-do-evento ../../rust/moe-rt/src/event_profile.rs '    let mark = match o.create_event() {' '    let _early_stream = o.create_stream();
+    let mark = match o.create_event() {' "$RE" 'event_profile::tests::a_hold_word_that_fails_after_the_mapped_allocation_returns_each_acquired_resource_exactly_once ... FAILED'
+roda rust-rollback-hold-destroi-a-stream-de-volta ../../rust/moe-rt/src/event_profile.rs '    if !host.is_null() {
+        o.free_host(host);
+    }
+}
+
+/// A palavra' '    if !host.is_null() {
+        o.free_host(host);
+    }
+    unsafe { cuda_core::sys::cuStreamDestroy_v2(std::ptr::null_mut()) };
+}
+
+/// A palavra' "$RE" 'event_profile::tests::the_queue_lane_only_holds_with_an_active_queue_step_once_per_layer_and_open_layer_releases_before_restarting ... FAILED'
+roda rust-destroy-fora-do-rollback ../../rust/moe-rt/src/event_profile.rs '    let mut ev = Vec::with_capacity(n);
+    for _ in 0..n {' '    let mut ev = Vec::with_capacity(n);
+    RealOps.destroy_event(std::ptr::null_mut());
+    for _ in 0..n {' "$RE" 'event_profile::tests::the_queue_lane_only_holds_with_an_active_queue_step_once_per_layer_and_open_layer_releases_before_restarting ... FAILED'
+roda analisador-fila-limite-mostrado-arredondado analisa-g16s.py 'str(gap_limit) if gap_limit.denominator == 1 else f"{gap_limit.numerator}/{gap_limit.denominator} (= {float(gap_limit):.3f})"' 'f"{float(gap_limit):.0f}"' "$A" 'assert f"total gap {F_} ns" in r'
+roda analisador-fila-maior-folga-aceita-arredondada analisa-g16s.py 'max_ok=gap_limit.numerator // gap_limit.denominator' 'max_ok=round(gap_limit)' "$A" 'assert f"total gap {F_} ns" in r'
+roda analisador-fila-maior-folga-aceita-mais-um analisa-g16s.py 'max_ok=gap_limit.numerator // gap_limit.denominator' 'max_ok=gap_limit.numerator // gap_limit.denominator + 1' "$A" 'assert f"total gap {F_} ns" in r'
 }
 J_CTRL=1
 lista_controle() {

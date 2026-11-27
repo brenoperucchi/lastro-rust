@@ -1,0 +1,6 @@
+G16S-VALIDADE v1
+estado=INVALIDA
+rc=2
+veredito=ausente
+seguranca=ausente
+FIM-VALIDADE

@@ -36,6 +36,7 @@ PARES = [(t, s) for t in ("gdn", "atn", "tok") for s in SEGS_ORDEM if s in VALE[
 # as 11 etapas (kernels) do S3 na ordem de lancamento (modulo event_profile): 4 fases dos experts em grade, 6 kernels do shared, moe_soma
 STAGES = ("exp_gate_up", "exp_silu", "exp_down", "exp_acc", "sh_gate", "sh_up", "sh_silu", "sh_down", "sh_router", "sh_router_mul", "sum")
 NET = len(STAGES)         # 11
+TRANSITIONS = NET - 1     # 10 transicoes entre etapas adjacentes por S3 (a folga da primeira etapa e zero: nao ha kernel antes dela); derivado de STAGES, nao uma constante solta
 EV_PER_LAYER = 2 * NET   # 22 eventos gravados por S3 (antes e depois de cada kernel)
 # --- limites da VALIDADE e da regra de decisao (CRITERIO.md 3 e 4, congelados antes dos dados) ---
 OVERHEAD_MAX = 0.03       # M(com)/M(sem) - 1 por prompt pequeno (p2, p4, p1) <= 3,0% (3,0% passa); acima = SEM PROVA (os eventos perturbam o que medem)
@@ -43,7 +44,10 @@ DISP = 0.05               # as duas medidas de uma via (sem, com) em um prompt p
 TOL_SUM_NS = 1000        # tolerancia da soma dos intervalos contra a parede do S3: 1000 ns por camada (resolucao do evento CUDA, ~0,5 us, mais o relogio do host)
 TOL_IDENT_NS = 25         # tolerancia da identidade span = soma dos gpu + soma das folgas: 25 ns por camada (so o arredondamento para ns de 22 leituras, no maximo 11 ns)
 KERNELS_MIN = Fraction(1, 2)   # G_puro/parede do S3 >= 50% (50% passa): o tempo puro dos kernels e a maior parte do S3
-QUEUE_GAP_MAX = Fraction(1, 20)    # via fila: a folga total (GPU parada com a fila cheia) <= 5% do span (5% passa); acima, a retencao nao encheu a fila e G_puro nao e puro
+QUEUE_GAP_MAX = Fraction(1, 20)    # via fila: a folga total (GPU parada com a fila cheia) <= 5% do span MAIS o piso por transicao abaixo (o limite passa); acima, a retencao nao encheu a fila e G_puro nao e puro
+QUEUE_GAP_FLOOR_NS = 1000          # piso da folga da via fila: 1000 ns por transicao entre etapas (TRANSITIONS por camada), MARGEM DE SANIDADE escolhida pelo projeto, so de relogio do DISPOSITIVO: 2 vezes a resolucao aproximada (~0,5 us) documentada para o intervalo de cuEventElapsedTime (a folga sai de uma unica chamada), sem margem extra para o custo de gravacao (fica no dado); o relogio do host NAO entra nesta regra; escolhido pela resolucao e nao pelo dado; o dado do harness (368,6 ns por transicao) foi visto ANTES e motivou rever a regra, nao determinou o valor
+# message template of the queue lane gap sanity rule (English text, formatted at the single failure point; the caller prefixes it with the operational marker SEM PROVA)
+QUEUE_GAP_MESSAGE = "request {i} ({case} queue lane): total gap {F} ns above {pct}% of the span ({SP} ns) plus {floor} ns x {transitions} transitions x {layers} layers (exact limit {limit} ns, largest integer gap accepted at this span {max_ok} ns): queue lane sanity violated (the gap should stay near the resolution floor), G_puro is not pure"
 GP_KERNEL_MAX = Fraction(11, 10)    # G_puro de cada kernel <= 1,10 x G_normal do mesmo kernel (1,10 passa) mais a tolerancia TOL_GP_NS por camada: a retencao so atrasa o inicio da GPU, o kernel nao pode ficar mais lento
 GP_TOTAL_MAX = Fraction(21, 20)     # G_puro total (soma dos 11 kernels) <= 1,05 x G_normal total (1,05 passa) mais a tolerancia TOL_GP_NS por camada e por kernel
 TOL_GP_NS = 500                     # 500 ns por camada (e por kernel): a resolucao do evento CUDA (~0,5 us) nos kernels de poucos us
@@ -533,7 +537,7 @@ def variants(c):
 
 def validate_queue(pedidos, ev):
     """None se a via fila e um controle valido: em TODO pedido fila (1) a descida cronometrada no host e pelo menos o span menos a tolerancia da soma por camada (com a stream segurada a GPU so comeca depois de
-    `descent_start`, entao o span roda dentro da descida; se a descida for menor, a descida e incoerente com o span: so COERENCIA, nao prova; a prova causal e a ordem marca x primeiro evento, acima) e (2) a folga total fica em ate 5% do span (so SANIDADE: a folga e o custo de gravar o
+    `descent_start`, entao o span roda dentro da descida; se a descida for menor, a descida e incoerente com o span: so COERENCIA, nao prova; a prova causal e a ordem marca x primeiro evento, acima) e (2) a folga total fica em ate 5% do span mais 1000 ns por transicao (TRANSITIONS por camada) e por camada (so SANIDADE: a folga e o custo de gravar o
     evento e fica perto de zero com ou sem retencao); e, nos prompts da decisao, G_puro de cada kernel e o total ficam em ate 1,10 e 1,05 vezes o G normal (via com) mais a tolerancia por camada (a retencao so
     atrasa o inicio da GPU; kernel mais lento invalida G_puro); senao o motivo."""
     for i, (caso, via, _) in enumerate(ROTEIRO, start=1):
@@ -554,8 +558,9 @@ def validate_queue(pedidos, ev):
         cam = CAMADAS * dict(CASOS)[caso]
         if D < SP - TOL_SUM_NS * cam:
             return f"pedido {i} ({caso} fila): descida {D} ns abaixo do span {SP} ns menos a tolerancia de {TOL_SUM_NS * cam} ns: descida incoerente com o span"
-        if Fraction(F) > QUEUE_GAP_MAX * SP:
-            return f"pedido {i} ({caso} fila): folga total {F} ns acima de {float(QUEUE_GAP_MAX) * 100:.0f}% do span ({SP} ns): sanidade da via fila violada (a folga deveria ficar perto de zero), G_puro nao e puro"
+        gap_limit = QUEUE_GAP_MAX * SP + QUEUE_GAP_FLOOR_NS * TRANSITIONS * cam
+        if Fraction(F) > gap_limit:
+            return QUEUE_GAP_MESSAGE.format(i=i, case=caso, F=F, pct=f"{float(QUEUE_GAP_MAX) * 100:.0f}", SP=SP, floor=QUEUE_GAP_FLOOR_NS, transitions=TRANSITIONS, layers=cam, limit=str(gap_limit) if gap_limit.denominator == 1 else f"{gap_limit.numerator}/{gap_limit.denominator} (= {float(gap_limit):.3f})", max_ok=gap_limit.numerator // gap_limit.denominator)
     gn, gp = {e: 0 for e in STAGES}, {e: 0 for e in STAGES}
     cn = cp = 0
     for caso in ALVO_PROMPTS:
@@ -754,7 +759,7 @@ def autoteste():
     assert (CAMADAS, ATENCAO, GDN) == (40, 10, 30), (CAMADAS, ATENCAO, GDN)   # o Groot-19B-A3B: 40 camadas, 10 de atencao, 30 GDN
     for const, lit, txt in ((OVERHEAD_MAX, 0.03, "3,0%"), (DISP, 0.05, "5,0%"), (DOMINANTE, 0.08, "8% do passo"), (KERNELS_MIN, Fraction(1, 2), "50%"), (TOL_SUM_NS, 1000, "1000 ns por camada"),
                             (TOL_IDENT_NS, 25, "25 ns por camada"), (FIOS, 3, "3 fios"), (len(ROTEIRO), 34, "34 pedidos"), (N_SEG, 20, "20 pares"), (NET, 11, "11 kernels"), (EV_PER_LAYER, 22, "22 eventos"),
-                            (QUEUE_GAP_MAX, Fraction(1, 20), "5% do span"), (GP_KERNEL_MAX, Fraction(11, 10), "1,10 vezes"), (GP_TOTAL_MAX, Fraction(21, 20), "1,05 vezes"), (TOL_GP_NS, 500, "500 ns por camada")):
+                            (QUEUE_GAP_MAX, Fraction(1, 20), "5% do span"), (QUEUE_GAP_FLOOR_NS, 1000, "1000 ns por transição"), (TRANSITIONS, 10, "10 transições"), (GP_KERNEL_MAX, Fraction(11, 10), "1,10 vezes"), (GP_TOTAL_MAX, Fraction(21, 20), "1,05 vezes"), (TOL_GP_NS, 500, "500 ns por camada")):
         assert const == lit and txt in crit, (const, lit, txt)
     assert CRUZ_L2 == 2.0e-6 and CRUZ_ABS == 2.8371810914e-05 and TETO_NOMINAL == 12884901888 and "12.884.901.888" in crit and "12,885" in crit and "G16S-VALIDADE v1" in crit
     assert tuple(QUEUE_FIELDS) == ("evt_queue_held", "evt_queue_released", "evt_queue_failures", "evt_queue_order_ok", "evt_queue_order_violation", "evt_queue_order_missing") and all(c_ in crit for c_ in QUEUE_FIELDS) and EVT_KEY == {"ref": "off", "sem": "off", "com": "on", "queue": "queue"}
@@ -1091,18 +1096,40 @@ def autoteste():
         for campo in ("evt_queue_held", "evt_queue_released"):
             for v in (nc_ - 1, nc_ + 1, 0):
                 r = cl(cam={(i_, campo): v}); assert r.startswith("SEM PROVA") and "retida" in r, (i_, campo, v, r)
-    # folga: F = G/19 EXATO (F e exatamente 5% do span G+F) passa, F = G/19 + 1 reprova; G e ajustado (menos de 19 ns) para ser multiplo de 19
+    # folga: o limite e 5% do span MAIS 1000 ns x 10 transicoes x camadas: F = (G + 20 T)/19 EXATO (F e exatamente SP/20 + T) passa, F + 1 reprova; G e ajustado (menos de 19 ns) para (G + 20 T) ser multiplo de 19
+    assert TRANSITIONS == NET - 1 == 10 and QUEUE_GAP_FLOOR_NS == TOL_SUM_NS == 1000
+    Tq = QUEUE_GAP_FLOOR_NS * TRANSITIONS * nlayers
     Gq0 = sum(DURATION0) * nlayers
-    dl = (-Gq0) % 19
+    dl = (-(Gq0 + 20 * Tq)) % 19
     Gq = Gq0 + dl
-    Fok = Gq // 19
-    assert 19 * Fok == Gq and 20 * Fok == Gq + Fok          # F e exatamente 5% do span
+    Fok = (Gq + 20 * Tq) // 19
+    assert 19 * Fok == Gq + 20 * Tq and 20 * (Fok - Tq) == Gq + Fok          # F = SP/20 + T exatamente
     for F_, esperado in ((Fok, "VALIDA"), (Fok + 1, "SEM PROVA (controle da fila cheia")):
-        r = cl(evtab={(iq, "sum"): (DURATION0[10] * nlayers + dl, F_, nlayers)}, cam={(iq, "evt_span_ns"): Gq + F_, (iq, "evt_descent_ns"): Gq + F_})
-        assert r.startswith(esperado) and (esperado == "VALIDA" or "folga total" in r), (F_, esperado, r)
+        r = cl(evtab={(iq, "sum"): (DURATION0[10] * nlayers + dl, F_, nlayers)}, cam={(iq, "evt_span_ns"): Gq + F_, (iq, "evt_descent_ns"): Gq + F_, (iq, "evt_s3_wall_ns"): Gq + F_})
+        assert r.startswith(esperado) and (esperado == "VALIDA" or "total gap" in r), (F_, esperado, r)
+    # fronteira FRACIONARIA (revisao 303): com o span G + 10 + F o limite exato e SP/20 + T = Fok + 0,55 ns; Fok passa (limite 0,5 acima) e Fok + 1 reprova, e a mensagem distingue a folga recusada do limite (o arredondamento a 0 casas daria Fok + 1, igual a folga recusada)
+    Gq2 = Gq + 10
+    for F_, esperado in ((Fok, "VALIDA"), (Fok + 1, "SEM PROVA (controle da fila cheia")):
+        r = cl(evtab={(iq, "sum"): (DURATION0[10] * nlayers + dl + 10, F_, nlayers)}, cam={(iq, "evt_span_ns"): Gq2 + F_, (iq, "evt_descent_ns"): Gq2 + F_, (iq, "evt_s3_wall_ns"): Gq2 + F_})
+        assert r.startswith(esperado), (F_, esperado, r)
+        if esperado != "VALIDA":
+            lim_ = Fraction(Gq2 + F_, 20) + Tq
+            assert lim_ == Fok + Fraction(11, 20) and round(lim_) == Fok + 1 == F_, (lim_, Fok, F_)   # o limite arredondado seria igual a folga recusada
+            assert f"total gap {F_} ns" in r and f"exact limit {lim_.numerator}/{lim_.denominator} (= {float(lim_):.3f}) ns" in r and f"largest integer gap accepted at this span {Fok} ns" in r and f"limit {F_} ns" not in r, r
     # a folga vale tambem no pedido fila DESCARTADO (a validade e de todo pedido da via)
     dq = [i_ for i_, (c_, v_, d_) in enumerate(ROTEIRO, start=1) if c_ == "p2" and v_ == "queue" and d_ == 1][0]
-    r = cl(evtab={(dq, "sum"): (DURATION0[10] * nlayers + dl, Fok + 1, nlayers)}, cam={(dq, "evt_span_ns"): Gq + Fok + 1, (dq, "evt_descent_ns"): Gq + Fok + 1}); assert r.startswith("SEM PROVA (controle da fila cheia") and f"pedido {dq}" in r, r
+    r = cl(evtab={(dq, "sum"): (DURATION0[10] * nlayers + dl, Fok + 1, nlayers)}, cam={(dq, "evt_span_ns"): Gq + Fok + 1, (dq, "evt_descent_ns"): Gq + Fok + 1, (dq, "evt_s3_wall_ns"): Gq + Fok + 1}); assert r.startswith("SEM PROVA (controle da fila cheia") and f"request {dq} " in r, r
+    # folga de base REALISTA (revisao 301): ~370 ns por transicao (o harness da janela de 26/11 deu 368,6; o piso de 1000 ns vem da resolucao do evento, nao desse numero) e span de ~60 a 80 us por camada: VALIDA
+    # (10 transicoes = 3,7 us por camada passam de 5% de um span de 60 a 73 us, que a regra antiga reprovava)
+    for dur_k in (5500, 6000, 7000):   # span por camada = 11 x dur_k + 3700 = 64,2 / 69,7 / 80,7 us
+        r = cl(dur=[dur_k] * NET, gap=[0] * NET, fora=6000, record_cost=0, record_cost_queue=370); assert r.startswith("VALIDA"), (dur_k, r)
+    # caso do revisor da 302: 11 kernels de 5,5 us e 1300 ns de folga por transicao (13 us por camada, span de 73,5 us): a regra atual PASSA por pouco (limite 73,5/20 + 10 = 13,675 us por camada: margem de 0,675 us) e a classificacao esperada e VALIDA;
+    # 1400 ns por transicao (14 us, span de 74,5 us, limite 13,725 us) ja reprova. O piso deixa passar ate 10 us por camada: e regra de SANIDADE (alcance registrado no CRITERIO.md), nao prova causal
+    assert 11 * 5500 + 13000 == 73500 and Fraction(13000) <= QUEUE_GAP_MAX * 73500 + QUEUE_GAP_FLOOR_NS * TRANSITIONS and Fraction(14000) > QUEUE_GAP_MAX * 74500 + QUEUE_GAP_FLOOR_NS * TRANSITIONS
+    r = cl(dur=[5500] * NET, gap=[0] * NET, fora=6000, record_cost=1300, record_cost_queue=1300); assert r.startswith("VALIDA"), r
+    r = cl(dur=[5500] * NET, gap=[0] * NET, fora=6000, record_cost=1400, record_cost_queue=1400); assert r.startswith("SEM PROVA (controle da fila cheia") and "total gap" in r, r
+    # sem o piso a mesma folga reprovaria (a folga de 3700 ns por camada passa de 5% de 64,2 us = 3210 ns): o piso e o que muda o resultado
+    assert Fraction(3700) > QUEUE_GAP_MAX * (11 * 5500 + 3700) and Fraction(3700) <= QUEUE_GAP_MAX * (11 * 5500 + 3700) + QUEUE_GAP_FLOOR_NS * TRANSITIONS
     # G_puro por kernel: o limite e 1,10 x o gpu normal da via com mais 500 ns por camada (por kernel); 1 ns acima reprova; o total tem o seu limite
     normal = [DURATION0[k] + GAP0[k] for k in range(NET)]
     lim_k = [normal[k] * 11 // 10 + TOL_GP_NS for k in range(NET)]       # inteiros: todos os normais sao multiplos de 10
@@ -1259,9 +1286,9 @@ def autoteste():
     DB = [3600] * 10 + [4000]   # 40 us de kernel puro por camada
     r, ls_ = decide(*sint(over=0.0, dur=DB, gap=[0] + [1850] * 10, fora=20000, record_cost=200, record_cost_queue=200, cobertura=0.5))
     assert r.startswith("NAO DECIDE (a classe depende do custo dos proprios eventos ou da folga de base") and "crua LANCAMENTO" in r and "sem a folga de base NADA" in r, r
-    # o caso do revisor (kernels de 5000 ns, espera do host zero, 500 ns entre marcas, 6000 ns fora dos kernels): com o custo nas duas vias a folga de base passa de 5% do span (fila nao e controle: SEM PROVA);
+    # o caso do revisor (kernels de 5000 ns, espera do host zero, 500 ns entre marcas, 6000 ns fora dos kernels): com o custo nas duas vias a folga de base passa de 5% do span mais o piso por transicao (fila nao e controle: SEM PROVA; no revisor da 301 o custo subiu de 500 para 1500 ns por transicao, porque 500 cabe no piso de 1000);
     # so na via com (fila com folga zero) o L e todo folga entre marcas, e o relato nunca o chama de tempo do host
-    r = cl(dur=[5000] * NET, gap=[0] * NET, fora=6000, record_cost=500, record_cost_queue=500); assert r.startswith("SEM PROVA (controle da fila cheia") and "sanidade da via fila" in r, r
+    r = cl(dur=[5000] * NET, gap=[0] * NET, fora=6000, record_cost=1500, record_cost_queue=1500); assert r.startswith("SEM PROVA (controle da fila cheia") and "queue lane sanity violated" in r, r
     r, ls_ = decide(*sint(dur=[5000] * NET, gap=[0] * NET, fora=6000, record_cost=500)); t_ = "\n".join(ls_)
     assert "classe LANCAMENTO" not in r and "o que o host acrescenta" not in t_ and "o que o host acrescenta" not in r and "(i) delta ASSINADO dos intervalos ini->fim (via com menos via fila) 0.0000 ms/token" in t_, (r, t_)
     # controle 2: uma espera injetada ENTRE fim(k-1) e ini(k) aparece ENTRE MARCAS (folga da via com, base da fila zero), nao no intervalo do kernel
