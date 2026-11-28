@@ -1,0 +1,65 @@
+modo: janela (pretest, K=8, 7 pedidos); teto 400 s
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: 7fbf0f7ff0eaad266948806d0e0b473f716f16522d5fab8c285e34e512a3b065
+roteiro sha256: 8b24489808d4edbaaeffb15192ae7b79b45de1b7a211212eec83487818a710bb
+binario g16t_integra sha256: 1b2977b2a4cc56c6c4a1da2259a29d53febbf94ce787a5d6742eded7acc6bbab
+binario encadeia_gpu sha256: 893e986b18c065b30cc3a1067a4cd61d7c8225dd75b03f8f51241ce1142dd295
+binario g16t_separa_gpu sha256: 286680a10291474fc96ec66d141bafdaa947270f7421a1e9802f23f52a47e8d2
+placa: GPU-<uuid>, NVIDIA GeForce RTX 5090, 12.0, 32607 (MiB)
+limite de potencia (so registrado): 600.00 W
+ocupacao: 0 processo(s) de computacao
+base G16T (memoria usada sem processo de computacao): 14 MiB
+INICIO 02:50:30
+== SEGURANCA (encadeia_gpu, filtro gpu_encadeia_: 4 testes de GPU, incluindo o erro dentro do segmento S3), teto da etapa 300 s
+
+running 4 tests
+test gpu_encadeia_erro_dentro_do_segmento_s3_espera_antes_de_liberar_e_o_reset_recupera ... ok
+test gpu_encadeia_erro_injetado_em_on_deixa_o_cache_sem_lote_e_o_reset_recupera ... ok
+test gpu_encadeia_on_sem_prerequisito_e_erro_explicito ... ok
+test gpu_encadeia_ref_x_on_bit_a_bit ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 17.29s
+
+G16T seguranca: teste rc=0
+I6 seguranca: processo encadeia_gpu apareceu na lista de processos de computacao da placa
+G16T seguranca veredito: OK
+== SEGURANCA (separacao da espera do host: teste gpu_g16t_separates_host_wait_from_pure_gpu_and_queue_lane_has_no_deadlock, harness so de teste, teto da etapa 90 s)
+
+running 1 test
+test gpu_g16t_separates_host_wait_from_pure_gpu_and_queue_lane_has_no_deadlock ... descent/span us per layer: long 400.3/2.5 early 400.2/4.6
+gpu(Sum) us: normal0 1.06 normal50 51.30 queue0 1.06 queue50 1.06
+L us: wait0 0.73 wait50 50.59
+gap us: normal0 0.37 normal-between50 50.49 queue0 0.36 queue-between50 0.36
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.49s
+
+G16T separacao: teste rc=0
+G16T separacao veredito: OK
+== eventos CUDA por kernel do S3 (LASTRO_ENCADEIA=on, LASTRO_EVENT_PROFILE off, on e queue, vias ref, sem, com e fila, teste gpu_g16t_integra), teto da etapa 400 s
+
+running 1 test
+test gpu_g16t_integra ... MODO: pretest stride 8
+ORCAMENTO: vram_total=12870221824 kv=1342177280 estado_gdn=65863680 workspace=104146944 folga=1073741824 pouso=268435456 residente=5490602496 sobra_cache=7379619328 base_outros=14680064 ctx=32768
+CARGA: modelo na GPU em 1.0 s, pesos medidos 2636237312 bytes
+CACHE: orcamento 7379619328 bytes, alocado 7643922432 bytes
+PEDIDO 1 (p2 ref, descartado): prefill 53 tokens em 9.53 s = 5.5636 tok/s; decode 10 passos em 0.560 s = 17.8597 tok/s (mediana 45.28 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit None; cópias 15270 (ref 0 paralelo 15270 divididos 15270), misses 5090; rascunho ref 0 fixo 2520; experts() grade 2520
+PEDIDO 2 (p2 sem, descartado): prefill 53 tokens em 1.06 s = 50.0981 tok/s; decode 10 passos em 0.101 s = 98.6642 tok/s (mediana 10.13 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 8169 (ref 0 paralelo 8169 divididos 8169), misses 2723; rascunho ref 0 fixo 2520; experts() grade 2520
+PEDIDO 3 (p2 com, descartado): prefill 53 tokens em 1.06 s = 50.0678 tok/s; decode 10 passos em 0.103 s = 97.3995 tok/s (mediana 10.26 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 8169 (ref 0 paralelo 8169 divididos 8169), misses 2723; rascunho ref 0 fixo 2520; experts() grade 2520
+PEDIDO 4 (p2 sem): prefill 53 tokens em 1.06 s = 50.0943 tok/s; decode 10 passos em 0.102 s = 98.4191 tok/s (mediana 10.13 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 8169 (ref 0 paralelo 8169 divididos 8169), misses 2723; rascunho ref 0 fixo 2520; experts() grade 2520
+PEDIDO 5 (p2 com): prefill 53 tokens em 1.06 s = 50.0230 tok/s; decode 10 passos em 0.103 s = 96.9982 tok/s (mediana 10.31 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 8169 (ref 0 paralelo 8169 divididos 8169), misses 2723; rascunho ref 0 fixo 2520; experts() grade 2520
+PEDIDO 6 (p2 com): prefill 53 tokens em 1.06 s = 50.0019 tok/s; decode 10 passos em 0.104 s = 96.5258 tok/s (mediana 10.35 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 8169 (ref 0 paralelo 8169 divididos 8169), misses 2723; rascunho ref 0 fixo 2520; experts() grade 2520
+PEDIDO 7 (p2 sem): prefill 53 tokens em 1.06 s = 50.1350 tok/s; decode 10 passos em 0.101 s = 98.8237 tok/s (mediana 10.12 ms); cruzado L2 0.00e0 abs 0.00e0 div None; bit a bit Some(true); cópias 8169 (ref 0 paralelo 8169 divididos 8169), misses 2723; rascunho ref 0 fixo 2520; experts() grade 2520
+VRAM: base_outros=14680064 u0=544473088 u1=4610850816 u2=12257067008 pico=12257067008 pico_processo=12242386944 sobrecusto_real=554186240 aux_do_modelo=22099456
+CACHE-DIAGNOSTICO: Diagnostico { pools: [DiagPool { classe_bytes_por_item: 3342336, orcamento_do_pool_bytes: 7379619328, slots: 2207, ocupados: 2207, bytes_alocados: 7376535552 }], pouso_slots: 80, pouso_ocupados: 0, lotes_abertos: 0, pinos: 0 }
+REF-HASHES-IGUAIS: true (relato: bit a bit entre os pedidos ref de cada prompt)
+REF-IDS-IGUAIS: true (relato)
+VEREDITO: PASSA (4 prompts nas vias ref, sem e com na mesma execução; VRAM dentro do orçamento, logits dentro do limite D, saída de sem e com bit a bit igual à do ref, contadores dos cronômetros conferidos; decisão pelo analisador)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 22 filtered out; finished in 18.43s
+
+G16T: teste rc=0
+I6 G16T: processo g16t_integra apareceu na lista de processos de computacao da placa
+G16T veredito: VALIDO
+FIM 02:51:09 (39 s desde o inicio) rc=0
