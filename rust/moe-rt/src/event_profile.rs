@@ -28,6 +28,9 @@
 //! - Só vale com `LASTRO_ENCADEIA=on` e só nos passos de DECODE com logits ([`begin_step`]); no caminho `ref`, no `on` sem a chave e no prefill nada é gravado
 //!   (as chamadas saem na primeira leitura de uma variável da thread).
 //! - A chave é lida UMA vez por passo, em `ModeloGpu::token` ([`begin_step`]); nenhum kernel nem camada lê a variável.
+//! - AMOSTRAGEM DE CAMADAS (`LASTRO_EVENT_PROFILE_STRIDE=K`, inteiro de 1 a 64, padrão 1, lida UMA vez por passo, só quando a chave de eventos está ligada; inválida = erro): com K > 1 só as camadas com
+//!   `(índice da camada no passo + índice do passo) % K == 0` registram eventos (o deslocamento ROTATIVO por passo faz todas as camadas serem amostradas por igual ao longo dos passos). Uma camada NÃO amostrada não ganha
+//!   NENHUMA chamada CUDA (nem a retenção da via `queue`, nem a marca, nem evento) e nenhum relógio do host. K = 1 é o comportamento anterior.
 //! - Cada marca de produção fica em UMA linha própria que começa em `crate::event_profile::` (a forma que o teste de hash exige).
 //! - Os 22 eventos (2 por etapa) são criados uma vez por thread e reaproveitados a cada camada: a leitura em [`close_layer`] acontece antes da próxima camada regravar.
 //! - Falha ao criar, gravar ou ler um evento NUNCA derruba o passo: conta em `lost`, e o analisador declara a janela sem prova se `lost != 0`.
@@ -120,6 +123,68 @@ pub fn set_key(c: EventProfileKey) {
     STATE.store(code(c), Ordering::SeqCst);
 }
 
+/// Maior passo de amostragem aceito.
+pub const MAX_STRIDE: u64 = 64;
+/// Camadas do primeiro subconjunto da verificação de representatividade (índice da camada no passo menor que isto; as demais formam o segundo subconjunto). O Groot-19B-A3B tem 40 camadas.
+pub const FIRST_HALF_LAYERS: u64 = 20;
+
+/// Lê o texto do passo de amostragem: só inteiro decimal de 1 a 64, sem sinal, espaço nem zero à esquerda. Qualquer outro texto é erro.
+pub fn parse_stride(text: &str) -> Result<u64, String> {
+    let ok_shape = !text.is_empty() && text.len() <= 2 && text.bytes().all(|b| b.is_ascii_digit()) && !text.starts_with('0');
+    match (ok_shape, text.parse::<u64>()) {
+        (true, Ok(k)) if (1..=MAX_STRIDE).contains(&k) => Ok(k),
+        _ => Err(format!("LASTRO_EVENT_PROFILE_STRIDE invalid '{text}' (use an integer from 1 to {MAX_STRIDE})")),
+    }
+}
+
+/// Passo a partir do valor (opcional) da variável: ausente = 1 (o padrão); presente = [`parse_stride`].
+pub fn stride_from_text(t: Option<&str>) -> Result<u64, String> {
+    match t {
+        None => Ok(1),
+        Some(t) => parse_stride(t),
+    }
+}
+
+/// Estado do passo de amostragem: 0 = ainda não definido (lê o ambiente na primeira chamada); senão o valor vigente.
+static STRIDE_STATE: AtomicU64 = AtomicU64::new(0);
+
+/// Fixa o passo de amostragem no processo (usado só pelo harness; o motor só lê o ambiente). Valor fora de 1 a 64 é recusado.
+pub fn set_stride(k: u64) -> Result<(), String> {
+    if (1..=MAX_STRIDE).contains(&k) {
+        STRIDE_STATE.store(k, Ordering::SeqCst);
+        Ok(())
+    } else {
+        Err(format!("LASTRO_EVENT_PROFILE_STRIDE invalid '{k}' (use an integer from 1 to {MAX_STRIDE})"))
+    }
+}
+
+/// O passo de amostragem vigente: o fixado por [`set_stride`] ou, na primeira chamada sem fixação, `LASTRO_EVENT_PROFILE_STRIDE` (ausente = 1). Inválido = erro.
+pub fn stride() -> Result<u64, String> {
+    let current = STRIDE_STATE.load(Ordering::SeqCst);
+    if current != 0 {
+        return Ok(current);
+    }
+    let initial = match std::env::var("LASTRO_EVENT_PROFILE_STRIDE") {
+        Ok(t) => stride_from_text(Some(&t))?,
+        Err(std::env::VarError::NotPresent) => stride_from_text(None)?,
+        Err(e) => return Err(format!("LASTRO_EVENT_PROFILE_STRIDE unreadable: {e}")),
+    };
+    match STRIDE_STATE.compare_exchange(0, initial, Ordering::SeqCst, Ordering::SeqCst) {
+        Ok(_) => Ok(initial),
+        Err(other) => Ok(other),
+    }
+}
+
+/// Quantas camadas são amostradas em `steps` passos de decode (de índice 0 a `steps - 1`) com `layers` camadas por passo e o passo `stride`.
+pub fn expected_sampled_layers(layers: u64, steps: u64, stride: u64) -> u64 {
+    (0..steps).map(|s| (0..layers).filter(|&l| is_sampled(l, s, stride)).count() as u64).sum()
+}
+
+/// A camada `layer` (índice dentro do passo) do passo `step` (índice do passo de decode no pedido) é amostrada com o passo `stride`? `(layer + step) % stride == 0`.
+pub fn is_sampled(layer: u64, step: u64, stride: u64) -> bool {
+    (layer + step) % stride == 0
+}
+
 fn initial_from_env() -> Result<EventProfileKey, String> {
     match std::env::var("LASTRO_EVENT_PROFILE") {
         Ok(t) => key_from_text(Some(&t)),
@@ -179,6 +244,9 @@ pub struct Counters {
     gap_ns: [AtomicU64; N_STAGES],
     launches: [AtomicU64; N_STAGES],
     layers: AtomicU64,
+    layers_seen: AtomicU64,
+    half_layers: AtomicU64,
+    half_gpu_ns: [AtomicU64; N_STAGES],
     steps: AtomicU64,
     wall_ns: AtomicU64,
     span_ns: AtomicU64,
@@ -203,6 +271,10 @@ pub struct Snapshot {
     /// Camadas (trechos S3) fechadas, passos de decode concluídos sem erro.
     pub layers: u64,
     pub steps: u64,
+    /// Camadas vistas (todas as `open_layer` de passos ativos, amostradas ou não) e, entre as amostradas e fechadas, as do primeiro subconjunto (índice da camada < [`FIRST_HALF_LAYERS`]) com o `gpu` por etapa delas.
+    pub layers_seen: u64,
+    pub half_layers: u64,
+    pub half_gpu_ns: [u64; N_STAGES],
     /// Parede do trecho S3 (host, de `open_layer` até depois da espera), soma dos `span` por camada, parede da descida `baixa_varias` (host).
     pub wall_ns: u64,
     pub span_ns: u64,
@@ -269,6 +341,9 @@ impl Counters {
             gap_ns: [ZERO; N_STAGES],
             launches: [ZERO; N_STAGES],
             layers: ZERO,
+            layers_seen: ZERO,
+            half_layers: ZERO,
+            half_gpu_ns: [ZERO; N_STAGES],
             steps: ZERO,
             wall_ns: ZERO,
             span_ns: ZERO,
@@ -285,16 +360,18 @@ impl Counters {
         }
     }
     pub fn reset(&self) {
-        for c in self.gpu_ns.iter().chain(self.gap_ns.iter()).chain(self.launches.iter()) {
+        for c in self.gpu_ns.iter().chain(self.gap_ns.iter()).chain(self.launches.iter()).chain(self.half_gpu_ns.iter()) {
             c.store(0, Ordering::SeqCst);
         }
-        for c in [&self.layers, &self.steps, &self.wall_ns, &self.span_ns, &self.descent_ns, &self.recorded, &self.resolved, &self.lost, &self.queue_held, &self.queue_released, &self.queue_failures, &self.queue_order_ok, &self.queue_order_violation, &self.queue_order_missing] {
+        for c in [&self.layers, &self.layers_seen, &self.half_layers, &self.steps, &self.wall_ns, &self.span_ns, &self.descent_ns, &self.recorded, &self.resolved, &self.lost, &self.queue_held, &self.queue_released, &self.queue_failures, &self.queue_order_ok, &self.queue_order_violation, &self.queue_order_missing] {
             c.store(0, Ordering::SeqCst);
         }
     }
     pub fn snapshot(&self) -> Snapshot {
         let mut f = Snapshot {
             layers: self.layers.load(Ordering::SeqCst),
+            layers_seen: self.layers_seen.load(Ordering::SeqCst),
+            half_layers: self.half_layers.load(Ordering::SeqCst),
             steps: self.steps.load(Ordering::SeqCst),
             wall_ns: self.wall_ns.load(Ordering::SeqCst),
             span_ns: self.span_ns.load(Ordering::SeqCst),
@@ -314,6 +391,7 @@ impl Counters {
             f.gpu_ns[e] = self.gpu_ns[e].load(Ordering::SeqCst);
             f.gap_ns[e] = self.gap_ns[e].load(Ordering::SeqCst);
             f.launches[e] = self.launches[e].load(Ordering::SeqCst);
+            f.half_gpu_ns[e] = self.half_gpu_ns[e].load(Ordering::SeqCst);
         }
         f
     }
@@ -331,7 +409,8 @@ impl Counters {
     /// Fecha UMA camada: `reg[slot]` diz quais dos 22 eventos foram gravados (`2 e` = antes da etapa `e`, `2 e + 1` = depois); `el(a, b)` devolve o tempo em ms de `a` até `b`
     /// (um evento resolvido). Soma o `gpu` e a `folga` de cada etapa completa, o `span` (primeiro antes até último depois), a parede do trecho e a da descida. Nenhum erro aborta:
     /// o que não se leu vira `lost`.
-    pub fn close_layer_with(&self, reg: &[bool; NEV], wall_ns: u64, descent_ns: u64, el: &mut dyn FnMut(usize, usize) -> Result<f32, ()>) {
+    pub fn close_layer_with(&self, reg: &[bool; NEV], wall_ns: u64, descent_ns: u64, el: &mut dyn FnMut(usize, usize) -> Result<f32, ()>) -> [u64; N_STAGES] {
+        let mut layer_gpu = [0u64; N_STAGES];
         let mut previous_end: Option<usize> = None;
         let mut first_start: Option<usize> = None;
         for e in 0..N_STAGES {
@@ -343,6 +422,7 @@ impl Counters {
                     match el(i, f).ok().and_then(ns_from_ms) {
                         Some(ns) => {
                             self.gpu_ns[e].fetch_add(ns, Ordering::SeqCst);
+                            layer_gpu[e] = ns;
                             self.launches[e].fetch_add(1, Ordering::SeqCst);
                             self.resolved.fetch_add(2, Ordering::SeqCst);
                             if let Some(p) = previous_end {
@@ -376,6 +456,14 @@ impl Counters {
         self.layers.fetch_add(1, Ordering::SeqCst);
         self.wall_ns.fetch_add(wall_ns, Ordering::SeqCst);
         self.descent_ns.fetch_add(descent_ns, Ordering::SeqCst);
+        layer_gpu
+    }
+    /// Soma o `gpu` por etapa de UMA camada fechada no subconjunto do primeiro meio das camadas (verificação de representatividade).
+    pub fn add_first_half(&self, layer_gpu: &[u64; N_STAGES]) {
+        self.half_layers.fetch_add(1, Ordering::SeqCst);
+        for (e, ns) in layer_gpu.iter().enumerate() {
+            self.half_gpu_ns[e].fetch_add(*ns, Ordering::SeqCst);
+        }
     }
 }
 
@@ -400,11 +488,17 @@ struct Local {
     t_open: Option<Instant>,
     t_descent: Option<Instant>,
     descent_ns: u64,
+    /// Amostragem: passo de amostragem do passo, índice do passo no pedido, próximo índice de camada, a camada atual é amostrada (grava eventos) e está no primeiro subconjunto.
+    stride: u64,
+    step_idx: u64,
+    next_layer: u64,
+    sampled: bool,
+    first_half: bool,
 }
 
 impl Local {
     const fn new() -> Self {
-        Local { active: false, queue: false, tried: false, held: false, held_in_layer: false, mark_recorded: false, reg: [false; NEV], t_open: None, t_descent: None, descent_ns: 0 }
+        Local { active: false, queue: false, tried: false, held: false, held_in_layer: false, mark_recorded: false, reg: [false; NEV], t_open: None, t_descent: None, descent_ns: 0, stride: 1, step_idx: 0, next_layer: 0, sampled: true, first_half: false }
     }
 }
 
@@ -747,16 +841,20 @@ pub fn take() -> Snapshot {
 /// Início de um passo do modelo (UMA leitura da chave por passo, em `ModeloGpu::token`). `decode_with_logits` = passo de decode com logits. Liga só com a chave `on`,
 /// `LASTRO_ENCADEIA=on` e decode com logits; senão fica desligado. Chave inválida (qualquer das duas) num passo de decode é erro.
 pub fn begin_step(decode_with_logits: bool) -> Result<(), String> {
-    let (active, queue) = if decode_with_logits {
+    let (active, queue, stride_now) = if decode_with_logits {
         let k = key()?;
-        (enabled(decode_with_logits, k, crate::encadeia::chave()? == crate::encadeia::ChaveEncadeia::On), k == EventProfileKey::Queue)
+        let on = enabled(decode_with_logits, k, crate::encadeia::chave()? == crate::encadeia::ChaveEncadeia::On);
+        // o passo de amostragem só é lido (e só pode dar erro) com a chave de eventos ligada: sem ela nada muda
+        (on, k == EventProfileKey::Queue, if on { stride()? } else { 1 })
     } else {
-        (false, false)
+        (false, false, 1)
     };
+    // o índice do passo de decode no pedido = passos já concluídos desde o último `reset` (rotaciona a amostragem)
+    let step_idx = GLOBAL.steps.load(Ordering::SeqCst);
     LOCAL.with(|l| {
         let mut l = l.borrow_mut();
         release_hold(&mut l, &GLOBAL, false);
-        *l = Local { active, queue: active && queue, ..Local::new() };
+        *l = Local { active, queue: active && queue, stride: stride_now, step_idx, ..Local::new() };
     });
     Ok(())
 }
@@ -788,13 +886,19 @@ fn end_step_with(g: &Counters, ok: bool) {
 
 /// Abre o trecho S3 de uma camada (parede do host). Sem passo ativo não faz nada.
 pub fn open_layer() {
-    LOCAL.with(|l| {
-        let mut l = l.borrow_mut();
-        if l.active {
-            release_hold(&mut l, &GLOBAL, false);
-            *l = Local { active: true, queue: l.queue, t_open: Some(Instant::now()), ..Local::new() };
-        }
-    });
+    LOCAL.with(|l| open_layer_with(&mut l.borrow_mut(), &GLOBAL));
+}
+
+/// O corpo de [`open_layer`] sobre um estado e contadores dados (testável sem GPU). A camada é amostrada se `(índice da camada + índice do passo) % passo == 0`; a NÃO amostrada fica sem `t_open`
+/// (nenhum evento, retenção, marca nem relógio do host: `record` e `close_layer` saem logo e `descent_start`/`descent_end` não fazem nada).
+fn open_layer_with(l: &mut Local, g: &Counters) {
+    if l.active {
+        release_hold(l, g, false);
+        let idx = l.next_layer;
+        let sampled = is_sampled(idx, l.step_idx, l.stride);
+        g.layers_seen.fetch_add(1, Ordering::SeqCst);
+        *l = Local { active: true, queue: l.queue, stride: l.stride, step_idx: l.step_idx, next_layer: idx + 1, sampled, first_half: idx < FIRST_HALF_LAYERS, t_open: if sampled { Some(Instant::now()) } else { None }, ..Local::new() };
+    }
 }
 
 /// Grava o evento `slot` na stream (antes ou depois de uma etapa). Falha vira `lost`.
@@ -851,7 +955,7 @@ const fn slot_after(e: Stage) -> usize {
 pub fn descent_start() {
     LOCAL.with(|l| {
         let mut l = l.borrow_mut();
-        if l.active {
+        if l.active && l.sampled {
             // via `queue`: a fila do S3 está inteira enfileirada; marca confirmada e HOST solta ANTES de `baixa_varias` (que espera a stream), então nunca há impasse
             release_hold(&mut l, &GLOBAL, true);
             l.t_descent = Some(Instant::now());
@@ -932,7 +1036,7 @@ pub fn release_guard() -> ReleaseGuard<fn()> {
 pub fn descent_end() {
     LOCAL.with(|l| {
         let mut l = l.borrow_mut();
-        if l.active {
+        if l.active && l.sampled {
             if let Some(t) = l.t_descent.take() {
                 l.descent_ns += Instant::now().saturating_duration_since(t).as_nanos().min(u128::from(u64::MAX)) as u64;
             }
@@ -965,7 +1069,10 @@ pub fn close_layer() {
                     Err(())
                 }
             };
-            GLOBAL.close_layer_with(&reg, wall, l.descent_ns, &mut el);
+            let layer_gpu = GLOBAL.close_layer_with(&reg, wall, l.descent_ns, &mut el);
+            if l.first_half {
+                GLOBAL.add_first_half(&layer_gpu);
+            }
             // via `queue`: evidência CAUSAL de que a retenção segurou a GPU: o primeiro evento do S3 não pode anteceder a marca de liberação (gravada e confirmada na stream de controle antes de o HOST soltar a barreira);
             // marca ausente, evento ausente ou tempo ilegível = indisponível. Só camadas retidas leem a marca: as outras vias não ganham nenhum comando CUDA.
             if held_layer {
@@ -1303,9 +1410,32 @@ mod tests {
         let gc = &f[g..g + f[g..].find("\n}\n").unwrap()];
         assert!(gc.find("hold(&mut l, s);").unwrap() < gc.find("cuEventRecord(").unwrap());
         // `open_layer` solta uma retenção que tenha sobrado antes de apagar o estado, mas mantém a via
-        let a = f.find("pub fn open_layer()").unwrap();
+        let a = f.find("fn open_layer_with(").unwrap();
         let ac = &f[a..a + f[a..].find("\n}\n").unwrap()];
-        assert!(ac.find("release_hold(&mut l, &GLOBAL, false);").unwrap() < ac.find("*l = Local {").unwrap() && ac.contains("queue: l.queue"));
+        assert!(ac.find("release_hold(l, g, false);").unwrap() < ac.find("*l = Local {").unwrap() && ac.contains("queue: l.queue"));
+        assert!(f.contains("pub fn open_layer() {\n    LOCAL.with(|l| open_layer_with(&mut l.borrow_mut(), &GLOBAL));\n}"));
+        // amostragem: a camada NÃO amostrada não ganha chamada CUDA nem relógio do host (sem `t_open`, `record` e `close_layer` saem logo; `descent_start` e `descent_end` só agem em camada amostrada)
+        assert!(ac.contains("t_open: if sampled { Some(Instant::now()) } else { None }") && ac.contains("let sampled = is_sampled(idx, l.step_idx, l.stride);") && ac.matches("Instant::now()").count() == 1);
+        let rc0 = f.find("fn record(").unwrap();
+        let rc1 = &f[rc0..rc0 + f[rc0..].find("\n}\n").unwrap()];
+        assert!(rc1.contains("if !l.active || l.t_open.is_none() {\n            return;\n        }") && rc1.find("l.t_open.is_none()").unwrap() < rc1.find("hold(&mut l, s);").unwrap() && rc1.find("l.t_open.is_none()").unwrap() < rc1.find("cuEventRecord(").unwrap());
+        for name in ["pub fn descent_start()", "pub fn descent_end()"] {
+            let x = f.find(name).unwrap();
+            assert!(f[x..x + f[x..].find("\n}\n").unwrap()].contains("if l.active && l.sampled {"), "{name} only acts on a sampled layer");
+        }
+        let cl0 = f.find("pub fn close_layer()").unwrap();
+        let cl1 = &f[cl0..cl0 + f[cl0..].find("\n}\n").unwrap()];
+        assert!(cl1.find("let Some(t0) = l.t_open.take() else { return };").unwrap() < cl1.find("POOL.with(").unwrap(), "an unsampled layer returns before touching the pool or any event");
+        // o subconjunto da primeira metade só soma a camada fechada que era do primeiro subconjunto, e só nela
+        assert!(cl1.contains("if l.first_half {\n                GLOBAL.add_first_half(&layer_gpu);\n            }") && cl1.matches("add_first_half(").count() == 1);
+        // o índice do passo vem dos passos já concluídos (`GLOBAL.steps`), lido em `begin_step` junto da chave, e o `end_step_with` só conta o passo ativo e ok
+        let b0 = f.find("pub fn begin_step(").unwrap();
+        let b1 = &f[b0..b0 + f[b0..].find("\n}\n").unwrap()];
+        assert!(b1.contains("let step_idx = GLOBAL.steps.load(Ordering::SeqCst);") && b1.contains("stride: stride_now, step_idx, ..Local::new()"));
+        // todas as chamadas CUDA da camada ficam depois do `t_open`: a retenção só nasce em `record` (que sai sem `t_open`)
+        assert_eq!(f.matches("hold(&mut l, s);").count(), 1);
+        assert_eq!(f.matches("is_sampled(").count(), 3); // definição, a conta esperada (`expected_sampled_layers`) e a única chamada do motor, em `open_layer_with`
+        assert_eq!(f.matches("is_sampled(idx,").count(), 1);
         // `descent_start` solta ANTES de cronometrar e antes de qualquer espera (a `baixa_varias` vem depois, em moe_gpu.rs); `close_layer`, `end_step_with` e `release` soltam
         let d = f.find("pub fn descent_start()").unwrap();
         let dc = &f[d..d + f[d..].find("\n}\n").unwrap()];
@@ -1691,6 +1821,121 @@ mod tests {
         std::mem::forget(h);
     }
 
+    #[test]
+    fn the_stride_key_only_accepts_an_integer_from_1_to_64_and_absent_means_1() {
+        assert_eq!(stride_from_text(None), Ok(1));
+        for k in 1..=64u64 {
+            assert_eq!(parse_stride(&k.to_string()), Ok(k));
+        }
+        for bad in ["", "0", "65", "99", "100", "01", "08", "+8", "-1", " 8", "8 ", "8\n", "8.0", "abc", "eight", "0x8", "1e1", "٣", "８"] {
+            let e = parse_stride(bad).unwrap_err();
+            assert!(e.contains("LASTRO_EVENT_PROFILE_STRIDE invalid"), "{bad:?}: {e}");
+        }
+        assert!(set_stride(0).is_err() && set_stride(65).is_err());
+    }
+
+    #[test]
+    fn sampling_follows_the_rotating_offset_and_stride_1_samples_every_layer() {
+        for step in 0..70 {
+            for layer in 0..40 {
+                assert!(is_sampled(layer, step, 1));
+            }
+        }
+        // K = 8 on 40 layers: exactly 5 sampled layers in EVERY step, at the layers l with (l + step) % 8 == 0
+        for step in 0..32u64 {
+            let got: Vec<u64> = (0..40).filter(|&l| is_sampled(l, step, 8)).collect();
+            assert_eq!(got.len(), 5, "step {step}");
+            assert!(got.iter().all(|l| (l + step) % 8 == 0));
+        }
+        // over K consecutive steps EVERY layer is sampled exactly once (the rotation covers the layers equally), for every K
+        for k in 1..=64u64 {
+            for layer in 0..40u64 {
+                assert_eq!((0..k).filter(|&s| is_sampled(layer, s, k)).count(), 1, "k {k} layer {layer}");
+            }
+        }
+        // the expected count (used by the harness and the analyzer): 16 steps x 5 = 80 at K = 8; K = 7 varies per step but over 7 steps sums to the 40 layers
+        assert_eq!(expected_sampled_layers(40, 16, 8), 80);
+        assert_eq!(expected_sampled_layers(40, 16, 1), 640);
+        assert_eq!(expected_sampled_layers(40, 7, 7), 40);
+        assert_eq!(expected_sampled_layers(40, 10, 8), 50);
+        assert_eq!(expected_sampled_layers(40, 0, 8), 0);
+    }
+
+    #[test]
+    fn an_unsampled_layer_gets_no_opening_time_and_every_layer_is_counted_as_seen() {
+        let g = Counters::new();
+        let mut l = Local { active: true, stride: 8, step_idx: 3, ..Local::new() };
+        let mut sampled_at = Vec::new();
+        for layer in 0..40u64 {
+            open_layer_with(&mut l, &g);
+            assert_eq!(l.next_layer, layer + 1);
+            assert_eq!(l.sampled, l.t_open.is_some(), "an unsampled layer has no opening time (so no event, no hold, no host clock)");
+            assert_eq!(l.first_half, layer < FIRST_HALF_LAYERS);
+            assert!(!l.held && !l.tried && !l.mark_recorded && l.reg == [false; NEV]);
+            if l.sampled {
+                sampled_at.push(layer);
+            }
+        }
+        assert_eq!(sampled_at, vec![5, 13, 21, 29, 37]);
+        assert_eq!(g.snapshot().layers_seen, 40);
+        // an inactive step counts nothing
+        let g2 = Counters::new();
+        let mut off = Local::new();
+        open_layer_with(&mut off, &g2);
+        assert_eq!(g2.snapshot().layers_seen, 0);
+        assert!(off.t_open.is_none());
+        // stride 1: every layer is sampled
+        let g3 = Counters::new();
+        let mut all = Local { active: true, ..Local::new() };
+        for _ in 0..40 {
+            open_layer_with(&mut all, &g3);
+            assert!(all.sampled && all.t_open.is_some());
+        }
+        assert_eq!(g3.snapshot().layers_seen, 40);
+    }
+
+    #[test]
+    fn unsampled_layers_do_nothing_in_the_descent_and_the_close_and_leave_the_counters_alone() {
+        let g = Counters::new();
+        LOCAL.with(|c| {
+            *c.borrow_mut() = Local { active: true, stride: 8, step_idx: 0, next_layer: 1, ..Local::new() };
+            open_layer_with(&mut c.borrow_mut(), &g); // layer 1 at step 0 with K = 8: unsampled
+            assert!(!c.borrow().sampled);
+        });
+        let before = take();
+        descent_start();
+        descent_end();
+        close_layer();
+        LOCAL.with(|c| {
+            let l = c.borrow();
+            assert!(l.t_descent.is_none() && l.t_open.is_none() && l.descent_ns == 0);
+        });
+        assert_eq!(take().layers, before.layers, "an unsampled layer is not counted as a closed layer");
+        LOCAL.with(|c| *c.borrow_mut() = Local::new());
+    }
+
+    #[test]
+    fn the_first_half_subset_accumulates_only_what_it_is_given() {
+        let c = Counters::new();
+        let layer = c.close_layer_with(&all_set(), 1, 1, &mut clock(timeline([1000; N_STAGES], [0; N_STAGES], 0)));
+        assert_eq!(layer.iter().sum::<u64>(), c.snapshot().gpu_ns.iter().sum::<u64>());
+        assert!(layer.iter().all(|&n| n > 0));
+        assert_eq!(c.snapshot().half_layers, 0);
+        c.add_first_half(&layer);
+        c.add_first_half(&layer);
+        let f = c.snapshot();
+        assert_eq!(f.half_layers, 2);
+        for e in 0..N_STAGES {
+            assert_eq!(f.half_gpu_ns[e], 2 * layer[e]);
+        }
+        c.layers_seen.fetch_add(3, Ordering::SeqCst);
+        assert_eq!(c.snapshot().layers_seen, 3);
+        c.reset();
+        let z = c.snapshot();
+        assert_eq!((z.half_layers, z.layers_seen), (0, 0));
+        assert!(z.half_gpu_ns.iter().all(|&n| n == 0));
+    }
+
     fn production(src: &str) -> &str {
         src.split("#[cfg(test)]\nmod tests").next().unwrap_or("")
     }
@@ -1801,8 +2046,11 @@ mod tests {
         assert!(m[i..end_i].contains("enabled(decode_with_logits, k, crate::encadeia::chave()? == crate::encadeia::ChaveEncadeia::On)"));
         // o curto-circuito: prefill e passo sem logits não leem a variável
         assert!(m[i..end_i].contains("if decode_with_logits {\n        let k = key()?;"));
+        // o passo de amostragem só é lido com a chave de eventos ligada (e uma vez por passo, aqui)
+        assert!(m[i..end_i].contains("if on { stride()? } else { 1 }"));
+        assert_eq!(m.matches("var(\"LASTRO_EVENT_PROFILE_STRIDE\")").count(), 1);
         // a via fila só nasce da chave `queue` (e só com o passo ativo)
-        assert!(m[i..end_i].contains("k == EventProfileKey::Queue)") && m[i..end_i].contains("Local { active, queue: active && queue, ..Local::new() }"));
+        assert!(m[i..end_i].contains("k == EventProfileKey::Queue,") && m[i..end_i].contains("Local { active, queue: active && queue, stride: stride_now, step_idx, ..Local::new() }"));
     }
 
     #[test]

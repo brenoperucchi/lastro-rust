@@ -1,0 +1,4 @@
+# CRITERIO.md e analisa-g16t.py ainda sem nenhum dado de MEDIDA da unidade amostrada (nenhum pedido real rodou com a amostragem de camadas).
+# Esta unidade (G16-S3-SAMPLED-20261127) parte da G16-EVENTOS-S3-20261119 (3 janelas, a ultima VALIDA mas SEM PROVA por overhead de 11,8% a 12,4%); o limite de 3,0% nao muda.
+7fbf0f7ff0eaad266948806d0e0b473f716f16522d5fab8c285e34e512a3b065  qual-runs/G16-S3-SAMPLED-20261127/CRITERIO.md
+e856640eb606730ce0c03a60744bdb5b70416bdfbcbb8758d8b3944c9a1bdbf5  qual-runs/G16-S3-SAMPLED-20261127/analisa-g16t.py
