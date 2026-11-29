@@ -1,0 +1,4 @@
+  p2: gain +0.663% of the step, 95% interval does not exclude zero in favor of B, noise of A within 1%
+  p4: gain +0.676% of the step, 95% interval does not exclude zero in favor of B, noise of A within 1%
+  smallest gain +0.663%; extrapolation to the 11 launches (gain x 11/2) +3.645% (graph worth it above 3%; an extrapolation, not a measurement)
+DECISAO: NENHUM (no fusion gain that is reproducible and at least 0.5% in both prompts: the G16 closes by option (c))

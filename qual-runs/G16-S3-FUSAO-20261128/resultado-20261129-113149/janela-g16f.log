@@ -1,0 +1,76 @@
+modo: janela (34 pedidos); teto 1000 s
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: bffadd8d5ef44766212f7553426fde3038aab7c3813f400b2d13eaf9c116e2a9
+roteiro sha256: c6263c76526a586afdb0496f5a2831d29e8f214c2acdf4180b19ba24245868f6
+binario g16f_integra sha256: 7d656318c9c4881ac288c7100aacb1ec8fb22b3360f8dde71e67afacb1346f49
+binario encadeia_gpu sha256: 0d37ce9acd2ddbf4b37c06a5f57225ab55c884c2f5f8a5b7482f13ee83323d60
+placa: GPU-<uuid>, NVIDIA GeForce RTX 5090, 12.0, 32607 (MiB)
+limite de potencia (so registrado): 600.00 W
+ocupacao: 0 processo(s) de computacao
+base G16F (memoria usada sem processo de computacao): 14 MiB
+INICIO 11:32:23
+== SEGURANCA (encadeia_gpu, filtro gpu_encadeia_: 5 testes de GPU, incluindo o erro dentro do segmento S3), teto da etapa 300 s
+
+running 5 tests
+test gpu_encadeia_erro_dentro_do_segmento_s3_espera_antes_de_liberar_e_o_reset_recupera ... ok
+test gpu_encadeia_erro_injetado_em_on_deixa_o_cache_sem_lote_e_o_reset_recupera ... ok
+test gpu_encadeia_fusao_cauda_bit_a_bit_n2048 ... ok
+test gpu_encadeia_on_sem_prerequisito_e_erro_explicito ... ok
+test gpu_encadeia_ref_x_on_bit_a_bit ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 12.89s
+
+G16F seguranca: teste rc=0
+I6 seguranca: processo encadeia_gpu apareceu na lista de processos de computacao da placa
+G16F seguranca veredito: OK
+== A/B da fusao do S3 (LASTRO_ENCADEIA=on, LASTRO_S3_FUSE off x on, vias ref, A e B, teste gpu_g16f_integra), teto da etapa 1000 s
+
+running 1 test
+test gpu_g16f_integra ... ORCAMENTO: vram_total=12870221824 kv=1342177280 estado_gdn=65863680 workspace=104146944 folga=1073741824 pouso=268435456 residente=5490602496 sobra_cache=7379619328 base_outros=14680064 ctx=32768
+CARGA: modelo na GPU em 1.0 s, pesos medidos 2636237312 bytes
+CACHE: orcamento 7379619328 bytes, alocado 7643922432 bytes
+REQUEST 1 (p2 ref, discarded): median 23.6008 ms/step over 64 steps, fused layers 0, output hash 0d479b789284caa2
+REQUEST 2 (p2 A, discarded): median 19.0634 ms/step over 64 steps, fused layers 0, output hash 0d479b789284caa2
+REQUEST 3 (p2 A, discarded): median 19.0903 ms/step over 64 steps, fused layers 0, output hash 0d479b789284caa2
+REQUEST 4 (p2 B, discarded): median 19.3067 ms/step over 64 steps, fused layers 2560, output hash 0d479b789284caa2
+REQUEST 5 (p2 B, discarded): median 19.0018 ms/step over 64 steps, fused layers 2560, output hash 0d479b789284caa2
+REQUEST 6 (p2 A): median 19.2156 ms/step over 64 steps, fused layers 0, output hash 0d479b789284caa2
+REQUEST 7 (p2 B): median 19.1435 ms/step over 64 steps, fused layers 2560, output hash 0d479b789284caa2
+REQUEST 8 (p2 B): median 19.2205 ms/step over 64 steps, fused layers 2560, output hash 0d479b789284caa2
+REQUEST 9 (p2 A): median 19.0637 ms/step over 64 steps, fused layers 0, output hash 0d479b789284caa2
+REQUEST 10 (p2 A): median 19.4417 ms/step over 64 steps, fused layers 0, output hash 0d479b789284caa2
+REQUEST 11 (p2 B): median 18.8592 ms/step over 64 steps, fused layers 2560, output hash 0d479b789284caa2
+REQUEST 12 (p2 B): median 18.9495 ms/step over 64 steps, fused layers 2560, output hash 0d479b789284caa2
+REQUEST 13 (p2 A): median 19.0821 ms/step over 64 steps, fused layers 0, output hash 0d479b789284caa2
+REQUEST 14 (p2 A): median 19.0372 ms/step over 64 steps, fused layers 0, output hash 0d479b789284caa2
+REQUEST 15 (p2 B): median 19.1205 ms/step over 64 steps, fused layers 2560, output hash 0d479b789284caa2
+REQUEST 16 (p2 B): median 18.9930 ms/step over 64 steps, fused layers 2560, output hash 0d479b789284caa2
+REQUEST 17 (p2 A): median 19.2083 ms/step over 64 steps, fused layers 0, output hash 0d479b789284caa2
+REQUEST 18 (p4 ref, discarded): median 23.3848 ms/step over 64 steps, fused layers 0, output hash 938b3ecefd5eb127
+REQUEST 19 (p4 A, discarded): median 18.1073 ms/step over 64 steps, fused layers 0, output hash 938b3ecefd5eb127
+REQUEST 20 (p4 A, discarded): median 18.3400 ms/step over 64 steps, fused layers 0, output hash 938b3ecefd5eb127
+REQUEST 21 (p4 B, discarded): median 18.2519 ms/step over 64 steps, fused layers 2560, output hash 938b3ecefd5eb127
+REQUEST 22 (p4 B, discarded): median 18.0995 ms/step over 64 steps, fused layers 2560, output hash 938b3ecefd5eb127
+REQUEST 23 (p4 A): median 18.1991 ms/step over 64 steps, fused layers 0, output hash 938b3ecefd5eb127
+REQUEST 24 (p4 B): median 18.1580 ms/step over 64 steps, fused layers 2560, output hash 938b3ecefd5eb127
+REQUEST 25 (p4 B): median 18.0896 ms/step over 64 steps, fused layers 2560, output hash 938b3ecefd5eb127
+REQUEST 26 (p4 A): median 18.2738 ms/step over 64 steps, fused layers 0, output hash 938b3ecefd5eb127
+REQUEST 27 (p4 A): median 18.4978 ms/step over 64 steps, fused layers 0, output hash 938b3ecefd5eb127
+REQUEST 28 (p4 B): median 18.2056 ms/step over 64 steps, fused layers 2560, output hash 938b3ecefd5eb127
+REQUEST 29 (p4 B): median 18.3329 ms/step over 64 steps, fused layers 2560, output hash 938b3ecefd5eb127
+REQUEST 30 (p4 A): median 18.1915 ms/step over 64 steps, fused layers 0, output hash 938b3ecefd5eb127
+REQUEST 31 (p4 A): median 18.2202 ms/step over 64 steps, fused layers 0, output hash 938b3ecefd5eb127
+REQUEST 32 (p4 B): median 18.0787 ms/step over 64 steps, fused layers 2560, output hash 938b3ecefd5eb127
+REQUEST 33 (p4 B): median 18.0435 ms/step over 64 steps, fused layers 2560, output hash 938b3ecefd5eb127
+REQUEST 34 (p4 A): median 18.2675 ms/step over 64 steps, fused layers 0, output hash 938b3ecefd5eb127
+CACHE-DIAGNOSTICO: Diagnostico { pools: [DiagPool { classe_bytes_por_item: 3342336, orcamento_do_pool_bytes: 7379619328, slots: 2207, ocupados: 2207, bytes_alocados: 7376535552 }], pouso_slots: 80, pouso_ocupados: 0, lotes_abertos: 0, pinos: 0 }
+VRAM: base_outros=14680064 u0=544473088 u1=4610850816 u2=12257067008 pico=12257067008 pico_processo=12242386944 sobrecusto_real=554186240 aux_do_modelo=22099456
+VEREDITO: PASSA (34 requests recorded; output bit for bit equal to the ref in every request; the decision is the analyzer's)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 89.27s
+
+G16F: teste rc=0
+I6 G16F: processo g16f_integra apareceu na lista de processos de computacao da placa
+G16F veredito: VALIDO
+FIM 11:34:09 (106 s desde o inicio) rc=0

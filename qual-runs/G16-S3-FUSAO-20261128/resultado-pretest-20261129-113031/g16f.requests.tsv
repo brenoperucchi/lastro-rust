@@ -1,0 +1,3 @@
+request	case	arm	discarded	steps	ms_median	out_hash	fuse_layers
+1	p2	ref	1	8	24.824379	c4f2e0ba0354d2e2	0
+2	p2	B	1	8	10.052591	c4f2e0ba0354d2e2	320
