@@ -499,7 +499,8 @@ mod tests {
 
     /// Hashes do código de produção de ANTES da instrumentação (HEAD 485e2f0; normalização acima), congelados no CRITERIO.md da unidade.
     const HASH_CAMADA_ORIGINAL: u64 = 0xcb7ef9b000fcfcd6;
-    const HASH_MOE_ORIGINAL: u64 = 0x59b32b2857723095;
+    // G16-S3-FUSAO (F2): moe_gpu.rs changed ON PURPOSE (the fused tail behind `LASTRO_S3_FUSE`); the value before it was 0x59b32b2857723095; re-hashed in round 311 (was 0x65f51fbd18e3a214)
+    const HASH_MOE_ORIGINAL: u64 = 0x13e974592b6656bb;
     const HASH_MODELO_ORIGINAL: u64 = 0x595b123ed8cb9ac6;
 
     #[test]

@@ -648,7 +648,7 @@ impl MoeGpu {
         }
         let camada = self.camada;
         let r = com_lote(cache, camada, &rot.ids, fase, geracao, |lote| {
-            let r = self.experts(s, scr, lote, rot, lay, Lanc::Sync);
+            let r = self.experts(s, scr, lote, rot, lay, Lanc::Sync, false);
             if r.is_err() {
                 // SAFETY: só espera a stream; lançamentos pendentes não podem ler o slot depois do `liberar`.
                 let _ = unsafe { s.synchronize() };
@@ -661,7 +661,7 @@ impl MoeGpu {
         }
         r?;
         drop(perfil_exp);
-        let r = self.shared(s, scr, Lanc::Sync);
+        let r = self.shared(s, scr, Lanc::Sync, false);
         if r.is_err() {
             // SAFETY: só espera a stream.
             let _ = unsafe { s.synchronize() };
@@ -731,8 +731,10 @@ impl MoeGpu {
 
     #[allow(clippy::too_many_arguments)]
     fn segmento_experts(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert, n: usize, pend: &mut Pendencia<EsperaStream<'_>>) -> Result<SaidasMoe, ErroMoeGpu> {
+        // G16 S3 fusion (F2): the key is read ONCE for the whole segment (and the events are refused here, before anything is queued); the three phases use this decision
+        let fuse = crate::s3_fuse::decide_segment().map_err(ErroMoeGpu::Cuda)?;
         crate::event_profile::open_layer();
-        self.experts(s, scr, lote, rot, lay, Lanc::Async)?;
+        self.experts(s, scr, lote, rot, lay, Lanc::Async, fuse)?;
         // SÓ TESTE: falha injetada com os kernels dos experts PENDENTES lendo os slots do lote aberto (o teste de GPU confere a espera antes do `liberar`)
         if FALHA_SEGMENTO.load(Ordering::SeqCst) && FALHA_SEGMENTO.swap(false, Ordering::SeqCst) {
             INJECAO_PENDENTE.store(pend.pendente(), Ordering::SeqCst);
@@ -740,12 +742,17 @@ impl MoeGpu {
             INJECOES.fetch_add(1, Ordering::SeqCst);
             return Err(forma("falha injetada no segmento S3 (so teste)"));
         }
-        self.shared(s, scr, Lanc::Async)?;
-        crate::event_profile::before(s, crate::event_profile::Stage::Sum);
-        // SAFETY: `unchecked_accesses`; `out`, `acc_a` e `shg` têm `n_embd` floats (rascunho validado), N = `n_embd` potência de dois; `Async`: os campos vivem no rascunho
-        // até a `baixa_varias` abaixo, que espera a stream.
-        unsafe { moe_kernels::moe_soma((&mut scr.out).partition([n]), &scr.acc_a, &scr.shg).generics(vec![n.to_string()]).lanca(s, Lanc::Async, OpPerfil::Kernel).map_err(cuda)? };
-        crate::event_profile::after(s, crate::event_profile::Stage::Sum);
+        self.shared(s, scr, Lanc::Async, fuse)?;
+        if fuse {
+            // G16 S3 fusion (F2): acc + porta + soma in ONE launch (the experts and the shared skipped their own tail kernels above)
+            self.tail_fused(s, scr, rot, n)?;
+        } else {
+            crate::event_profile::before(s, crate::event_profile::Stage::Sum);
+            // SAFETY: `unchecked_accesses`; `out`, `acc_a` e `shg` têm `n_embd` floats (rascunho validado), N = `n_embd` potência de dois; `Async`: os campos vivem no rascunho
+            // até a `baixa_varias` abaixo, que espera a stream.
+            unsafe { moe_kernels::moe_soma((&mut scr.out).partition([n]), &scr.acc_a, &scr.shg).generics(vec![n.to_string()]).lanca(s, Lanc::Async, OpPerfil::Kernel).map_err(cuda)? };
+            crate::event_profile::after(s, crate::event_profile::Stage::Sum);
+        }
         crate::event_profile::descent_start();
         let mut v = crate::rascunho_fixo::baixa_varias(s, &[(&scr.acc_a, n), (&scr.shg, n), (&scr.out, n)]).map_err(ErroMoeGpu::Cuda)?.into_iter();
         crate::event_profile::descent_end();
@@ -761,7 +768,7 @@ impl MoeGpu {
     /// Os `n_usados` experts do roteamento, pela chave `LASTRO_EXPERTS_GRADE` (G13): `grade` (padrão) = os 8 experts em 4 grades
     /// ([`Self::experts_grade`]); `ref` = o laço por expert [`Self::experts_ref`]. No padrão IMPLÍCITO, experts em `v1`, `n_usados != 8` ou forma não suportada pelo grade ([`crate::experts_grade::forma_suportada`]) caem no `ref`
     /// ([`crate::experts_grade::caminho_efetivo`]); `grade` explícito nesses casos é erro. Chave inválida é erro. O resultado fica em `acc_a` nos dois caminhos.
-    fn experts(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert, lanc: Lanc) -> Result<(), ErroMoeGpu> {
+    fn experts(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert, lanc: Lanc, fuse: bool) -> Result<(), ErroMoeGpu> {
         match self.caminho(lay)? {
             crate::experts_grade::ChaveGrade::Ref => {
                 if lanc == Lanc::Async {
@@ -772,7 +779,7 @@ impl MoeGpu {
             }
             crate::experts_grade::ChaveGrade::Grade => {
                 crate::experts_grade::conta_grade();
-                self.experts_grade(s, scr, lote, rot, lay, lanc)
+                self.experts_grade(s, scr, lote, rot, lay, lanc, fuse)
             }
         }
     }
@@ -787,7 +794,7 @@ impl MoeGpu {
 
     /// G13: os 8 experts em 4 lançamentos (gate+up, silu, down, acumulação ponderada) com a tabela de endereços dos slots (ver `experts_grade`). Exige os
     /// experts em `v2a` (o `ea`) e `n_usados == 8`; qualquer outro caso é erro (nunca cai para o laço em silêncio).
-    fn experts_grade(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert, lanc: Lanc) -> Result<(), ErroMoeGpu> {
+    fn experts_grade(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lote: &Lote, rot: &Roteamento, lay: LayoutExpert, lanc: Lanc, fuse: bool) -> Result<(), ErroMoeGpu> {
         use crate::experts_grade as g;
         let d = self.d;
         if d.n_usados != g::N_EXPERTS_GRADE || rot.ids.len() != g::N_EXPERTS_GRADE {
@@ -827,7 +834,12 @@ impl MoeGpu {
         // `liberar` que vem DEPOIS de o trabalho esperar a stream (cada fase espera: `Lanc::Sync`); `tab_d` vive até o fim desta função, depois da última espera;
         // formas dos tensores fixadas na construção do rascunho e conferidas de novo em cada fase.
         unsafe {
-            g::lanca_experts(s, lanc, lay, tab_d, &scr.x, &mut scr.gu8, &mut scr.h8, &mut scr.dn8, &scr.zero, &mut scr.acc_a, &w).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            if lanc == Lanc::Async && fuse {
+                // G16 S3 fusion (F2): the weighted sum is done by the fused tail of the segment
+                g::lanca_experts_to_down(s, lanc, lay, tab_d, &scr.x, &mut scr.gu8, &mut scr.h8, &mut scr.dn8).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            } else {
+                g::lanca_experts(s, lanc, lay, tab_d, &scr.x, &mut scr.gu8, &mut scr.h8, &mut scr.dn8, &scr.zero, &mut scr.acc_a, &w).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+            }
         }
         Ok(())
     }
@@ -857,7 +869,7 @@ impl MoeGpu {
     }
 
     /// Shared expert com a porta: `shg = down(silu(gate x) * up x) * sigmoid(dot(porta, x))`.
-    fn shared(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lanc: Lanc) -> Result<(), ErroMoeGpu> {
+    fn shared(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, lanc: Lanc, fuse: bool) -> Result<(), ErroMoeGpu> {
         let _perfil = crate::perfil_g6::escopo(crate::perfil_g6::Comp::Shared);
         let d = self.d;
         let (n, sx) = (d.n_embd, d.n_ff_shexp);
@@ -882,10 +894,26 @@ impl MoeGpu {
             crate::event_profile::before(s, crate::event_profile::Stage::ShRouter);
             moe_kernels::moe_router((&mut scr.porta).partition([1]), &self.porta_w, &scr.x).generics(vec!["1".to_string(), ROUTER_BK.to_string(), gen[2].clone()]).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
             crate::event_profile::after(s, crate::event_profile::Stage::ShRouter);
-            crate::event_profile::before(s, crate::event_profile::Stage::ShRouterMul);
-            moe_kernels::moe_porta((&mut scr.shg).partition([n]), &scr.shd, &scr.porta).generics(vec![n.to_string()]).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
-            crate::event_profile::after(s, crate::event_profile::Stage::ShRouterMul);
+            if !(lanc == Lanc::Async && fuse) {   // G16 S3 fusion (F2): the fused tail does the gate
+                crate::event_profile::before(s, crate::event_profile::Stage::ShRouterMul);
+                moe_kernels::moe_porta((&mut scr.shg).partition([n]), &scr.shd, &scr.porta).generics(vec![n.to_string()]).lanca(s, lanc, OpPerfil::Kernel).map_err(cuda)?;
+                crate::event_profile::after(s, crate::event_profile::Stage::ShRouterMul);
+            }
         }
+        Ok(())
+    }
+
+    /// G16 S3 fusion (F2, `LASTRO_S3_FUSE=on`, only in the chained segment): the weighted sum of the experts, the shared gate and the final sum in ONE launch. The experts
+    /// already skipped `moe_acc_grade` and the shared skipped `moe_porta`; the three results (`acc_a`, `shg`, `out`) are the ones the separate kernels wrote. Never with the events on (refused once by `decide_segment`, at the start of the segment).
+    fn tail_fused(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, rot: &Roteamento, n: usize) -> Result<(), ErroMoeGpu> {
+        if rot.pesos.len() != crate::experts_grade::N_EXPERTS_GRADE {
+            return Err(forma(format!("fused tail needs {} expert weights (got {})", crate::experts_grade::N_EXPERTS_GRADE, rot.pesos.len())));
+        }
+        let w: [f32; crate::experts_grade::N_EXPERTS_GRADE] = std::array::from_fn(|i| rot.pesos[i]);
+        // SAFETY: shapes fixed when the scratch was built (`n_embd` floats, `8 n_embd` for `dn8`, one float for `porta`) and checked again by `tail_fused`; `Async`: the fields
+        // live in the scratch until the `baixa_varias` of the segment, which waits for the stream.
+        unsafe { crate::experts_grade::tail_fused(s, Lanc::Async, &mut scr.acc_a, &mut scr.shg, &mut scr.out, &scr.zero, &scr.dn8, &scr.shd, &scr.porta, &w, n).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))? };
+        crate::s3_fuse::count_call();
         Ok(())
     }
 }

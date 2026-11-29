@@ -150,6 +150,56 @@ pub mod grade_kernels {
         a = a + d7 * w7.broadcast(const_shape![N]);
         out.store(a);
     }
+
+    /// G16 S3 fusion (F2, `LASTRO_S3_FUSE=on`): the three tail kernels of a layer in ONE launch, every expression the one of the separate kernels and in the same order.
+    /// `acc_out = ((a0 + dn[0] w0) + ... ) + dn[7] w7` (`moe_acc_grade`), `shg_out = shd * (1 / (1 + exp(-p)))` with `p` the one element of `porta` (`moe_porta`) and
+    /// `out = acc + shg` (`moe_soma`). The three results are written (the descent reads all of them); one block of `N` elements; the 8 weights stay scalars.
+    #[cutile::entry(unchecked_accesses = true)]
+    unsafe fn moe_tail_fused<const N: i32>(
+        acc_out: &mut Tensor<f32, { [N] }>,
+        shg_out: &mut Tensor<f32, { [N] }>,
+        out: &mut Tensor<f32, { [N] }>,
+        a0: &Tensor<f32, { [-1] }>,
+        dn: &Tensor<f32, { [-1] }>,
+        shd: &Tensor<f32, { [-1] }>,
+        porta: &Tensor<f32, { [-1] }>,
+        w0: f32,
+        w1: f32,
+        w2: f32,
+        w3: f32,
+        w4: f32,
+        w5: f32,
+        w6: f32,
+        w7: f32,
+    ) {
+        let pd = dn.partition(const_shape![N]);
+        let mut a: Tile<f32, { [N] }> = a0.partition(const_shape![N]).load([0i32]);
+        let d0: Tile<f32, { [N] }> = pd.load([0i32]);
+        a = a + d0 * w0.broadcast(const_shape![N]);
+        let d1: Tile<f32, { [N] }> = pd.load([1i32]);
+        a = a + d1 * w1.broadcast(const_shape![N]);
+        let d2: Tile<f32, { [N] }> = pd.load([2i32]);
+        a = a + d2 * w2.broadcast(const_shape![N]);
+        let d3: Tile<f32, { [N] }> = pd.load([3i32]);
+        a = a + d3 * w3.broadcast(const_shape![N]);
+        let d4: Tile<f32, { [N] }> = pd.load([4i32]);
+        a = a + d4 * w4.broadcast(const_shape![N]);
+        let d5: Tile<f32, { [N] }> = pd.load([5i32]);
+        a = a + d5 * w5.broadcast(const_shape![N]);
+        let d6: Tile<f32, { [N] }> = pd.load([6i32]);
+        a = a + d6 * w6.broadcast(const_shape![N]);
+        let d7: Tile<f32, { [N] }> = pd.load([7i32]);
+        a = a + d7 * w7.broadcast(const_shape![N]);
+        acc_out.store(a);
+        let ts: Tile<f32, { [N] }> = shd.partition(const_shape![N]).load([0i32]);
+        let p: Tile<f32, { [1] }> = porta.partition(const_shape![1]).load([0i32]);
+        let p: f32 = tile_to_scalar(p.reshape(const_shape![]));
+        let pb: Tile<f32, { [N] }> = p.broadcast(const_shape![N]);
+        let one: Tile<f32, { [N] }> = constant(1.0f32, const_shape![N]);
+        let sg: Tile<f32, { [N] }> = ts * (one / (one + exp(negf(pb))));
+        shg_out.store(sg);
+        out.store(a + sg);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -463,6 +513,30 @@ pub unsafe fn acc_grade(s: &Arc<Stream>, lanc: Lanc, out: &mut Tensor<f32>, zero
     Ok(())
 }
 
+/// G16 S3 fusion (F2): the tail of a layer in ONE launch (see `moe_tail_fused`): `acc` = the weighted sum of the 8 experts, `shg` = `shd * sigmoid(porta)`, `out` = `acc + shg`.
+///
+/// # Safety
+/// `acc`, `shg`, `out`, `zero` and `shd` have `n` floats, `dn` has `8 n` and `porta` has one float (checked here); `n` is a power of two; the kernel checks no bounds; with
+/// `Lanc::Async` every tensor lives until the stream is waited for (the descent of the segment).
+#[allow(clippy::too_many_arguments)]
+pub unsafe fn tail_fused(s: &Arc<Stream>, lanc: Lanc, acc: &mut Tensor<f32>, shg: &mut Tensor<f32>, out: &mut Tensor<f32>, zero: &Tensor<f32>, dn: &Tensor<f32>, shd: &Tensor<f32>, porta: &Tensor<f32>, w: &[f32; N_EXPERTS_GRADE], n: usize) -> Result<(), ErroQ8Gpu> {
+    if n == 0 || !n.is_power_of_two() || [dim(acc), dim(shg), dim(out), dim(zero), dim(shd)] != [n; 5] || dim(dn) != N_EXPERTS_GRADE * n || dim(porta) != 1 {
+        return Err(ErroQ8Gpu::Forma(format!("fused tail: n {n}, acc {}, shg {}, out {}, zero {}, shd {}, dn {} and porta {} values", dim(acc), dim(shg), dim(out), dim(zero), dim(shd), dim(dn), dim(porta))));
+    }
+    if w.iter().any(|v| !v.is_finite()) {
+        return Err(ErroQ8Gpu::Forma("fused tail: non-finite expert weight".into()));
+    }
+    let g = vec![n.to_string()];
+    // SAFETY: contract above; the grid `n / n` = 1 block covers the three outputs.
+    unsafe {
+        match lanc {
+            Lanc::Sync => { grade_kernels::moe_tail_fused(acc.partition([n]), shg.partition([n]), out.partition([n]), zero, dn, shd, porta, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]).generics(g).sync_op(s, OpPerfil::Kernel).map_err(|e| ErroQ8Gpu::Cuda(format!("{e:?}")))?; }
+            Lanc::Async => { grade_kernels::moe_tail_fused(acc.partition([n]), shg.partition([n]), out.partition([n]), zero, dn, shd, porta, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]).generics(g).async_on(s).map_err(|e| ErroQ8Gpu::Cuda(format!("{e:?}")))?; }
+        }
+    }
+    Ok(())
+}
+
 /// Os 4 lançamentos dos 8 experts de um token: gate+up, silu, down, acumulação ponderada (resultado em `out`).
 ///
 /// # Safety
@@ -500,6 +574,26 @@ pub unsafe fn lanca_experts(
         crate::event_profile::before(s, crate::event_profile::Stage::ExpAcc);
         acc_grade(s, lanc, out, zero, dn, w, layout.hidden)?;
         crate::event_profile::after(s, crate::event_profile::Stage::ExpAcc);
+    }
+    Ok(())
+}
+
+/// The first three launches of the 8 experts of a token (gate+up, silu, down) WITHOUT the weighted sum: the fused tail of the layer (`LASTRO_S3_FUSE=on`) does the sum.
+/// The per-kernel events are not taken (the fused path runs only with the events off).
+///
+/// # Safety
+/// The contract of [`lanca_experts`] (the result of the down phase is in `dn`).
+#[allow(clippy::too_many_arguments)]
+pub unsafe fn lanca_experts_to_down(s: &Arc<Stream>, lanc: Lanc, layout: LayoutExpert, tab: &Tensor<i64>, x: &Tensor<f32>, gu: &mut Tensor<f32>, h: &mut Tensor<f32>, dn: &mut Tensor<f32>) -> Result<(), ErroQ8Gpu> {
+    let (_, l_gu, c_gu) = layout.matriz(0, Mat::Gate)?;
+    let (_, l_dn, c_dn) = layout.matriz(0, Mat::Down)?;
+    let p_gu = plano_gemv(2 * N_EXPERTS_GRADE, l_gu, c_gu, 0, false)?;
+    let p_dn = plano_gemv(N_EXPERTS_GRADE, l_dn, c_dn, 2 * N_EXPERTS_GRADE, true)?;
+    // SAFETY: contract above, passed on to each phase.
+    unsafe {
+        gemv_grade(s, lanc, &p_gu, tab, x, gu)?;
+        silu_grade(s, lanc, h, gu, layout.inter)?;
+        gemv_grade(s, lanc, &p_dn, tab, h, dn)?;
     }
     Ok(())
 }

@@ -1,0 +1,4 @@
+# CRITERIO.md e analisa-g16f.py ainda sem nenhum dado da unidade da fusao (nenhum pedido real rodou com LASTRO_S3_FUSE).
+# Esta unidade (G16-S3-FUSAO-20261128) segue a opcao (b) do coordenador (28/11 03:05): A/B de ponta a ponta so com ms por passo; os limites (1,0%, 0,5%, 3,0%, ruido 1,0%) nao mudam depois do dado.
+bffadd8d5ef44766212f7553426fde3038aab7c3813f400b2d13eaf9c116e2a9  qual-runs/G16-S3-FUSAO-20261128/CRITERIO.md
+e67dfabc57656df2d017f6388dde68b40d64005cdd1bfa60dc599d1c3693a6a1  qual-runs/G16-S3-FUSAO-20261128/analisa-g16f.py

@@ -189,6 +189,51 @@ fn gpu_encadeia_erro_dentro_do_segmento_s3_espera_antes_de_liberar_e_o_reset_rec
     assert_eq!(depois, referencia, "depois do erro no S3 e do reset, on volta a dar a saída de ref");
 }
 
+/// G16 S3 fusion (F2): the fused tail (`moe_tail_fused`) and the three separate kernels it replaces (`moe_acc_grade`, `moe_porta`, `moe_soma`) on the SAME fixed synthetic data
+/// (N = 2048, 8 expert rows, one shared row, one gate scalar, 8 weights): `acc`, `shg` and `out` must be equal bit for bit. Needs no model (only a GPU), so it runs in the
+/// safety stage of the window BEFORE the A/B: an implementation or integration failure of the fused kernel stops the unit there, it is not read as a decision.
+#[test]
+#[ignore = "GPU: só com LASTRO_GPU_TESTES=1"]
+fn gpu_encadeia_fusao_cauda_bit_a_bit_n2048() {
+    use cutile::prelude::*;
+    use cutile::tensor::PartitionMut;
+    use moe_rt::encadeia::{Lanc, Lanca};
+    use moe_rt::experts_grade::{acc_grade, tail_fused, N_EXPERTS_GRADE};
+    use moe_rt::perfil_g6::Op as OpPerfil;
+    let Some(s) = sessao() else { return };
+    const N: usize = 2048;
+    let mut seed: u64 = 0x9e3779b97f4a7c15;
+    let mut next = || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((seed >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
+    };
+    let dn_host: Vec<f32> = (0..N_EXPERTS_GRADE * N).map(|_| next()).collect();
+    let shd_host: Vec<f32> = (0..N).map(|_| next()).collect();
+    let w: [f32; N_EXPERTS_GRADE] = std::array::from_fn(|i| 0.05 + 0.11 * i as f32);
+    let up = |v: &[f32]| -> Tensor<f32> { api::copy_host_vec_to_device(&std::sync::Arc::new(v.to_vec())).sync_on(&s).unwrap_or_else(|e| panic!("upload: {e:?}")) };
+    let zeros = || -> Tensor<f32> { api::zeros::<f32>(&[N]).sync_on(&s).unwrap_or_else(|e| panic!("zeros: {e:?}")) };
+    let (dn, shd, porta, zero) = (up(&dn_host), up(&shd_host), up(&[0.37f32]), zeros());
+    let (mut acc_s, mut shg_s, mut out_s) = (zeros(), zeros(), zeros());
+    let (mut acc_f, mut shg_f, mut out_f) = (zeros(), zeros(), zeros());
+    // SAFETY: every tensor has the sizes the kernels need (N floats, 8 N for `dn`, one float for `porta`), N is a power of two, and each launch is `Sync` (it waits for the stream).
+    unsafe {
+        acc_grade(&s, Lanc::Sync, &mut acc_s, &zero, &dn, &w, N).expect("separate: acc");
+        moe_rt::moe_gpu::moe_kernels::moe_porta((&mut shg_s).partition([N]), &shd, &porta).generics(vec![N.to_string()]).lanca(&s, Lanc::Sync, OpPerfil::Kernel).expect("separate: porta");
+        moe_rt::moe_gpu::moe_kernels::moe_soma((&mut out_s).partition([N]), &acc_s, &shg_s).generics(vec![N.to_string()]).lanca(&s, Lanc::Sync, OpPerfil::Kernel).expect("separate: soma");
+        tail_fused(&s, Lanc::Sync, &mut acc_f, &mut shg_f, &mut out_f, &zero, &dn, &shd, &porta, &w, N).expect("fused tail");
+    }
+    let down = |t: &Tensor<f32>| moe_rt::rascunho_fixo::baixa_direta(&s, t, N).expect("download");
+    let (a_s, g_s, o_s) = (down(&acc_s), down(&shg_s), down(&out_s));
+    let (a_f, g_f, o_f) = (down(&acc_f), down(&shg_f), down(&out_f));
+    for (name, v) in [("acc", &a_s), ("shg", &g_s), ("out", &o_s)] {
+        assert!(v.iter().all(|x| x.is_finite()) && v.iter().any(|x| *x != 0.0), "{name}: the separate result is trivial or not finite");
+    }
+    let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<u32>>();
+    assert_eq!(bits(&a_s), bits(&a_f), "acc: fused differs from the separate kernels");
+    assert_eq!(bits(&g_s), bits(&g_f), "shg: fused differs from the separate kernels");
+    assert_eq!(bits(&o_s), bits(&o_f), "out: fused differs from the separate kernels");
+}
+
 #[test]
 #[ignore = "GPU: só com LASTRO_GPU_TESTES=1 e GROOT_GGUF"]
 fn gpu_encadeia_on_sem_prerequisito_e_erro_explicito() {
