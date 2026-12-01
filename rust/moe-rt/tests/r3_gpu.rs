@@ -153,3 +153,41 @@ fn gpu_r3_route_feeds_acc_on_the_same_stream() {
     }
     println!("== r3 feed: 200 vetores conferidos bit a bit");
 }
+
+#[test]
+#[ignore = "GPU: só com LASTRO_GPU_TESTES=1"]
+fn gpu_r3_route_then_gather_equals_escreve_tabela() {
+    use moe_rt::resident::{layer_table, GatherKernel};
+    let Some(s) = sessao() else { return };
+    const NE: usize = 128;
+    let lay = moe_rt::moe_gpu::DimsMoe { n_embd: 2048, n_expert: NE, n_usados: 8, n_ff_exp: 512, n_ff_shexp: 512 }.layout();
+    let b = lay.bytes_expert().unwrap() as u64;
+    let addr: Vec<u64> = (0..2 * NE).map(|i| 0x7000_0000_0000u64 + ((i * 37) % (2 * NE)) as u64 * b).collect();
+    let table_h = layer_table(&addr, 1, NE, lay).unwrap();
+    let table = api::copy_host_vec_to_device(&Arc::new(table_h)).sync_on(&s).expect("table");
+    let logits_h: Vec<f32> = (0..NE).map(|i| ((i * 73 % 101) as f32) * 0.01 - 0.5).collect();
+    let logits = up(&s, &logits_h);
+    let mut probs = zeros(&s, NE);
+    let mut ids = api::zeros::<u32>(&[N_EXPERTS_GRADE]).sync_on(&s).expect("ids");
+    let mut w = zeros(&s, N_EXPERTS_GRADE);
+    let mut bad_r = api::zeros::<u32>(&[1]).sync_on(&s).expect("bad_r");
+    let mut out = api::zeros::<i64>(&[3 * N_EXPERTS_GRADE]).sync_on(&s).expect("out");
+    let mut bad_g = api::zeros::<u32>(&[1]).sync_on(&s).expect("bad_g");
+    let rk = RouteKernel::load().expect("route");
+    let gk = GatherKernel::load().expect("gather");
+    // SAFETY: tamanhos conferidos pelos dois `launch`; todos os tensores vivem até as descidas abaixo, que esperam a stream; a mesma stream ordena route -> gather.
+    unsafe {
+        rk.launch(&s, &logits, N_EXPERTS_GRADE, &mut probs, &mut ids, &mut w, &mut bad_r).expect("route launch");
+        gk.launch(&s, &table, &ids, NE, &mut out, &mut bad_g).expect("gather launch");
+    }
+    let ids_h = moe_rt::rascunho_fixo::baixa_direta(&s, &ids, N_EXPERTS_GRADE).expect("ids down");
+    let out_h = moe_rt::rascunho_fixo::baixa_direta(&s, &out, 3 * N_EXPERTS_GRADE).expect("out down");
+    let bad_h = moe_rt::rascunho_fixo::baixa_direta(&s, &bad_g, 1).expect("bad down");
+    assert_eq!(bad_h, vec![0]);
+    let want_ids: Vec<u32> = moe_rt::moe_gpu::decide(&logits_h, N_EXPERTS_GRADE).unwrap().ids().iter().map(|&i| i as u32).collect();
+    assert_eq!(ids_h, want_ids, "route_topk difere de decide");
+    let fatias: Vec<u64> = ids_h.iter().map(|&e| addr[NE + e as usize]).collect();
+    let mut want = [0i64; 3 * N_EXPERTS_GRADE];
+    moe_rt::experts_grade::escreve_tabela(&mut want, &fatias, lay).unwrap();
+    assert_eq!(out_h, want.to_vec(), "gather_addrs difere de escreve_tabela");
+}
