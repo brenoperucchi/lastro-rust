@@ -3,7 +3,6 @@
 //! libm: cada `mul_add` aqui é um FMA lá. Na GPU, usar `fma()` exatamente nos mesmos pontos e mul/add com arredondamento
 //! explícito (sem contração automática) nos demais.
 
-const N: u64 = 32;
 const INV_LN2_N: f64 = f64::from_bits(0x4047_1547_652b_82fe); // 0x1.71547652b82fep+5
 const SHIFT: f64 = f64::from_bits(0x4338_0000_0000_0000);     // 0x1.8p+52
 const C0: f64 = f64::from_bits(0x3ebc_6af8_4b91_2394);        // 0x1.c6af84b912394p-20

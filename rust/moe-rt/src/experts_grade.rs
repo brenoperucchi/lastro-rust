@@ -151,6 +151,45 @@ pub mod grade_kernels {
         out.store(a);
     }
 
+
+    /// [`moe_acc_grade`] com os 8 pesos lidos do tensor `w` do device (escrito pelo `route_topk` na mesma stream). Mesmas contas, mesma ordem.
+    #[cutile::entry(unchecked_accesses = true)]
+    unsafe fn moe_acc_grade_dev<const N: i32>(
+        out: &mut Tensor<f32, { [N] }>,
+        a0: &Tensor<f32, { [-1] }>,
+        dn: &Tensor<f32, { [-1] }>,
+        w: &Tensor<f32, { [-1] }>,
+    ) {
+        let pw = w.partition(const_shape![1]);
+        let w0: f32 = tile_to_scalar(pw.load([0i32]).reshape(const_shape![]));
+        let w1: f32 = tile_to_scalar(pw.load([1i32]).reshape(const_shape![]));
+        let w2: f32 = tile_to_scalar(pw.load([2i32]).reshape(const_shape![]));
+        let w3: f32 = tile_to_scalar(pw.load([3i32]).reshape(const_shape![]));
+        let w4: f32 = tile_to_scalar(pw.load([4i32]).reshape(const_shape![]));
+        let w5: f32 = tile_to_scalar(pw.load([5i32]).reshape(const_shape![]));
+        let w6: f32 = tile_to_scalar(pw.load([6i32]).reshape(const_shape![]));
+        let w7: f32 = tile_to_scalar(pw.load([7i32]).reshape(const_shape![]));
+        let pd = dn.partition(const_shape![N]);
+        let mut a: Tile<f32, { [N] }> = a0.partition(const_shape![N]).load([0i32]);
+        let d0: Tile<f32, { [N] }> = pd.load([0i32]);
+        a = a + d0 * w0.broadcast(const_shape![N]);
+        let d1: Tile<f32, { [N] }> = pd.load([1i32]);
+        a = a + d1 * w1.broadcast(const_shape![N]);
+        let d2: Tile<f32, { [N] }> = pd.load([2i32]);
+        a = a + d2 * w2.broadcast(const_shape![N]);
+        let d3: Tile<f32, { [N] }> = pd.load([3i32]);
+        a = a + d3 * w3.broadcast(const_shape![N]);
+        let d4: Tile<f32, { [N] }> = pd.load([4i32]);
+        a = a + d4 * w4.broadcast(const_shape![N]);
+        let d5: Tile<f32, { [N] }> = pd.load([5i32]);
+        a = a + d5 * w5.broadcast(const_shape![N]);
+        let d6: Tile<f32, { [N] }> = pd.load([6i32]);
+        a = a + d6 * w6.broadcast(const_shape![N]);
+        let d7: Tile<f32, { [N] }> = pd.load([7i32]);
+        a = a + d7 * w7.broadcast(const_shape![N]);
+        out.store(a);
+    }
+
     /// G16 S3 fusion (F2, `LASTRO_S3_FUSE=on`): the three tail kernels of a layer in ONE launch, every expression the one of the separate kernels and in the same order.
     /// `acc_out = ((a0 + dn[0] w0) + ... ) + dn[7] w7` (`moe_acc_grade`), `shg_out = shd * (1 / (1 + exp(-p)))` with `p` the one element of `porta` (`moe_porta`) and
     /// `out = acc + shg` (`moe_soma`). The three results are written (the descent reads all of them); one block of `N` elements; the 8 weights stay scalars.
@@ -172,6 +211,56 @@ pub mod grade_kernels {
         w6: f32,
         w7: f32,
     ) {
+        let pd = dn.partition(const_shape![N]);
+        let mut a: Tile<f32, { [N] }> = a0.partition(const_shape![N]).load([0i32]);
+        let d0: Tile<f32, { [N] }> = pd.load([0i32]);
+        a = a + d0 * w0.broadcast(const_shape![N]);
+        let d1: Tile<f32, { [N] }> = pd.load([1i32]);
+        a = a + d1 * w1.broadcast(const_shape![N]);
+        let d2: Tile<f32, { [N] }> = pd.load([2i32]);
+        a = a + d2 * w2.broadcast(const_shape![N]);
+        let d3: Tile<f32, { [N] }> = pd.load([3i32]);
+        a = a + d3 * w3.broadcast(const_shape![N]);
+        let d4: Tile<f32, { [N] }> = pd.load([4i32]);
+        a = a + d4 * w4.broadcast(const_shape![N]);
+        let d5: Tile<f32, { [N] }> = pd.load([5i32]);
+        a = a + d5 * w5.broadcast(const_shape![N]);
+        let d6: Tile<f32, { [N] }> = pd.load([6i32]);
+        a = a + d6 * w6.broadcast(const_shape![N]);
+        let d7: Tile<f32, { [N] }> = pd.load([7i32]);
+        a = a + d7 * w7.broadcast(const_shape![N]);
+        acc_out.store(a);
+        let ts: Tile<f32, { [N] }> = shd.partition(const_shape![N]).load([0i32]);
+        let p: Tile<f32, { [1] }> = porta.partition(const_shape![1]).load([0i32]);
+        let p: f32 = tile_to_scalar(p.reshape(const_shape![]));
+        let pb: Tile<f32, { [N] }> = p.broadcast(const_shape![N]);
+        let one: Tile<f32, { [N] }> = constant(1.0f32, const_shape![N]);
+        let sg: Tile<f32, { [N] }> = ts * (one / (one + exp(negf(pb))));
+        shg_out.store(sg);
+        out.store(a + sg);
+    }
+
+    /// [`moe_tail_fused`] com os 8 pesos lidos do tensor `w` do device (escrito pelo `route_topk` na mesma stream). Mesmas contas, mesma ordem.
+    #[cutile::entry(unchecked_accesses = true)]
+    unsafe fn moe_tail_fused_dev<const N: i32>(
+        acc_out: &mut Tensor<f32, { [N] }>,
+        shg_out: &mut Tensor<f32, { [N] }>,
+        out: &mut Tensor<f32, { [N] }>,
+        a0: &Tensor<f32, { [-1] }>,
+        dn: &Tensor<f32, { [-1] }>,
+        shd: &Tensor<f32, { [-1] }>,
+        porta: &Tensor<f32, { [-1] }>,
+        w: &Tensor<f32, { [-1] }>,
+    ) {
+        let pw = w.partition(const_shape![1]);
+        let w0: f32 = tile_to_scalar(pw.load([0i32]).reshape(const_shape![]));
+        let w1: f32 = tile_to_scalar(pw.load([1i32]).reshape(const_shape![]));
+        let w2: f32 = tile_to_scalar(pw.load([2i32]).reshape(const_shape![]));
+        let w3: f32 = tile_to_scalar(pw.load([3i32]).reshape(const_shape![]));
+        let w4: f32 = tile_to_scalar(pw.load([4i32]).reshape(const_shape![]));
+        let w5: f32 = tile_to_scalar(pw.load([5i32]).reshape(const_shape![]));
+        let w6: f32 = tile_to_scalar(pw.load([6i32]).reshape(const_shape![]));
+        let w7: f32 = tile_to_scalar(pw.load([7i32]).reshape(const_shape![]));
         let pd = dn.partition(const_shape![N]);
         let mut a: Tile<f32, { [N] }> = a0.partition(const_shape![N]).load([0i32]);
         let d0: Tile<f32, { [N] }> = pd.load([0i32]);
@@ -513,6 +602,27 @@ pub unsafe fn acc_grade(s: &Arc<Stream>, lanc: Lanc, out: &mut Tensor<f32>, zero
     Ok(())
 }
 
+
+/// [`acc_grade`] com os pesos no device: `w` tem 8 floats (conferido). A finitude dos pesos não é conferida aqui (está no device): quem escreve `w`
+/// é o `route_topk`, que só escreve com logits finitos (contador `bad`).
+///
+/// # Safety
+/// O de [`acc_grade`], e `w` vive e não é escrito por outra stream até a espera da stream.
+pub unsafe fn acc_grade_dev(s: &Arc<Stream>, lanc: Lanc, out: &mut Tensor<f32>, zero: &Tensor<f32>, dn: &Tensor<f32>, w: &Tensor<f32>, n: usize) -> Result<(), ErroQ8Gpu> {
+    if n == 0 || !n.is_power_of_two() || dim(out) != n || dim(zero) != n || dim(dn) != N_EXPERTS_GRADE * n || dim(w) != N_EXPERTS_GRADE {
+        return Err(ErroQ8Gpu::Forma(format!("grade: acc_dev com n {n}, out {}, zero {}, dn {} e w {} valores", dim(out), dim(zero), dim(dn), dim(w))));
+    }
+    let g = vec![n.to_string()];
+    // SAFETY: contrato acima; a grade `n / n` = 1 bloco cobre `out`.
+    unsafe {
+        match lanc {
+            Lanc::Sync => { grade_kernels::moe_acc_grade_dev(out.partition([n]), zero, dn, w).generics(g).sync_op(s, OpPerfil::Kernel).map_err(|e| ErroQ8Gpu::Cuda(format!("{e:?}")))?; }
+            Lanc::Async => { grade_kernels::moe_acc_grade_dev(out.partition([n]), zero, dn, w).generics(g).async_on(s).map_err(|e| ErroQ8Gpu::Cuda(format!("{e:?}")))?; }
+        }
+    }
+    Ok(())
+}
+
 /// G16 S3 fusion (F2): the tail of a layer in ONE launch (see `moe_tail_fused`): `acc` = the weighted sum of the 8 experts, `shg` = `shd * sigmoid(porta)`, `out` = `acc + shg`.
 ///
 /// # Safety
@@ -532,6 +642,24 @@ pub unsafe fn tail_fused(s: &Arc<Stream>, lanc: Lanc, acc: &mut Tensor<f32>, shg
         match lanc {
             Lanc::Sync => { grade_kernels::moe_tail_fused(acc.partition([n]), shg.partition([n]), out.partition([n]), zero, dn, shd, porta, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]).generics(g).sync_op(s, OpPerfil::Kernel).map_err(|e| ErroQ8Gpu::Cuda(format!("{e:?}")))?; }
             Lanc::Async => { grade_kernels::moe_tail_fused(acc.partition([n]), shg.partition([n]), out.partition([n]), zero, dn, shd, porta, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]).generics(g).async_on(s).map_err(|e| ErroQ8Gpu::Cuda(format!("{e:?}")))?; }
+        }
+    }
+    Ok(())
+}
+
+
+/// [`tail_fused`] com os pesos no device (`w` com 8 floats, conferido). Safety: a de [`tail_fused`] e a de [`acc_grade_dev`].
+#[allow(clippy::too_many_arguments)]
+pub unsafe fn tail_fused_dev(s: &Arc<Stream>, lanc: Lanc, acc: &mut Tensor<f32>, shg: &mut Tensor<f32>, out: &mut Tensor<f32>, zero: &Tensor<f32>, dn: &Tensor<f32>, shd: &Tensor<f32>, porta: &Tensor<f32>, w: &Tensor<f32>, n: usize) -> Result<(), ErroQ8Gpu> {
+    if n == 0 || !n.is_power_of_two() || [dim(acc), dim(shg), dim(out), dim(zero), dim(shd)] != [n; 5] || dim(dn) != N_EXPERTS_GRADE * n || dim(porta) != 1 || dim(w) != N_EXPERTS_GRADE {
+        return Err(ErroQ8Gpu::Forma(format!("fused tail_dev: n {n}, acc {}, shg {}, out {}, zero {}, shd {}, dn {}, porta {} and w {} values", dim(acc), dim(shg), dim(out), dim(zero), dim(shd), dim(dn), dim(porta), dim(w))));
+    }
+    let g = vec![n.to_string()];
+    // SAFETY: contrato acima; a grade `n / n` = 1 bloco cobre as três saídas.
+    unsafe {
+        match lanc {
+            Lanc::Sync => { grade_kernels::moe_tail_fused_dev(acc.partition([n]), shg.partition([n]), out.partition([n]), zero, dn, shd, porta, w).generics(g).sync_op(s, OpPerfil::Kernel).map_err(|e| ErroQ8Gpu::Cuda(format!("{e:?}")))?; }
+            Lanc::Async => { grade_kernels::moe_tail_fused_dev(acc.partition([n]), shg.partition([n]), out.partition([n]), zero, dn, shd, porta, w).generics(g).async_on(s).map_err(|e| ErroQ8Gpu::Cuda(format!("{e:?}")))?; }
         }
     }
     Ok(())

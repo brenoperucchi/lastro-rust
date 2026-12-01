@@ -75,7 +75,7 @@ pub fn test_vectors() -> Vec<(Vec<f32>, usize)> {
     // ties: 20 000 sorteados + 3 fixos
     let valores = [-2.0f32, -0.5, 0.0, 0.25, 1.0, 3.0];
     let mut rng = XorShift64(0x1B8735930C6EF22C);
-    for i in 0..20_000usize {
+    for _ in 0..20_000usize {
         let mut logits = vec![0f32; 128];
         for v in logits.iter_mut() { *v = valores[(rng.next() % 6) as usize]; }
         out.push((logits, 8));
@@ -90,7 +90,7 @@ pub fn test_vectors() -> Vec<(Vec<f32>, usize)> {
     let mut count = 0usize;
     'outer: for n in 1usize..=16 {
         for k in 1..=n {
-            for i in 0..500usize {
+            for _ in 0..500usize {
                 let mut logits = vec![0f32; n];
                 for v in logits.iter_mut() { *v = rng.f32_range(); }
                 out.push((logits, k));
@@ -101,7 +101,7 @@ pub fn test_vectors() -> Vec<(Vec<f32>, usize)> {
     }
     // extreme: 2 000
     let mut rng = XorShift64(0xDEADBEEFCAFEF00D);
-    for i in 0..2_000usize {
+    for _ in 0..2_000usize {
         let mut logits = vec![0f32; 128];
         for v in logits.iter_mut() { *v = rng.f32_range() * 120.0; }
         out.push((logits, 8));
