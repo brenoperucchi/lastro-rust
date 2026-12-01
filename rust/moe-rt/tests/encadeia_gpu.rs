@@ -5,6 +5,10 @@
 //! 1. `gpu_encadeia_ref_x_on_bit_a_bit`: o prefill de p1 e 8 passos de decode com cache FRIO (faltas, cópias H2D do cache dentro do segmento) em `ref`, `on`, `ref` e `on`: os
 //!    logits de todos os passos (hash e bits), os ids, as cópias do dispositivo e as faltas do cache têm de ser IGUAIS; o contador de passos prova que `on` rodou.
 //! 2. `gpu_encadeia_erro_injetado_em_on_deixa_o_cache_sem_lote_e_o_reset_recupera`: falha injetada no meio das camadas em `on`: erro, nenhum lote preso, `reset` e a saída volta a ser a de `ref`.
+//! G17 (`LASTRO_ATTN_CHAIN`): 4. `gpu_encadeia_attn_chain_count_kernel_matches_the_cpu_mirror` (sem modelo: o kernel de contagem contra `nonfinite_count_ref`);
+//! 5. `gpu_encadeia_attn_chain_off_x_on_bit_a_bit` (`ref`, `on`+off e `on`+on iguais em tudo; o contador prova 10 camadas encadeadas por token);
+//! 6. `gpu_encadeia_attn_chain_nonfinite_is_detected_on_the_device_and_reset_recovers` (NaN plantado no device em cada um dos 4 vetores: erro com o rótulo de `off`,
+//!    sem lote preso, e depois do reset a saída volta a ser a de `ref`); 7. `gpu_encadeia_attn_chain_on_without_chained_launch_is_an_explicit_error`.
 //! 3. `gpu_encadeia_on_sem_prerequisito_e_erro_explicito`: `on` com `LASTRO_RASCUNHO=ref` e com o perfil G6 ligado recusa com a causa, sem cair em silêncio para `ref`.
 //!
 //! O carregamento, as constantes e as regras são os de `fechamento_g4e.rs` (incluído como módulo, como em `ab_integra.rs`).
@@ -14,6 +18,7 @@ mod g4e;
 
 use g4e::*;
 use moe_rt::cache_experts::*;
+use moe_rt::attn_chain::{self, AttnChainKey};
 use moe_rt::encadeia::{self, ChaveEncadeia};
 use moe_rt::gemv_despacho::{define_chave as define_chave_densa, define_chave_expert, Chave as ChaveDensa, ChaveExpert};
 use moe_rt::gguf::{ConjuntoGguf, ParamsQwen35Moe};
@@ -64,8 +69,8 @@ fn monta() -> Option<Fixture> {
     };
     let base_bytes = std::env::var("LASTRO_G4E_BASE_BYTES").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
     // o harness fixa as chaves que não são a testada (denso e experts em v2a, agrupamento no padrão grade, rascunho fixo)
-    if ["LASTRO_GEMV", "LASTRO_GEMV_EXPERT", "LASTRO_EXPERTS_GRADE", "LASTRO_RASCUNHO", "LASTRO_ENCADEIA"].iter().any(|v| std::env::var_os(v).is_some()) {
-        sem_prova("LASTRO_GEMV, LASTRO_GEMV_EXPERT, LASTRO_EXPERTS_GRADE, LASTRO_RASCUNHO e LASTRO_ENCADEIA não podem estar definidas: o harness fixa as chaves");
+    if ["LASTRO_GEMV", "LASTRO_GEMV_EXPERT", "LASTRO_EXPERTS_GRADE", "LASTRO_RASCUNHO", "LASTRO_ENCADEIA", "LASTRO_ATTN_CHAIN"].iter().any(|v| std::env::var_os(v).is_some()) {
+        sem_prova("LASTRO_GEMV, LASTRO_GEMV_EXPERT, LASTRO_EXPERTS_GRADE, LASTRO_RASCUNHO, LASTRO_ENCADEIA e LASTRO_ATTN_CHAIN não podem estar definidas: o harness fixa as chaves");
     }
     define_chave_densa(ChaveDensa::V2a);
     define_chave_expert(ChaveExpert::V2a);
@@ -101,7 +106,13 @@ fn cache_frio(fx: &Fixture) -> CacheExperts<DispositivoCuda> {
 }
 
 fn roda(fx: &mut Fixture, chave: ChaveEncadeia) -> Rodada {
+    roda_com(fx, chave, AttnChainKey::Off)
+}
+
+/// [`roda`] com a chave da atenção encadeada (G17) também fixada.
+fn roda_com(fx: &mut Fixture, chave: ChaveEncadeia, chain: AttnChainKey) -> Rodada {
     encadeia::define_chave(chave);
+    attn_chain::set_key(chain);
     let mut cache = cache_frio(fx);
     fx.modelo.reset(&fx.s).unwrap_or_else(|e| reprova(&format!("erro de GPU: reset: {e}")));
     let mut ultimo = fx.modelo.prefill(&fx.s, &mut cache, &fx.prompt).unwrap_or_else(|e| reprova(&format!("erro de GPU: prefill ({}): {e}", chave.nome())));
@@ -253,6 +264,116 @@ fn gpu_encadeia_on_sem_prerequisito_e_erro_explicito() {
     perfil::define_modo(Modo::Desligado);
     assert!(e.contains("perfil G6"), "esperava recusa por perfil: {e:?}");
     // e o cache não ficou com lote preso
+    let dg = cache.diagnostico();
+    assert_eq!((dg.lotes_abertos, dg.pinos, dg.pouso_ocupados), (0, 0, 0));
+}
+
+/// G17: the counting kernel against its CPU mirror on fixed vectors of the four Groot lengths (8192, 512, 512, 4096) with NaN, both infinities, the
+/// extremes and subnormals planted; and an all-finite vector counts zero. Needs no model (only a GPU): runs in the safety stage of the window.
+#[test]
+#[ignore = "GPU: só com LASTRO_GPU_TESTES=1"]
+fn gpu_encadeia_attn_chain_count_kernel_matches_the_cpu_mirror() {
+    use cutile::prelude::*;
+    use moe_rt::encadeia::Lanc;
+    let Some(s) = sessao() else { return };
+    let mut seed: u64 = 0x2545f4914f6cdd1d;
+    let mut next = || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((seed >> 40) as f32 / (1u64 << 24) as f32) * 8.0 - 4.0
+    };
+    let mut cases: Vec<Vec<f32>> = Vec::new();
+    for (n, plant) in [(8192usize, vec![(0usize, f32::NAN), (8191, f32::INFINITY), (4097, f32::NEG_INFINITY), (77, f32::from_bits(0x7fc0_1234))]), (512, vec![(511, f32::NAN)]), (512, vec![]), (4096, vec![(1, f32::INFINITY), (2, f32::INFINITY), (3, f32::NAN)])] {
+        let mut v: Vec<f32> = (0..n).map(|_| next()).collect();
+        v[n / 2] = f32::MAX;
+        v[n / 3] = f32::MIN;
+        v[n / 5] = 1e-45;
+        for (i, x) in plant {
+            v[i] = x;
+        }
+        cases.push(v);
+    }
+    let mut expected_nonzero = 0;
+    for v in &cases {
+        let x: Tensor<f32> = api::copy_host_vec_to_device(&Arc::new(v.clone())).sync_on(&s).unwrap_or_else(|e| panic!("upload: {e:?}"));
+        let mut out: Tensor<f32> = api::zeros::<f32>(&[1]).sync_on(&s).unwrap_or_else(|e| panic!("zeros: {e:?}"));
+        // SAFETY: `Sync` waits the stream; `x` and `out` live until then.
+        unsafe { attn_chain::count_nonfinite(&s, Lanc::Sync, &mut out, &x) }.expect("count");
+        let got = moe_rt::rascunho_fixo::baixa_direta(&s, &out, 1).expect("download")[0];
+        let want = attn_chain::nonfinite_count_ref(v);
+        assert_eq!(got.to_bits(), want.to_bits(), "n={}: device counted {got}, CPU {want}", v.len());
+        if want != 0.0 {
+            expected_nonzero += 1;
+        }
+    }
+    assert_eq!(expected_nonzero, 3, "three of the four cases have planted non-finite values");
+}
+
+/// G17: `ref`, `on` with the attention as before (`LASTRO_ATTN_CHAIN=off`, the A of the window) and `on` with the chained attention (the B) give the SAME
+/// logits (hash and bits), ids, copies and misses on p1 (prefill + 8 decode steps, cold cache); the counter proves 10 chained layers per token in B only.
+#[test]
+#[ignore = "GPU: só com LASTRO_GPU_TESTES=1 e GROOT_GGUF"]
+fn gpu_encadeia_attn_chain_off_x_on_bit_a_bit() {
+    let Some(mut fx) = monta() else { return };
+    let tokens = (fx.prompt.len() + DECODE) as u64;
+    attn_chain::reset_calls();
+    let r = roda_com(&mut fx, ChaveEncadeia::Ref, AttnChainKey::Off);
+    let a = roda_com(&mut fx, ChaveEncadeia::On, AttnChainKey::Off);
+    assert_eq!(attn_chain::calls(), 0, "off never takes the chained attention");
+    let b = roda_com(&mut fx, ChaveEncadeia::On, AttnChainKey::On);
+    assert_eq!(attn_chain::calls(), 10 * tokens, "on: 10 chained attention layers per token");
+    let a2 = roda_com(&mut fx, ChaveEncadeia::On, AttnChainKey::Off);
+    let b2 = roda_com(&mut fx, ChaveEncadeia::On, AttnChainKey::On);
+    attn_chain::set_key(AttnChainKey::Off);
+    assert!(r.misses > 0 && r.copias > 0, "the cold cache had to have misses and copies: {r:?}");
+    assert_eq!(r, a, "on+off differs from ref");
+    assert_eq!(a, b, "on+chained attention differs from on+off (hashes of the logits, ids, copies or misses)");
+    assert_eq!((a, b), (a2, b2), "repeated runs diverged");
+}
+
+/// G17: a NaN planted on the device in each of the four counted vectors (q, k, v, `att_porta`) during a chained decode step is still an error of the step,
+/// with the label of `off`; no batch stays open; the model refuses steps until `reset`; and after the reset the output is again the one of `ref` (the K/V
+/// row written with the NaN was zeroed: a NaN left in the cache would poison later steps through the mask of `atn_split`).
+#[test]
+#[ignore = "GPU: só com LASTRO_GPU_TESTES=1 e GROOT_GGUF"]
+fn gpu_encadeia_attn_chain_nonfinite_is_detected_on_the_device_and_reset_recovers() {
+    let Some(mut fx) = monta() else { return };
+    let referencia = roda(&mut fx, ChaveEncadeia::Ref);
+    for (slot, label) in [(0usize, "q/k/v"), (1, "q/k/v"), (2, "q/k/v"), (3, "att_porta")] {
+        encadeia::define_chave(ChaveEncadeia::On);
+        attn_chain::set_key(AttnChainKey::On);
+        let mut cache = cache_frio(&fx);
+        fx.modelo.reset(&fx.s).unwrap_or_else(|e| reprova(&format!("reset: {e}")));
+        fx.modelo.prefill(&fx.s, &mut cache, &fx.prompt).unwrap_or_else(|e| reprova(&format!("prefill: {e}")));
+        let n0 = attn_chain::injections();
+        attn_chain::inject_nonfinite_once(Some(slot));
+        let r = fx.modelo.decode(&fx.s, &mut cache, fx.argmax0);
+        attn_chain::inject_nonfinite_once(None);
+        assert_eq!(attn_chain::injections(), n0 + 1, "slot {slot}: the injection did not happen exactly once");
+        let e = r.err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(e.contains(&format!("{label}: ")) && e.contains("non-finite values (counted on the device"), "slot {slot}: expected the device finiteness error with the label {label:?}: {e:?}");
+        assert!(e.contains(&format!("slot {slot})")), "slot {slot}: the first counter that saw the NaN is the planted one: {e:?}");
+        let dg = cache.diagnostico();
+        assert_eq!((dg.lotes_abertos, dg.pinos, dg.pouso_ocupados), (0, 0, 0), "slot {slot}: the error left a batch, pin or landing slot");
+        assert!(fx.modelo.decode(&fx.s, &mut cache, fx.argmax0).is_err(), "slot {slot}: the unusable model refuses the step until reset");
+        drop(cache);
+        let depois = roda_com(&mut fx, ChaveEncadeia::On, AttnChainKey::On);
+        assert_eq!(depois, referencia, "slot {slot}: after the error and the reset, the chained attention gives the output of ref again");
+    }
+    attn_chain::set_key(AttnChainKey::Off);
+}
+
+/// G17: `LASTRO_ATTN_CHAIN=on` with `LASTRO_ENCADEIA=ref` is refused with the cause (never a silent fall back to the attention of before).
+#[test]
+#[ignore = "GPU: só com LASTRO_GPU_TESTES=1 e GROOT_GGUF"]
+fn gpu_encadeia_attn_chain_on_without_chained_launch_is_an_explicit_error() {
+    let Some(mut fx) = monta() else { return };
+    encadeia::define_chave(ChaveEncadeia::Ref);
+    attn_chain::set_key(AttnChainKey::On);
+    let mut cache = cache_frio(&fx);
+    fx.modelo.reset(&fx.s).unwrap_or_else(|e| reprova(&format!("reset: {e}")));
+    let e = fx.modelo.prefill(&fx.s, &mut cache, &fx.prompt[..1]).err().map(|e| e.to_string()).unwrap_or_default();
+    attn_chain::set_key(AttnChainKey::Off);
+    assert!(e.contains("LASTRO_ATTN_CHAIN=on needs LASTRO_ENCADEIA=on"), "expected the refusal: {e:?}");
     let dg = cache.diagnostico();
     assert_eq!((dg.lotes_abertos, dg.pinos, dg.pouso_ocupados), (0, 0, 0));
 }

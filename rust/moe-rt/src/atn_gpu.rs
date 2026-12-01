@@ -453,6 +453,19 @@ impl AtnRascunho {
         })
     }
 
+    /// G17: enfileira a cópia de `att_porta` (`[n_head, head]`) para `dst` (1-D de `q_dim` floats, a entrada da projeção `o`), sem esperar.
+    ///
+    /// # Safety
+    /// `dst` e `self` vivem e ninguém os escreve até uma espera da MESMA stream `s`.
+    pub(crate) unsafe fn copy_att_porta(&self, s: &Arc<Stream>, dst: &mut Tensor<f32>) -> Result<(), ErroAtnGpu> {
+        let qd = self.d.q_dim();
+        if dim(dst) != [qd] {
+            return Err(forma(format!("destino de att_porta com forma {:?}, esperado [{qd}]", dim(dst))));
+        }
+        // SAFETY: `att_porta` tem `n_head * head = qd` floats e `dst` tem `qd` (conferido); contrato acima.
+        unsafe { cuda_core::memcpy_dtod_async::<f32>(dst.device_pointer().cu_deviceptr() as u64, self.att_porta.device_pointer().cu_deviceptr() as u64, qd, s).map_err(cuda) }
+    }
+
     /// Saídas intermediárias do último passo.
     pub fn le_saidas(&self, s: &Arc<Stream>) -> Result<SaidasAtn, ErroAtnGpu> {
         let (qd, kvd) = (self.d.q_dim(), self.d.kv_dim());
@@ -477,6 +490,9 @@ pub struct AtnGpu {
     pos: usize,
     /// Verdadeiro depois de um erro com lançamentos já feitos: o cache pode estar pela metade e a camada recusa novos passos.
     inutil: bool,
+    /// G17: linha do cache que pode ter valor não finito e que não pôde ser zerada (falha de CUDA no descarte). Enquanto existir, `reset` NÃO reabilita a
+    /// camada: o `atn_split` lê as posições antigas com peso zero, e zero vezes NaN propaga.
+    dirty_row: Option<usize>,
 }
 
 impl AtnGpu {
@@ -500,6 +516,7 @@ impl AtnGpu {
             vc: api::zeros::<f32>(&[d.max_len, kvd]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?,
             pos: 0,
             inutil: false,
+            dirty_row: None,
         })
     }
 
@@ -513,9 +530,15 @@ impl AtnGpu {
     }
 
     /// Sequência nova: o contador volta a zero (as posições antigas ficam no cache e o `atn_split` as carrega, mas a máscara zera o peso delas; vale porque tudo no cache é finito, com Inf viraria NaN).
+    /// G17: há uma linha do cache que pode ter valor não finito e não pôde ser zerada? (o `reset` não reabilita; recrie a camada)
+    pub fn has_dirty_row(&self) -> bool {
+        self.dirty_row.is_some()
+    }
+
+    /// G17: com uma linha do cache contaminada e não zerada ([`Self::discard_last_position`] falhou), a camada continua inutilizada: recrie-a.
     pub fn reset(&mut self) {
         self.pos = 0;
-        self.inutil = false;
+        self.inutil = self.dirty_row.is_some();
     }
 
     /// K e V guardados até agora, `[posicoes, n_kv * head]` cada, no host.
@@ -590,6 +613,15 @@ impl AtnGpu {
             scr.lens = api::copy_host_vec_to_device(&Arc::new(vec![(self.pos + 1) as i32])).sync_op(s, OpPerfil::Sobe).map_err(cuda)?;
         }
         debug_assert_eq!(dim(&scr.qfull), [nh, 2 * h]);
+        self.kernels(s, lanc, scr, off_bytes)
+    }
+
+    /// Os 7 kernels internos e as 2 cópias para o cache, sobre `scr.qfull`, `scr.k_in`, `scr.v_in`, `scr.tab` e `scr.lens` já no device (a mesma sequência de
+    /// sempre; `lanca` e `step_chained` a chamam depois de pôr as entradas no lugar).
+    fn kernels(&mut self, s: &Arc<Stream>, lanc: Lanc, scr: &mut AtnRascunho, off_bytes: usize) -> Result<(), ErroAtnGpu> {
+        let d = self.d;
+        let (h, kvd) = (d.head, d.kv_dim());
+        let meio = d.meio();
         let nch = h / meio;
         let g = d.grupo();
         let escala = 1.0f32 / (h as f32).sqrt();
@@ -615,6 +647,103 @@ impl AtnGpu {
             crate::encadeia::sincroniza_se_sync(s, lanc).map_err(cuda)?;
         }
         Ok(())
+    }
+
+    /// A tabela RoPE da posição do próximo passo (a mesma conta de `lanca`), para o caminho encadeado subir sem esperar.
+    pub(crate) fn rope_table_next(&self) -> Vec<f32> {
+        let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::AtnNucleo);
+        rope_tabela(self.pos, self.d.rope_base, self.d.n_rot, self.d.sections)
+    }
+
+    /// G17 (`LASTRO_ATTN_CHAIN=on`): o passo com q (com a porta), k e v JÁ no device (as saídas das projeções, tensores 1-D de `2 * q_dim`, `kv_dim` e `kv_dim`
+    /// floats). Enfileira, sem esperar: as 3 cópias device a device para as entradas do rascunho, a subida da tabela RoPE e de `lens`, e os mesmos kernels e
+    /// cópias de [`Self::passo_l`]. Não confere finitude (o chamador conta os não finitos no device e confere na descida). Exige `LASTRO_RASCUNHO=fixo`.
+    ///
+    /// # Safety
+    /// Retorna com tudo PENDENTE na stream `s`. O chamador garante: (1) `q`, `k`, `v`, `table`, `lens`, `scr` e `self` vivem e ninguém os escreve até uma espera
+    /// da MESMA stream; (2) nenhum acesso a `att_porta`, ao rascunho ou ao cache K/V antes dessa espera; (3) `table` é [`Self::rope_table_next`] e `lens` é
+    /// `[posicoes() + 1]` (de `table` só o comprimento é conferido aqui; o valor é responsabilidade do chamador, `lens` é conferido por valor); (4) em `Err`
+    /// esta função já espera `s`, zera de novo a linha `posicoes()` do cache (os kernels podem tê-la gravado) e marca a camada inutilizada.
+    pub(crate) unsafe fn step_chained(&mut self, s: &Arc<Stream>, scr: &mut AtnRascunho, q: &Tensor<f32>, k: &Tensor<f32>, v: &Tensor<f32>, table: &[f32], lens: &[i32]) -> Result<(), ErroAtnGpu> {
+        let d = self.d;
+        if self.inutil {
+            return Err(forma("camada inutilizada por um erro anterior (chame reset)"));
+        }
+        if scr.d != d {
+            return Err(forma("rascunho de outras dimensões"));
+        }
+        confere_posicao(self.pos, d.max_len)?;
+        let (qd, kvd) = (d.q_dim(), d.kv_dim());
+        for (nome, t, esp) in [("q", q, 2 * qd), ("k", k, kvd), ("v", v, kvd)] {
+            if dim(t) != [esp] {
+                return Err(forma(format!("{nome} com forma {:?}, esperado [{esp}]", dim(t))));
+            }
+        }
+        if table.len() != 2 * d.meio() {
+            return Err(forma(format!("tabela RoPE com {} valores, esperado {}", table.len(), 2 * d.meio())));
+        }
+        if lens != [(self.pos + 1) as i32] {
+            return Err(forma(format!("lens {lens:?}, esperado [{}]", self.pos + 1)));
+        }
+        if !fixo_ativo()? {
+            return Err(forma("LASTRO_ATTN_CHAIN=on exige LASTRO_RASCUNHO=fixo"));
+        }
+        let off_bytes = self.pos.checked_mul(kvd).and_then(|e| e.checked_mul(4)).ok_or_else(|| forma("deslocamento do cache transborda"))?;
+        let r = self.enqueue_chained(s, scr, q, k, v, table, lens, off_bytes);
+        self.pos += 1;
+        if let Err(e) = r {
+            // SAFETY: só espera a stream; tensores soltos no erro podem ter lançamentos pendentes.
+            let _ = unsafe { s.synchronize() };
+            // parte dos kernels pode ter gravado a linha desta posição: zera de novo e volta a posição (marca inutilizada)
+            return Err(match self.discard_last_position(s) {
+                Ok(()) => e,
+                Err(er) => forma(format!("{e}; e a linha do cache não pôde ser zerada: {er}")),
+            });
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn enqueue_chained(&mut self, s: &Arc<Stream>, scr: &mut AtnRascunho, q: &Tensor<f32>, k: &Tensor<f32>, v: &Tensor<f32>, table: &[f32], lens: &[i32], off_bytes: usize) -> Result<(), ErroAtnGpu> {
+        let (qd, kvd) = (self.d.q_dim(), self.d.kv_dim());
+        // SAFETY: os destinos têm exatamente os floats copiados (`qfull` `[n_head, 2 * head]` = `2 * qd`, `k_in` `[n_kv, head]` e `v_in` `[kvd]`, fixados em
+        // `AtnRascunho::novo`; as origens conferidas em `step_chained`); tudo na mesma stream, em ordem, antes dos kernels que leem os destinos; `table` e `lens`
+        // vivem até a espera do chamador (contrato de `step_chained`) e `tab`/`lens` têm os tamanhos conferidos por `enfileira_em`.
+        unsafe {
+            cuda_core::memcpy_dtod_async::<f32>(scr.qfull.device_pointer().cu_deviceptr() as u64, q.device_pointer().cu_deviceptr() as u64, 2 * qd, s).map_err(cuda)?;
+            cuda_core::memcpy_dtod_async::<f32>(scr.k_in.device_pointer().cu_deviceptr() as u64, k.device_pointer().cu_deviceptr() as u64, kvd, s).map_err(cuda)?;
+            cuda_core::memcpy_dtod_async::<f32>(scr.v_in.device_pointer().cu_deviceptr() as u64, v.device_pointer().cu_deviceptr() as u64, kvd, s).map_err(cuda)?;
+            crate::rascunho_fixo::enfileira_em(s, &mut scr.tab, table).map_err(forma)?;
+            crate::rascunho_fixo::enfileira_em(s, &mut scr.lens, lens).map_err(forma)?;
+        }
+        self.kernels(s, Lanc::Async, scr, off_bytes)
+    }
+
+    /// G17, caminho de erro (finitude detectada na descida, depois de o núcleo já ter gravado a linha `posicoes() - 1` do cache): zera de novo essa linha de K
+    /// e de V (o cache só guarda valores finitos), volta a posição e marca a camada inutilizada (o chamador exige `reset`). Espera a stream.
+    pub(crate) fn discard_last_position(&mut self, s: &Arc<Stream>) -> Result<(), ErroAtnGpu> {
+        self.inutil = true;
+        let p = self.pos.checked_sub(1).ok_or_else(|| forma("nenhuma posição para descartar"))?;
+        let kvd = self.d.kv_dim();
+        let off = (p * kvd * 4) as u64;
+        let zeros = vec![0.0f32; kvd];
+        // SAFETY: `p < max_len`, então a linha `p` (`kvd` floats a partir de `p * kvd * 4` bytes) cabe em `kc` e `vc`; `zeros` vive até a espera logo abaixo.
+        let r = unsafe {
+            cuda_core::memcpy_htod_async::<f32>(self.kc.device_pointer().cu_deviceptr() + off as cuda_core::sys::CUdeviceptr, zeros.as_ptr(), kvd, s)
+                .and_then(|_| cuda_core::memcpy_htod_async::<f32>(self.vc.device_pointer().cu_deviceptr() + off as cuda_core::sys::CUdeviceptr, zeros.as_ptr(), kvd, s))
+                .and_then(|_| s.synchronize())
+        };
+        match r {
+            Ok(()) => {
+                self.pos = p;
+                Ok(())
+            }
+            Err(e) => {
+                std::mem::forget(zeros);
+                self.dirty_row = Some(p);
+                Err(cuda(e))
+            }
+        }
     }
 }
 

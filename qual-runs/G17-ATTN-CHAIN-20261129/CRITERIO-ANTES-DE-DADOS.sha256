@@ -1,0 +1,4 @@
+# CRITERIO.md e analisa-g17.py ainda sem nenhum dado da unidade da atencao encadeada (nenhum pedido real rodou com LASTRO_ATTN_CHAIN).
+# Esta unidade (G17-ATTN-CHAIN-20261129) segue as regras do coordenador (29/11): ADOTAVEL so com ganho >= 1,0% em p2 e p4, intervalo pareado sem zero e saida bit a bit igual ao ref; senao NENHUM; ruido 1,0%. Os limites nao mudam depois do dado.
+5c08a8e9d8c9e9e0bed44ba5a554b95b93f8e15802aee200b5b5195d07b7c890  qual-runs/G17-ATTN-CHAIN-20261129/CRITERIO.md
+8fe50806007e175477b0c498eaaccbbfb09e6eb0b47478cdaed9b918430db0fa  qual-runs/G17-ATTN-CHAIN-20261129/analisa-g17.py
