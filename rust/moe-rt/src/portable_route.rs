@@ -42,25 +42,76 @@ pub fn route(logits: &[f32], k: usize) -> Route {
     Route { probs, ids, weights }
 }
 
+/// Gerador xorshift 64 dobrado, a mesma sequência dos testes.
+struct XorShift64(u64);
+impl XorShift64 {
+    fn next(&mut self) -> u64 {
+        let mut x = self.0;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.0 = x;
+        x.wrapping_mul(0x2545F4914F6CDD1D)
+    }
+    fn f32_range(&mut self) -> f32 {
+        let r = self.next();
+        ((r >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
+    }
+}
+
+/// Vetores de validação: 20 000 do `random_groot`, todos os de `ties` (20 000 + 3 fixos), 200 do `small_shapes`
+/// e os de `extreme` (2 000). Cada par é `(logits, k)`.
+pub fn test_vectors() -> Vec<(Vec<f32>, usize)> {
+    let mut out = Vec::new();
+    // random_groot: 20 000 do sorteio com as 4 escalas, na ordem do teste
+    let scales = [0.5f32, 4.0, 16.0, 40.0];
+    let mut rng = XorShift64(0x9E3779B97F4A7C15);
+    for i in 0..20_000usize {
+        let escala = scales[i % scales.len()];
+        let mut logits = vec![0f32; 128];
+        for v in logits.iter_mut() { *v = rng.f32_range() * escala; }
+        out.push((logits, 8));
+    }
+    // ties: 20 000 sorteados + 3 fixos
+    let valores = [-2.0f32, -0.5, 0.0, 0.25, 1.0, 3.0];
+    let mut rng = XorShift64(0x1B8735930C6EF22C);
+    for i in 0..20_000usize {
+        let mut logits = vec![0f32; 128];
+        for v in logits.iter_mut() { *v = valores[(rng.next() % 6) as usize]; }
+        out.push((logits, 8));
+    }
+    out.push((vec![0.0f32; 128], 8));
+    out.push((vec![-7.5f32; 128], 8));
+    let mut fixo = vec![-100.0f32; 128];
+    fixo[5] = 5.0;
+    out.push((fixo, 8));
+    // small_shapes: os primeiros 200 vetores gerados na ordem do teste (n = 1, k = 1)
+    let mut rng = XorShift64(0xC0FFEE123456789);
+    let mut count = 0usize;
+    'outer: for n in 1usize..=16 {
+        for k in 1..=n {
+            for i in 0..500usize {
+                let mut logits = vec![0f32; n];
+                for v in logits.iter_mut() { *v = rng.f32_range(); }
+                out.push((logits, k));
+                count += 1;
+                if count == 200 { break 'outer; }
+            }
+        }
+    }
+    // extreme: 2 000
+    let mut rng = XorShift64(0xDEADBEEFCAFEF00D);
+    for i in 0..2_000usize {
+        let mut logits = vec![0f32; 128];
+        for v in logits.iter_mut() { *v = rng.f32_range() * 120.0; }
+        out.push((logits, 8));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    struct XorShift64(u64);
-    impl XorShift64 {
-        fn next(&mut self) -> u64 {
-            let mut x = self.0;
-            x ^= x >> 12;
-            x ^= x << 25;
-            x ^= x >> 27;
-            self.0 = x;
-            x.wrapping_mul(0x2545F4914F6CDD1D)
-        }
-        fn f32_range(&mut self) -> f32 {
-            let r = self.next();
-            ((r >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
-        }
-    }
 
     fn same(logits: &[f32], k: usize, context: &str) {
         let want = crate::moe_gpu::decide(logits, k).unwrap();
