@@ -716,22 +716,29 @@ mod tests {
         assert_eq!(g.matches(".sync_op(").count(), 0, "nenhum sync_op solto no passo_l");
         assert_eq!(g.matches("sincroniza_se_sync(s, lanc)").count(), 1);
         let atn = codigo_de(include_str!("atn_gpu.rs"));
-        let a = trecho(&atn, "fn lanca(&mut self", "\n    }\n");
+        // G17: `lanca` sobe as entradas e chama `kernels` (os 7 kernels internos e as 2 cópias), que `step_chained` também chama (sempre em Async)
+        let l = trecho(&atn, "fn lanca(&mut self", "\n    }\n");
+        assert_eq!(l.matches(".sync_op(").count(), 1, "só a subida de `lens` sem rascunho fixo (ela espera, e `on` exige fixo)");
+        assert_eq!(l.matches("self.kernels(s, lanc, scr, off_bytes)").count(), 1, "lanca termina chamando os kernels com o lanc do passo");
+        let a = trecho(&atn, "fn kernels(&mut self", "\n    }\n");
         assert_eq!(a.matches(".lanca(s, lanc, OpPerfil::Kernel)").count(), 7, "os 7 kernels internos da atenção");
-        assert_eq!(a.matches(".sync_op(").count(), 1, "só a subida de `lens` sem rascunho fixo (ela espera, e `on` exige fixo)");
+        assert_eq!(a.matches(".sync_op(").count(), 0);
         assert_eq!(a.matches("sincroniza_se_sync(s, lanc)").count(), 1);
+        let c = trecho(&atn, "fn enqueue_chained(&mut self", "\n    }\n");
+        assert_eq!(c.matches("self.kernels(s, Lanc::Async, scr, off_bytes)").count(), 1, "o caminho encadeado roda os mesmos kernels, em Async");
+        assert_eq!(c.matches(".sync_op(").count() + c.matches("synchronize").count() + c.matches("Lanc::Sync").count(), 0, "o caminho encadeado não espera");
     }
 
     #[test]
     fn camada_a_atencao_mantem_norma_e_projecoes_em_sync_e_o_gdn_leva_o_lanc_do_passo() {
         let c = codigo_de(include_str!("camada_gpu.rs"));
-        assert!(c.contains("let lanc_mixer = if self.eh_gdn() { lanc } else { Lanc::Sync };"), "na atenção a norma e o mixer esperam (4a)");
+        assert!(c.contains("let lanc_mixer = if self.eh_gdn() || chain { lanc } else { Lanc::Sync };"), "na atenção a norma e o mixer esperam (4a), salvo com LASTRO_ATTN_CHAIN=on (G17)");
         let m = trecho(&c, "fn mixer_passo", "\n    }\n");
         assert_eq!(m.matches("gemv_q8_sel_l(s, Lanc::Sync,").count(), 4, "q, k, v e o da atenção ficam Sync");
         assert_eq!(m.matches("gemv_q8_sel_l(s, lanc,").count(), 3, "qkv, z e ssm_out do GDN levam o lanc");
         assert!(m.contains("atn.passo_l(s, lanc,") && m.contains("gdn.passo_l(s, lanc,"));
         let p = trecho(&c, "fn passo_interno", "fn mixer_passo");
-        assert!(pos(p, "self.norma(s, lanc_mixer, scr, &self.attn_norm)") < pos(p, "self.mixer_passo(s, scr, lanc)"));
+        assert!(pos(p, "self.norma(s, lanc_mixer, scr, &self.attn_norm)") < pos(p, "self.mixer_passo(s, scr, lanc, chain)"));
         assert!(p.contains("self.norma(s, lanc, scr, &self.post_norm)") && p.contains("self.moe.passo_l(s, lanc,"));
         let r = trecho(&c, "fn prereq_encadeia", "fn passo_interno");
         assert!(r.contains("perfil_g6::modo() == crate::perfil_g6::Modo::Desligado") && r.contains("rascunho_fixo::fixo()") && r.contains("usa_grade()"), "os três pré-requisitos");

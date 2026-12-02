@@ -358,6 +358,8 @@ pub struct CamadaRascunho {
     kp: Option<Tensor<f32>>,
     vp: Option<Tensor<f32>>,
     ap: Option<Tensor<f32>>,
+    /// G17: os quatro contadores de não finitos (q, k, v, `att_porta`; um float cada) do caminho encadeado da atenção.
+    chain_flags: Option<[Tensor<f32>; 4]>,
     gdn: Option<GdnRascunho>,
     atn: Option<AtnRascunho>,
     moe: MoeRascunho,
@@ -390,6 +392,10 @@ impl CamadaRascunho {
             }
             None => (None, None, None, None),
         };
+        let chain_flags = match atn {
+            Some(_) => Some([z(1)?, z(1)?, z(1)?, z(1)?]),
+            None => None,
+        };
         Ok(Self {
             x: z(n_embd)?,
             xn: z(n_embd)?,
@@ -402,6 +408,7 @@ impl CamadaRascunho {
             kp,
             vp,
             ap,
+            chain_flags,
             gdn: match gdn {
                 Some(g) => Some(GdnRascunho::novo(s, g).map_err(|e| ErroCamadaGpu::Gdn(e.to_string()))?),
                 None => None,
@@ -544,6 +551,10 @@ impl CamadaGpu {
             Mixer::Gdn { gdn, .. } => gdn.reset(s).map_err(|e| ErroCamadaGpu::Gdn(e.to_string())),
             Mixer::Atn { atn, .. } => {
                 atn.reset();
+                // G17 (review 318): uma linha do cache K/V que pode ter NaN/Inf e não foi zerada deixa a camada inutilizada; o reset falha em vez de dizer Ok
+                if atn.has_dirty_row() {
+                    return Err(ErroCamadaGpu::Atn("uma linha do cache K/V pode ter valor não finito e não pôde ser zerada: recrie a camada".into()));
+                }
                 Ok(())
             }
         })
@@ -669,11 +680,14 @@ impl CamadaGpu {
         // a chave `LASTRO_ENCADEIA` é lida UMA vez por passo (aqui) e vira o `Lanc` passado aos segmentos; `ref` devolve `Sync` e nada mais muda
         let lanc = crate::encadeia::lanc_do_passo(|| self.prereq_encadeia()).map_err(forma)?;
         crate::perfil_seg::tipo(!self.eh_gdn());
-        // na camada de atenção (etapa 4a) a norma e as projeções q/k/v ficam esperando a stream: só os kernels internos da atenção são encadeados
-        let lanc_mixer = if self.eh_gdn() { lanc } else { Lanc::Sync };
+        // G17: a chave `LASTRO_ATTN_CHAIN` é lida UMA vez por passo (aqui, só numa camada de atenção); `on` sem `LASTRO_ENCADEIA=on` é erro explícito
+        let chain = crate::attn_chain::decide_step(!self.eh_gdn(), lanc).map_err(forma)?;
+        // na camada de atenção (etapa 4a) a norma e as projeções q/k/v ficam esperando a stream: só os kernels internos da atenção são encadeados (com
+        // `LASTRO_ATTN_CHAIN=on`, a atenção inteira é encadeada como a GDN)
+        let lanc_mixer = if self.eh_gdn() || chain { lanc } else { Lanc::Sync };
         sobe_em_l(s, &mut scr.x, x, lanc)?;
         self.norma(s, lanc_mixer, scr, &self.attn_norm)?;
-        let saida = self.mixer_passo(s, scr, lanc)?;
+        let saida = self.mixer_passo(s, scr, lanc, chain)?;
         crate::perfil_seg::marca(crate::perfil_seg::Seg::MixerFim);
         let _perfil_cpu = crate::perfil_g6::cpu(crate::perfil_g6::Comp::Outro);
         confere_finito("saída do mixer", &saida)?;
@@ -698,7 +712,7 @@ impl CamadaGpu {
     }
 
     /// O mixer sobre `scr.xn`; devolve a saída da projeção final (`n_embd` valores) no host.
-    fn mixer_passo(&mut self, s: &Arc<Stream>, scr: &mut CamadaRascunho, lanc: Lanc) -> Result<Vec<f32>, ErroCamadaGpu> {
+    fn mixer_passo(&mut self, s: &Arc<Stream>, scr: &mut CamadaRascunho, lanc: Lanc, chain: bool) -> Result<Vec<f32>, ErroCamadaGpu> {
         let e = self.d.n_embd;
         match (&mut self.mixer, &self.d.mixer) {
             (Mixer::Gdn { gdn, qkv, gate, out, alpha, beta }, DimsMixer::Gdn(g)) => {
@@ -728,6 +742,9 @@ impl CamadaGpu {
                 baixa(s, &scr.sa, e)
             }
             (Mixer::Atn { atn, q, k, v, o }, DimsMixer::Atn(a)) => {
+                if chain {
+                    return attn_chained(s, scr, atn, [&*q, &*k, &*v, &*o], a, e);
+                }
                 let (Some(t_q), Some(t_k), Some(t_v), Some(t_ap), Some(ra)) = (scr.qfull.as_mut(), scr.kp.as_mut(), scr.vp.as_mut(), scr.ap.as_mut(), scr.atn.as_mut()) else {
                     return Err(forma("rascunho sem a parte da atenção"));
                 };
@@ -767,6 +784,93 @@ impl CamadaGpu {
             _ => Err(forma("mixer de outro tipo que as dimensões")),
         }
     }
+}
+
+/// G17 (`LASTRO_ATTN_CHAIN=on`, só com `LASTRO_ENCADEIA=on`): o mixer de atenção inteiro na stream, com UMA descida. Mesmos kernels, mesmos argumentos e
+/// mesma ordem do caminho `off`; o que muda: q, k e v ficam no device (cópias device a device para o rascunho da atenção no lugar de descer e subir), a tabela
+/// RoPE e `lens` sobem sem esperar, `att_porta` vai por cópia device a device para a entrada de `o`, e as quatro conferências de finitude viram contadores no
+/// device lidos na mesma descida de `sa` (ver `attn_chain`). `w` = pesos `[q, k, v, o]`.
+fn attn_chained(s: &Arc<Stream>, scr: &mut CamadaRascunho, atn: &mut AtnGpu, w: [&Tensor<u8>; 4], a: &DimsAtn, e: usize) -> Result<Vec<f32>, ErroCamadaGpu> {
+    let (Some(t_q), Some(t_k), Some(t_v), Some(t_ap), Some(ra), Some(flags)) = (scr.qfull.as_mut(), scr.kp.as_mut(), scr.vp.as_mut(), scr.ap.as_mut(), scr.atn.as_mut(), scr.chain_flags.as_mut()) else {
+        return Err(forma("rascunho sem a parte da atenção"));
+    };
+    let [wq, wk, wv, wo] = w;
+    let [f_q, f_k, f_v, f_ap] = flags;
+    let (qd, kvd) = (a.q_dim(), a.kv_dim());
+    // os buffers do host das subidas enfileiradas são declarados ANTES da pendência: no erro ela espera a stream (Drop) antes de eles serem soltos
+    let table = atn.rope_table_next();
+    let lens = [i32::try_from(atn.posicoes() + 1).map_err(|_| forma("posição não cabe em i32"))?];
+    let mut pend = crate::encadeia::Pendencia::nova(crate::encadeia::EsperaStream(s));
+    pend.lancou();
+    // gancho só de teste (`attn_chain::inject_nonfinite_once`): um NaN plantado no device no vetor de um dos contadores
+    let inject = crate::attn_chain::take_injection();
+    let perfil_proj = crate::perfil_g6::escopo(crate::perfil_g6::Comp::AtnProj);
+    // SAFETY: as matrizes têm os bytes conferidos em `novo` (`attn_q` `[2 * qd][n_embd]`, `attn_k` e `attn_v` `[kvd][n_embd]`, `attn_output` `[n_embd][qd]`) e
+    // vivem em `self`; os destinos têm as formas do rascunho (`qfull` 2 * qd, `kp`/`vp` kvd, `ap` qd, `sa` n_embd, contadores 1); tudo fica pendente na stream
+    // `s` e os campos do rascunho, o estado da atenção e `table`/`lens` vivem e não são escritos por mais ninguém até a `baixa_varias` abaixo (ou até a espera
+    // da pendência no erro); contrato de `step_chained`: `table` e `lens` são os da posição corrente; em erro, `CamadaGpu::passo` espera a stream e marca a
+    // camada inutilizada.
+    let perfil_nucleo;
+    unsafe {
+        gemv_q8_sel_l(s, Lanc::Async, addr(wq), 2 * qd, e, &scr.xn, t_q).map_err(q8err)?;
+        gemv_q8_sel_l(s, Lanc::Async, addr(wk), kvd, e, &scr.xn, t_k).map_err(q8err)?;
+        gemv_q8_sel_l(s, Lanc::Async, addr(wv), kvd, e, &scr.xn, t_v).map_err(q8err)?;
+        match inject {
+            Some(0) => crate::attn_chain::poison_first(s, t_q).map_err(forma)?,
+            Some(1) => crate::attn_chain::poison_first(s, t_k).map_err(forma)?,
+            Some(2) => crate::attn_chain::poison_first(s, t_v).map_err(forma)?,
+            _ => {}
+        }
+        crate::attn_chain::count_nonfinite(s, Lanc::Async, f_q, t_q).map_err(forma)?;
+        crate::attn_chain::count_nonfinite(s, Lanc::Async, f_k, t_k).map_err(forma)?;
+        crate::attn_chain::count_nonfinite(s, Lanc::Async, f_v, t_v).map_err(forma)?;
+        drop(perfil_proj);
+        crate::perfil_seg::marca(crate::perfil_seg::Seg::AtnQkv);
+        perfil_nucleo = crate::perfil_g6::escopo(crate::perfil_g6::Comp::AtnNucleo);
+        atn.step_chained(s, ra, t_q, t_k, t_v, &table, &lens).map_err(|er| ErroCamadaGpu::Atn(er.to_string()))?;
+    }
+    // Daqui em diante o núcleo já está na fila para gravar a linha desta posição no cache. QUALQUER erro (CUDA na fila, na descida ou na forma) passa pelo
+    // descarte da linha antes de voltar: um NaN ou Inf deixado nela contaminaria o primeiro passo depois do `reset` (peso zero vezes NaN é NaN).
+    let rest = (|| -> Result<(Vec<f32>, [f32; 4]), ErroCamadaGpu> {
+        // SAFETY: o mesmo contrato do bloco acima (tudo na stream `s`, vivo até a `baixa_varias` ou até a espera da pendência no erro).
+        unsafe {
+            ra.copy_att_porta(s, t_ap).map_err(|er| ErroCamadaGpu::Atn(er.to_string()))?;
+            if inject == Some(3) {
+                crate::attn_chain::poison_first(s, t_ap).map_err(forma)?;
+            }
+            crate::attn_chain::count_nonfinite(s, Lanc::Async, f_ap, t_ap).map_err(forma)?;
+            crate::perfil_seg::marca(crate::perfil_seg::Seg::AtnNucleo);
+            drop(perfil_nucleo);
+            let _perfil_proj = crate::perfil_g6::escopo(crate::perfil_g6::Comp::AtnProj);
+            gemv_q8_sel_l(s, Lanc::Async, addr(wo), e, qd, t_ap, &mut scr.sa).map_err(q8err)?;
+        }
+        // a ÚNICA espera do mixer: `sa` e os quatro contadores
+        let mut v = crate::rascunho_fixo::baixa_varias(s, &[(&scr.sa, e), (&*f_q, 1), (&*f_k, 1), (&*f_v, 1), (&*f_ap, 1)]).map_err(forma)?.into_iter();
+        pend.esperou();
+        let (Some(sa), Some(cq), Some(ck), Some(cv), Some(cap)) = (v.next(), v.next(), v.next(), v.next(), v.next()) else {
+            return Err(forma("baixa_varias devolveu menos de cinco vetores"));
+        };
+        Ok((sa, [cq[0], ck[0], cv[0], cap[0]]))
+    })();
+    let (sa, counts) = match rest {
+        Ok(v) => v,
+        Err(er) => {
+            // a pendência ainda não foi marcada como esperada se a descida falhou: o descarte abaixo espera a stream antes de zerar
+            return Err(match atn.discard_last_position(s) {
+                Ok(()) => er,
+                Err(d) => forma(format!("{er}; e a linha do cache não pôde ser zerada: {d}")),
+            });
+        }
+    };
+    if let Err(m) = crate::attn_chain::check_counts(&counts) {
+        // o núcleo já gravou a linha desta posição no cache com o valor não finito: zera de novo (o cache só guarda finitos) antes de devolver o erro
+        return Err(match atn.discard_last_position(s) {
+            Ok(()) => forma(m),
+            Err(er) => forma(format!("{m}; e a linha do cache não pôde ser zerada: {er}")),
+        });
+    }
+    crate::attn_chain::count_call();
+    Ok(sa)
 }
 
 #[cfg(test)]
