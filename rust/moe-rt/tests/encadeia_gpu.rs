@@ -69,8 +69,8 @@ fn monta() -> Option<Fixture> {
     };
     let base_bytes = std::env::var("LASTRO_G4E_BASE_BYTES").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
     // o harness fixa as chaves que não são a testada (denso e experts em v2a, agrupamento no padrão grade, rascunho fixo)
-    if ["LASTRO_GEMV", "LASTRO_GEMV_EXPERT", "LASTRO_EXPERTS_GRADE", "LASTRO_RASCUNHO", "LASTRO_ENCADEIA", "LASTRO_ATTN_CHAIN"].iter().any(|v| std::env::var_os(v).is_some()) {
-        sem_prova("LASTRO_GEMV, LASTRO_GEMV_EXPERT, LASTRO_EXPERTS_GRADE, LASTRO_RASCUNHO, LASTRO_ENCADEIA e LASTRO_ATTN_CHAIN não podem estar definidas: o harness fixa as chaves");
+    if ["LASTRO_GEMV", "LASTRO_GEMV_EXPERT", "LASTRO_EXPERTS_GRADE", "LASTRO_RASCUNHO", "LASTRO_ENCADEIA", "LASTRO_ATTN_CHAIN", "LASTRO_R3"].iter().any(|v| std::env::var_os(v).is_some()) {
+        sem_prova("LASTRO_GEMV, LASTRO_GEMV_EXPERT, LASTRO_EXPERTS_GRADE, LASTRO_RASCUNHO, LASTRO_ENCADEIA, LASTRO_ATTN_CHAIN e LASTRO_R3 não podem estar definidas: o harness fixa as chaves");
     }
     define_chave_densa(ChaveDensa::V2a);
     define_chave_expert(ChaveExpert::V2a);
