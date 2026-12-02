@@ -618,10 +618,10 @@ PR='1\tp2\tref\t1\t8\t10.0\taaaa\t0'; PB='2\tp2\tB\t1\t8\t9.7\taaaa\t720'
 pt_ok() { blk 'NPED_PRETEST=2; PASSOS_PRETEST=8; CAMADAS_POR_PASSO=40; pretest_ok '"$PT/$1"; }
 pt_tab bom "$PR" "$PB"; pt_ok bom; [ $? = 0 ] && ok "pretest_ok: 1 ref + 1 B do p2, 8 passos, 720 passos MoE residentes (multiplo de 40, ao menos 320) e o mesmo hash = valido" || ko "pretest_ok bom: $(cat "$T/saida.txt")"
 bad=0
-for v in "1\tp2\tref\t1\t8\t10.0\taaaa\t1|$PB" "1\tp4\tref\t1\t8\t10.0\taaaa\t0|$PB" "1\tp2\tA\t1\t8\t10.0\taaaa\t0|$PB" "1\tp2\tref\t1\t7\t10.0\taaaa\t0|$PB" "$PR|2\tp2\tB\t1\t8\t9.7\tbbbb\t720" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t719" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t280" "$PR|2\tp2\tA\t1\t8\t9.7\taaaa\t320" "$PR|2\tp4\tB\t1\t8\t9.7\taaaa\t320" "$PR|2\tp2\tB\t1\t7\t9.7\taaaa\t320" "$PR" "$PR|$PB|3\tp2\tB\t1\t8\t9.7\taaaa\t320"; do
+for v in "1\tp2\tref\t1\t8\t10.0\taaaa\t1|$PB" "1\tp4\tref\t1\t8\t10.0\taaaa\t0|$PB" "1\tp2\tA\t1\t8\t10.0\taaaa\t0|$PB" "1\tp2\tref\t1\t7\t10.0\taaaa\t0|$PB" "$PR|2\tp2\tB\t1\t8\t9.7\tbbbb\t720" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t719" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t280" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\tx" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t720abc" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t1e3" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t720.0" "1\tp2\tref\t1\t8\t10.0\taaaa\t0.0|$PB" "$PR|2\tp2\tA\t1\t8\t9.7\taaaa\t320" "$PR|2\tp4\tB\t1\t8\t9.7\taaaa\t320" "$PR|2\tp2\tB\t1\t7\t9.7\taaaa\t320" "$PR" "$PR|$PB|3\tp2\tB\t1\t8\t9.7\taaaa\t320"; do
   IFS='|' read -r -a linhas <<< "$v"; pt_tab ruim "${linhas[@]}"; pt_ok ruim; [ $? = 0 ] && { bad=1; echo "pretest_ok aceitou: $v"; }
 done
-[ $bad = 0 ] && ok "pretest_ok recusa: ref com passos MoE, outro prompt, braco trocado, passos errados, hash diferente, 719 (nao multiplo) e 280 (abaixo de 320) passos MoE, linhas a menos e a mais" || ko "pretest_ok aceitou tabela ruim"
+[ $bad = 0 ] && ok "pretest_ok recusa: ref com passos MoE, outro prompt, braco trocado, passos errados, hash diferente, 719 (nao multiplo) e 280 (abaixo de 320) passos MoE, B com x / 720abc / 1e3 / 720.0, ref com 0.0, linhas a menos e a mais" || ko "pretest_ok aceitou tabela ruim"
 # lanca --pretest --dry-run: envelope de 660 s, janela de 600 s e o modo pretest
 : > "$T/ssh2.log"
 TAR_FAKE="$T/pacote2.tar" LOG_FAKE="$T/ssh2.log" PATH="$T/bin:$PATH" R3AB_LOCAL_ENV="$T/local.env" "$AQUI/lanca-r3ab.sh" --pretest --dry-run > "$T/lanca2.out" 2>&1; rcp=$?
@@ -809,18 +809,21 @@ LINHA_MEM=$(grep -F 'memoria) roda controle-teto-de-memoria' "$AQUI/mutantes-r3a
 EXP_FIM='"; ${R3AB_MUT_ALOC_FALSA:-python3 -I -c "x = bytearray(9 * 1024**3); print(len(x))"}'"'"' '"'"'assert (T95'
 case "$LINHA_MEM" in *"$EXP_FIM"*) ok "mutantes: a alocacao do controle de memoria e o ULTIMO comando do controle (nada entre o fim dela e o oraculo)";; *) ko "mutantes controle memoria: a alocacao nao e o ultimo comando: ${LINHA_MEM:0:120}";; esac
 # pretest: comprovante completo, truncado em estado=VALIDA e sem tabela
-pt_remoto() {  # $1 = pasta, $2 = modo (ok|truncado|sem-tabela|hash-errado|sem-fim)
+pt_remoto() {  # $1 = pasta, $2 = modo (ok|truncado|sem-tabela|hash-errado|sem-fim|id-outro|sem-id|id-duplo)
   local d=$1 m=$2 tsv="$1/r3ab.requests.tsv" corpo
   mk_remoto "$d" "R3AB-PRETEST v1" validade-pretest-r3ab.txt "estado=VALIDA"
   { hdr_tab; printf '1\tp2\tref\t1\t8\t10.0\taaaa\t0\n2\tp2\tB\t1\t8\t9.7\taaaa\t720\n'; } > "$tsv"
   local h; h=$(sha256sum "$tsv" | cut -d' ' -f1); [ "$m" != hash-errado ] || h=$(printf '%064d' 9)
   case $m in
     truncado) ;;   # so a linha estado=VALIDA
+    sem-id) { printf 'R3AB-PRETEST v1\nestado=VALIDA\nrc=0\nveredito=VALIDO\nseguranca=OK\nrequests_sha256=%s\n' "$h"; printf 'FIM-VALIDADE\n'; } > "$d/validade-pretest-r3ab.txt";;   # sem a linha execucao=
+    id-outro) { printf 'R3AB-PRETEST v1\nestado=VALIDA\nrc=0\nveredito=VALIDO\nseguranca=OK\nrequests_sha256=%s\nexecucao=20261101-000000-0123456789abcdef\n' "$h"; printf 'FIM-VALIDADE\n'; } > "$d/validade-pretest-r3ab.txt";;   # id de OUTRA execucao (o @EXEC@ nao entra)
+    id-duplo) { printf 'R3AB-PRETEST v1\nestado=VALIDA\nrc=0\nveredito=VALIDO\nseguranca=OK\nrequests_sha256=%s\nexecucao=20261101-000000-0123456789abcdef\nexecucao=@EXEC@\n' "$h"; printf 'FIM-VALIDADE\n'; } > "$d/validade-pretest-r3ab.txt";;   # duas linhas execucao= (a certa e a antiga)
     *) { printf 'R3AB-PRETEST v1\nestado=VALIDA\nrc=0\nveredito=VALIDO\nseguranca=OK\nrequests_sha256=%s\nexecucao=@EXEC@\n' "$h"; [ "$m" = sem-fim ] || printf 'FIM-VALIDADE\n'; } > "$d/validade-pretest-r3ab.txt";;
   esac
   [ "$m" != sem-tabela ] || { find "$tsv" -delete; }
 }
-for m in ok truncado sem-tabela hash-errado sem-fim; do
+for m in ok truncado sem-tabela hash-errado sem-fim id-outro sem-id id-duplo; do
   PR3="$T/rem-pt-$m"; pt_remoto "$PR3" "$m"; lanca3 "$PR3" 0 --pretest
   if [ $m = ok ]; then
     [ "$L3RC" = 0 ] && grep -q "PRETEST: VALIDO" "$T/l3.out" && ok "lanca --pretest: comprovante completo e tabela presente = PRETEST: VALIDO rc 0" || ko "lanca pretest completo (rc=$L3RC): $(tail -n 3 "$T/l3.out")"
@@ -932,6 +935,10 @@ EON
   VP="$E/saida-pt/validade-pretest-r3ab.txt"
   [ "$(cat "$E/rc-$$.txt")" = 0 ] && grep -q "== PRETEST do A/B do R3" "$JLOG" && grep -q "R3AB veredito: VALIDO" "$JLOG" && head -n 1 "$VP" | grep -qx "R3AB-PRETEST v1" && grep -qx "estado=VALIDA" "$VP" && [ ! -e "$E/saida-pt/validade-r3ab.txt" ] && grep -qx "pretest=1" "$E/saida-pt/r3ab.env.txt" && [ "$(awk 'END {print NR}' "$E/saida-pt/r3ab.requests.tsv")" = 3 ] && ok "janela falsa PRETEST: seguranca + 1 ref + 1 B, validade do pretest VALIDA (cabecalho proprio, sem validade da janela), o harness recebeu LASTRO_R3_PRETEST=1" || ko "janela falsa pretest (rc=$(cat "$E/rc-$$.txt")): $(tail -n 6 "$JLOG")"
   python3 -I "$PQ/analisa-r3ab.py" "$E/saida-pt" > "$T/an-pt.txt" 2>&1; [ $? = 4 ] && grep -q "validity missing or incomplete" "$T/an-pt.txt" && ! grep -q "DECISAO" "$T/an-pt.txt" && ok "o analisador nao decide nada com a pasta do pretest (sem validade completa da janela: STOPS THE UNIT rc 4, sem DECISAO)" || ko "analisador sobre o pretest: $(cat "$T/an-pt.txt")"
+    python3 -I "$PQ/analisa-r3ab.py" --envelope-rc 0 "$E/saida-pt" > "$T/an-pt-rc0.txt" 2>&1; armpt2=$?
+  [ "$armpt2" = 2 ] && ! grep -q "DECISAO" "$T/an-pt-rc0.txt" && ok "analisador: --envelope-rc sem --run-id = uso (rc 2), sem linha DECISAO (review 326)" || ko "analisador --envelope-rc sem --run-id (rc=$armpt2): $(cat "$T/an-pt-rc0.txt")"
+  python3 -I "$PQ/analisa-r3ab.py" --envelope-rc 0 --run-id 20261202-120000-0123456789abcdef "$E/saida-pt" > "$T/an-pt-run.txt" 2>&1; armpt3=$?
+  [ "$armpt3" = 4 ] && grep -q "validity missing or incomplete\|not from this run" "$T/an-pt-run.txt" && ! grep -q "DECISAO" "$T/an-pt-run.txt" && ! grep -q "^REANALISE:" "$T/an-pt-run.txt" && ok "analisador com --envelope-rc e --run-id: rc 4 sem DECISAO e sem a linha REANALISE" || ko "analisador --envelope-rc --run-id no pretest (rc=$armpt3): $(cat "$T/an-pt-run.txt")"
   MODO_J=pretest janela_falsa pf E2E_PT_FUSE=719
   [ "$(cat "$E/rc-$$.txt")" = 3 ] && grep -q "R3AB pretest: a tabela do pretest nao e 1 ref + 1 B do p2" "$JLOG" && grep -qx "estado=INVALIDA" "$E/saida-pf/validade-pretest-r3ab.txt" && ok "janela falsa PRETEST: 719 passos MoE residentes no B (nao multiplo de 40) = rc 3 e validade INVALIDA" || ko "janela falsa pretest 719 (rc=$(cat "$E/rc-$$.txt"))"
   MODO_J=pretest janela_falsa ph E2E_PT_HASH=ffffffffffffffff

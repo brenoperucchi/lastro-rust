@@ -458,8 +458,8 @@ roda analisador-envelope-antes-do-voucher analisa-r3ab.py '        voucher_err =
         voucher = None
 ' "$A" 'assert r\[0\] == 3 and "DECISAO: SEM PROVA" in r\[1\] and "STOPS" not in r\[1\], r'
 roda analisador-tabela-antes-do-envelope analisa-r3ab.py '        attention = envelope_class(envelope_rc, validity, run_id)
-        rows = read_table(table)
-' '        rows = read_table(table)
+        rows, table_sha = read_table(table)
+' '        rows, table_sha = read_table(table)
         attention = envelope_class(envelope_rc, validity, run_id)
 ' "$A" 'assert r\[0\] == 3 and "DECISAO: SEM PROVA" in r\[1\] and r\[1\]\.count(att(6)) == 1, r'
 roda analisador-voucher-malformado-antes-do-envelope analisa-r3ab.py '            voucher_err = e

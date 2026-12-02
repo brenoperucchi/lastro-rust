@@ -88,7 +88,7 @@ tabelas_ok() {  # $1 = prefixo (a), $2 = numero de pedidos esperado: r3ab.reques
 pretest_ok() {  # $1 = prefixo: a tabela do pretest = 1 ref e 1 B do p2, 8 passos, o B com r3_calls multiplo de 40 e ao menos 40*8 (o harness ja reprovou se nao for exatamente 40*(n+8)), o hash do B igual ao do ref (so validade, nunca dado de decisao)
   local t="$1.requests.tsv"
   tabelas_ok "$1" "$NPED_PRETEST" || return 1
-  awk -F'\t' -v st="$PASSOS_PRETEST" -v cam="$((CAMADAS_POR_PASSO * PASSOS_PRETEST))" -v cpp="$CAMADAS_POR_PASSO" 'NR==2 && ($2 != "p2" || $3 != "ref" || $5 != st || $8 != 0) {bad=1} NR==2 {h=$7} NR==3 && ($2 != "p2" || $3 != "B" || $5 != st || ($8 % cpp != 0 || $8 < cam) || $7 != h) {bad=1} END {exit bad+0}' "$t"
+  awk -F'\t' -v st="$PASSOS_PRETEST" -v cam="$((CAMADAS_POR_PASSO * PASSOS_PRETEST))" -v cpp="$CAMADAS_POR_PASSO" 'NR==2 && ($2 != "p2" || $3 != "ref" || $5 != st || $8 != "0") {bad=1} NR==2 {h=$7} NR==3 && ($2 != "p2" || $3 != "B" || $5 != st || ($8 !~ /^[0-9]+$/ || $8 % cpp != 0 || $8 + 0 < cam) || $7 != h) {bad=1} END {exit bad+0}' "$t"
 }
 gguf_identidade() {  # $1 = arquivo: UMA linha com o caminho canonico, o dispositivo, o inode, o tamanho e o mtime e o ctime em nanossegundos (a substituicao no mesmo caminho, mesmo com mtime preservado, muda o inode e o ctime)
   local real st; real=$(realpath "$1" 2>/dev/null) && [ -f "$real" ] || return 1
@@ -365,7 +365,7 @@ estagio_integra() {
   v=$(veredito_lastro "$out" "$rc")
   if i6_lastro "$sonda"; then registra "I6 R3AB: processo r3_integra apareceu na lista de processos de computacao da placa"; else registra "I6 R3AB: o processo do teste NAO apareceu na lista da placa"; [ "$v" != VALIDO ] || v="SEM PROVA"; fi
   if [ "$v" = VALIDO ] && ! tabelas_ok "$pref" "$npedidos"; then registra "R3AB: as tabelas faltam ou nao tem os $npedidos pedidos"; v="SEM PROVA"; fi
-  if [ "$v" = VALIDO ] && [ "$MODO" = pretest ] && ! pretest_ok "$pref"; then registra "R3AB pretest: a tabela do pretest nao e 1 ref + 1 B do p2 com $PASSOS_PRETEST passos, $((CAMADAS_POR_PASSO * PASSOS_PRETEST)) passos MoE residentes no B e o mesmo hash do ref"; v="SEM PROVA"; fi
+  if [ "$v" = VALIDO ] && [ "$MODO" = pretest ] && ! pretest_ok "$pref"; then registra "R3AB pretest: a tabela do pretest nao e 1 ref + 1 B do p2 com $PASSOS_PRETEST passos, r3_calls do B inteiro, multiplo de $CAMADAS_POR_PASSO e ao menos $((CAMADAS_POR_PASSO * PASSOS_PRETEST)) (prefill incluido) e o mesmo hash do ref"; v="SEM PROVA"; fi
   registra "R3AB veredito: $v"
   VEREDITO_FINAL=$v
   [ "$v" = VALIDO ] || RC=3

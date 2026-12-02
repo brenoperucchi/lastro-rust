@@ -880,13 +880,12 @@ if __name__ == "__main__":
     if len(sys.argv) == 2 and sys.argv[1] == "autoteste":
         autoteste()
     elif len(sys.argv) == 2 and os.path.isdir(sys.argv[1]):
+        print("REANALISE: sem rc do envelope nem id da execucao; nao vale como decisao da janela (a decisao e a do lancador, com --envelope-rc e --run-id)")
         sys.exit(run(sys.argv[1]))
-    elif len(sys.argv) == 4 and sys.argv[1] == "--envelope-rc" and re.fullmatch(r"[0-9]{1,3}", sys.argv[2]) and int(sys.argv[2]) <= 255 and os.path.isdir(sys.argv[3]):
-        sys.exit(run(sys.argv[3], int(sys.argv[2])))
     elif len(sys.argv) == 6 and sys.argv[1] == "--envelope-rc" and re.fullmatch(r"[0-9]{1,3}", sys.argv[2]) and int(sys.argv[2]) <= 255 and sys.argv[3] == "--run-id" and re.fullmatch(RUN_ID_RE, sys.argv[4]) and os.path.isdir(sys.argv[5]):
-        sys.exit(run(sys.argv[5], int(sys.argv[2]), sys.argv[4]))   # review 315: the launcher also hands over the run id it generated (the proof that the validity is of THIS run)   # review 314: the launcher hands over the rc the envelope returned (validated: 0..255)
+        sys.exit(run(sys.argv[5], int(sys.argv[2]), sys.argv[4]))   # review 315: the launcher also hands over the run id it generated (the proof that the validity is of THIS run)   # review 314: the launcher hands over the rc the envelope returned (validated: 0..255)   # review 326: the envelope rc is only accepted together with the run id (the 4-argument branch is gone)
     elif len(sys.argv) in (4, 5) and sys.argv[1] == "fixture" and os.path.isdir(sys.argv[2]) and re.fullmatch(r"[0-9]{1,2}", sys.argv[3]) and (len(sys.argv) == 4 or sys.argv[4] == "@EXEC@" or re.fullmatch(RUN_ID_RE, sys.argv[4])):
         write_fixture(sys.argv[2], int(sys.argv[3]), sys.argv[4] if len(sys.argv) == 5 else None)   # test aid: a complete window result (table, validity, voucher) with the given gain in %
     else:
-        print("usage: analisa-r3ab.py [--envelope-rc N [--run-id ID]] <dir> | autoteste | fixture <dir> <gain%> [run-id]", file=sys.stderr)
+        print("usage: analisa-r3ab.py --envelope-rc N --run-id ID <dir> | <dir> (reanalise) | autoteste | fixture <dir> <gain%> [run-id]", file=sys.stderr)
         sys.exit(2)

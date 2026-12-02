@@ -22,7 +22,7 @@ pretest_valido() {  # $1 = pasta do resultado, $2 = id da execucao: o comprovant
   for kv in estado=VALIDA rc=0 seguranca=OK veredito=VALIDO; do [ "$(grep -cx "$kv" "$v")" = 1 ] || return 1; done
   [ "$(grep -c '^requests_sha256=' "$v")" = 1 ] && [ "$(grep -cx "requests_sha256=$(sha256sum "$t" | cut -d' ' -f1)" "$v")" = 1 ] || return 1
   [ "$(awk 'END {print NR}' "$t")" = 3 ] || return 1
-  [ -n "${2:-}" ] && [ "$(grep -cx "execucao=$2" "$v")" = 1 ] || return 1
+  [ -n "${2:-}" ] && [ "$(grep -c '^execucao=' "$v")" = 1 ] && [ "$(grep -cx "execucao=$2" "$v")" = 1 ] || return 1
 }
 validade_completa() {  # $1 = pasta do resultado da janela completa: a validade existe, tem o cabecalho e o marcador final (ausente/truncada = a unidade PARA e vai ao exec; mesma classe do analisador rodado a mao)
   local v="$1/validade-r3ab.txt"
