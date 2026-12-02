@@ -406,7 +406,7 @@ impl Drop for ResidentOffOnDrop {
 // TAREFA-07/08 (R3): dois braços encadeados (`LASTRO_ENCADEIA=on`). Sem R3: cache frio novo a cada execução (`a`, `c`).
 // Com R3: UM cache com o orçamento de todos os experts, `preload_all` e `enable_resident` (`b`, `d`). O braço sem R3 roda
 // primeiro porque `enable_resident` não tem volta. Entre os braços compara-se só a saída (hashes dos logits e ids): as cópias
-// e faltas diferem por construção. O braço R3 prova que nunca pede ao cache: cópias e faltas do `cache_r3` não mudam depois
+// e faltas diferem por construção. O braço R3 prova que nunca pede ao cache: cópias, faltas e acessos do `cache_r3` não mudam depois
 // do `preload_all`.
 #[test]
 #[ignore = "GPU: só com LASTRO_GPU_TESTES=1 e GROOT_GGUF"]
@@ -414,15 +414,18 @@ fn gpu_encadeia_r3_x_on_bit_a_bit() {
     use moe_rt::resident::{calls, set_key, ResidentKey};
     let Some(mut fx) = monta() else { return };
     let _off = ResidentOffOnDrop;
+    // uma passagem pelo R3 por camada por token: prefill do prompt e DECODE passos
+    let per_run = (NCAM * (fx.prompt.len() + DECODE)) as u64;
     let (_, on0) = encadeia::contadores();
 
-    // a: on SEM R3
+    // a e c: on SEM R3, cada um com um cache frio novo, ANTES de montar o cache residente (os dois caches nunca vivem juntos)
     set_key(ResidentKey::Off);
     let base_a = calls();
     let a = roda(&mut fx, ChaveEncadeia::On);
     let (_, on1) = encadeia::contadores();
     assert!(on1 > on0, "on sem R3 não rodou (contador de passos em on parado)");
-    assert_eq!(calls(), base_a, "o braço a (sem R3) passou pelo R3");
+    let c = roda(&mut fx, ChaveEncadeia::On);
+    assert_eq!(calls(), base_a, "os braços a e c (sem R3) passaram pelo R3");
 
     // cache em residência total
     let dev = DispositivoCuda::novo(fx.s.clone(), STAGING).unwrap_or_else(|e| reprova(&format!("erro de GPU: dispositivo: {e}")));
@@ -432,29 +435,20 @@ fn gpu_encadeia_r3_x_on_bit_a_bit() {
     fx.modelo.enable_resident(&fx.s, &cache_r3).unwrap_or_else(|e| reprova(&format!("erro de GPU: enable_resident: {e}")));
     let copias_r3 = cache_r3.dispositivo().copias;
     let misses_r3 = cache_r3.metricas().misses;
+    let acessos_r3 = cache_r3.metricas().acessos;
 
-    // b: on COM R3
+    // b e d: on COM R3, o mesmo cache_r3
     set_key(ResidentKey::On);
     let base_b = calls();
     let b = run_with_cache(&mut fx, ChaveEncadeia::On, AttnChainKey::Off, &mut cache_r3);
     let (_, on2) = encadeia::contadores();
     assert!(on2 > on1, "on com R3 não rodou (contador de passos em on parado)");
-    let delta_b = calls() - base_b;
-    assert!(delta_b > 0 && delta_b % NCAM as u64 == 0, "b: R3 não passou por todas as camadas: {delta_b}");
-    assert_eq!((b.copias, b.misses), (copias_r3, misses_r3), "b: o braço R3 pediu ao cache (cópias ou faltas mudaram)");
-
-    // c: on SEM R3 de novo, cache frio novo
-    set_key(ResidentKey::Off);
-    let base_c = calls();
-    let c = roda(&mut fx, ChaveEncadeia::On);
-    assert_eq!(calls(), base_c, "o braço c (sem R3) passou pelo R3");
-
-    // d: on COM R3 de novo, o mesmo cache_r3
-    set_key(ResidentKey::On);
+    assert_eq!(calls() - base_b, per_run, "b: o R3 não passou exatamente uma vez por camada por token");
+    assert_eq!((b.copias, b.misses, cache_r3.metricas().acessos), (copias_r3, misses_r3, acessos_r3), "b: o braço R3 pediu ao cache (cópias, faltas ou acessos mudaram)");
     let base_d = calls();
     let d = run_with_cache(&mut fx, ChaveEncadeia::On, AttnChainKey::Off, &mut cache_r3);
-    assert_eq!(calls() - base_d, delta_b, "d: número de passagens pelo R3 diferente de b");
-    assert_eq!((d.copias, d.misses), (copias_r3, misses_r3), "d: o braço R3 pediu ao cache (cópias ou faltas mudaram)");
+    assert_eq!(calls() - base_d, per_run, "d: o R3 não passou exatamente uma vez por camada por token");
+    assert_eq!((d.copias, d.misses, cache_r3.metricas().acessos), (copias_r3, misses_r3, acessos_r3), "d: o braço R3 pediu ao cache (cópias, faltas ou acessos mudaram)");
 
     assert_eq!(a, c, "duas execuções on sem R3 divergiram");
     assert_eq!(b, d, "duas execuções on com R3 divergiram");
