@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Lanca a janela do A/B da ATENCAO ENCADEADA (LASTRO_ATTN_CHAIN off x on, LASTRO_ENCADEIA=on) no computador da 5090, a partir DESTE computador. Uso:
+# Lanca a janela do A/B da RESIDENCIA TOTAL (R3, LASTRO_R3 off x on, LASTRO_ENCADEIA=on) no computador da 5090, a partir DESTE computador. Uso:
 #   lanca-r3ab.sh [--so-preflight | --dry-run | --pretest]   (as opcoes combinam: --pretest --dry-run; sem opcao: preflight + janela dentro do envelope + traz o resultado)
-#   --pretest: 1 ref + 1 B do p2 com 8 passos (pelo envelope, depois da etapa de seguranca), SO validade: rc 0, sem rc 139, hash do B igual ao do ref, 40 camadas MoE residentes por passo no B. NUNCA e dado de decisao (CRITERIO.md 6, errata):
+#   --pretest: 1 ref + 1 B do p2 com 8 passos (pelo envelope, depois da etapa de seguranca), SO validade: rc 0, sem rc 139, hash do B igual ao do ref, 40*(n+8) passos MoE residentes no B, prefill incluido. NUNCA e dado de decisao (CRITERIO.md 6, errata):
 #   uma falha dele PARA a unidade e e reportada ao exec; nao roda o analisador e nao decide nada.
 # Variaveis (arquivo LOCAL fora do git; padrao ~/.config/lastro/r3ab-local.env, ou R3AB_LOCAL_ENV; modelo em r3ab-local.env.exemplo):
 #   R3AB_SSH_ALVO        alias/nome que o ssh resolve (o nome real nunca entra no repositorio)
@@ -14,7 +14,7 @@
 # conferir depois que o basalt voltou (active, saude). Nunca repete sozinho: uma execucao por carimbo.
 set -u; set -C
 #LANCA-FUNC-INICIO
-pretest_valido() {  # $1 = pasta do resultado: o comprovante do pretest tem de estar COMPLETO (cabecalho, estado, rc, seguranca, veredito, marcador final, hash igual ao da tabela coletada e a tabela presente com 1 ref + 1 B); qualquer falta = invalido
+pretest_valido() {  # $1 = pasta do resultado, $2 = id da execucao: o comprovante do pretest tem de estar COMPLETO (cabecalho, estado, rc, seguranca, veredito, marcador final, hash igual ao da tabela coletada, a tabela presente com 1 ref + 1 B), e a execucao igual a $2 (o id gerado pelo lancador); qualquer falta = invalido
   local v="$1/validade-pretest-r3ab.txt" t="$1/r3ab.requests.tsv" kv
   [ -f "$v" ] && [ -f "$t" ] || return 1
   [ "$(sed -n 1p "$v")" = "R3AB-PRETEST v1" ] || return 1
@@ -22,6 +22,7 @@ pretest_valido() {  # $1 = pasta do resultado: o comprovante do pretest tem de e
   for kv in estado=VALIDA rc=0 seguranca=OK veredito=VALIDO; do [ "$(grep -cx "$kv" "$v")" = 1 ] || return 1; done
   [ "$(grep -c '^requests_sha256=' "$v")" = 1 ] && [ "$(grep -cx "requests_sha256=$(sha256sum "$t" | cut -d' ' -f1)" "$v")" = 1 ] || return 1
   [ "$(awk 'END {print NR}' "$t")" = 3 ] || return 1
+  [ -n "${2:-}" ] && [ "$(grep -cx "execucao=$2" "$v")" = 1 ] || return 1
 }
 validade_completa() {  # $1 = pasta do resultado da janela completa: a validade existe, tem o cabecalho e o marcador final (ausente/truncada = a unidade PARA e vai ao exec; mesma classe do analisador rodado a mao)
   local v="$1/validade-r3ab.txt"
@@ -80,8 +81,8 @@ mkdir "$DEST" || exit 1
 # todos os arquivos trazidos, inclusive o comprovante (que nao leva o caminho do GGUF, so o hash da identidade)
 if grep -Eqs 'GPU-[0-9a-fA-F]{8}|[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|/home/|/Users/' "$DEST"/* "$DEST"/.preflight-ok; then echo "ATENCAO: o log trazido tem dado pessoal (UUID, IP ou caminho de home); NAO publicar nem commitar, revisar a mao" >&2; fi
 echo "resultado em: $DEST"
-if [ "$JANELA_ARG" = pretest ]; then   # the pretest decides NOTHING: no analyzer; the verdict is only whether the chained attention ran valid (rc of the window + validade-pretest-r3ab.txt)
-  if [ $rc = 0 ] && pretest_valido "$DEST"; then echo "PRETEST: VALIDO (so validade; nada disto e dado de decisao)"; else echo "PRETEST: INVALIDO (rc=$rc): PARE a unidade e reporte ao exec; nao e NENHUM nem SEM PROVA de decisao"; [ $rc != 0 ] || rc=3; fi
+if [ "$JANELA_ARG" = pretest ]; then   # the pretest decides NOTHING: no analyzer; the verdict is only whether the resident experts ran valid (rc of the window + validade-pretest-r3ab.txt)
+  if [ $rc = 0 ] && pretest_valido "$DEST" "$EXEC_ID"; then echo "PRETEST: VALIDO (so validade; nada disto e dado de decisao)"; else echo "PRETEST: INVALIDO (rc=$rc): PARE a unidade e reporte ao exec; nao e NENHUM nem SEM PROVA de decisao"; [ $rc != 0 ] || rc=3; fi
   exit $rc
 fi
 if ! validade_completa "$DEST"; then   # review 313: a missing/truncated validity is the same class as a safety failure, here and in the hand-run analyzer

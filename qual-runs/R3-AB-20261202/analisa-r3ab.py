@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""R3AB chained attention (LASTRO_ATTN_CHAIN): the SIMPLE analyzer of the A/B window (adapted from the G16 S3 fusion one; only the decision rule and the path evidence change). Criterion: CRITERIO.md (frozen before any request).
+"""R3AB resident experts (LASTRO_R3): the SIMPLE analyzer of the A/B window (adapted from the G16 S3 fusion one; only the decision rule and the path evidence change). Criterion: CRITERIO.md (frozen before any request).
 
 Reads `<prefix>.requests.tsv` (one row per request) and `<dir>/validade-r3ab.txt` (written by the window script) and prints ONE decision:
 ADOTAVEL, NENHUM or SEM PROVA. Fail CLOSED: a missing, unreadable or inconsistent table, a failed validity condition or any unexpected error is SEM PROVA.
@@ -67,8 +67,9 @@ def parse_ms(text):
 
 def read_table(path):
     try:
-        with open(path, encoding="utf-8") as f:
-            lines = f.read().split("\n")
+        with open(path, "rb") as f:
+            raw = f.read()   # review 325: ONE read; the hash and the parse come from the same bytes
+        lines = raw.decode("utf-8").split("\n")
     except (OSError, UnicodeDecodeError) as e:
         raise NoProof(f"requests table unreadable ({e.__class__.__name__})")
     if lines and lines[-1] == "":
@@ -81,7 +82,7 @@ def read_table(path):
         if len(cells) != len(COLUMNS):
             raise NoProof(f"requests table row with {len(cells)} cells (expected {len(COLUMNS)})")
         rows.append(dict(zip(COLUMNS, cells)))
-    return rows
+    return rows, hashlib.sha256(raw).hexdigest()
 
 
 def read_validity(path):
@@ -236,6 +237,8 @@ def decide(rows, validity, crit_sha, analyzer_sha, table_sha, voucher):
 
 def envelope_class(envelope_rc, validity=None, run_id=None):
     """Review 315: the envelope rc, AFTER a complete validity with the safety OK. 0 or None: goes on; 5 or 6: the service restore failed AFTER the command (rc 0), the decision stands (returns the ATENCAO line); 4, 124, 130, 137, 143: the window did not finish cleanly, SEM PROVA; anything else (255 of the ssh, 2, 3, unknown): the unit STOPS (check the remote, collect again)."""
+    if run_id is not None and (validity is None or validity.get("execucao") != run_id):   # review 325: with the launcher's run id, a validity from another run never decides, whatever the envelope rc
+        raise StopUnit(f"the validity is not from this run (execucao={validity.get('execucao') if validity is not None else None}, expected {run_id}): collect again")
     if envelope_rc in (None, 0):
         return None
     if envelope_rc == 3 and validity is not None and validity.get("rc") == "3" and run_id is not None and validity.get("execucao") == run_id:   # rc 3 is AMBIGUOUS by design (the envelope exits 2/3 before the command, and the window itself exits 3 when it is SEM PROVA): it is the window's relay only if the validity PROVES it belongs to this run (it carries the run id the launcher generated and handed to the window) and says rc=3; then the validity decides. Any other rc 3 (validity without this run id, stale, rc=0) stops the unit
@@ -261,11 +264,11 @@ def run(directory, envelope_rc=None, run_id=None):
         except NoProof as e:
             voucher_err = e
         attention = envelope_class(envelope_rc, validity, run_id)
-        rows = read_table(table)
+        rows, table_sha = read_table(table)
         if voucher_err is not None:
             raise voucher_err
         here = os.path.dirname(os.path.abspath(__file__))
-        text, lines = decide(rows, validity, sha256_file(os.path.join(here, "CRITERIO.md")), sha256_file(os.path.abspath(__file__)), sha256_file(table), voucher)
+        text, lines = decide(rows, validity, sha256_file(os.path.join(here, "CRITERIO.md")), sha256_file(os.path.abspath(__file__)), table_sha, voucher)
     except StopUnit as e:
         print(f"STOPS THE UNIT (report to exec): {e}")
         return 4
@@ -743,18 +746,26 @@ def autoteste():
         assert r[0] == 3 and "DECISAO: SEM PROVA" in r[1] and "STOPS" not in r[1], r
         r = io_capture(lambda: run(d, 2, RID))
         assert r[0] == 4 and "envelope rc 2 unexpected" in r[1], r
-        r = io_capture(lambda: run(d, 3))   # no run id handed over: nothing proves the validity is of this run
+        r = io_capture(lambda: run(d, 3))   # no run id handed over: the analyzer never matches absence, so it stops before classifying the rc (review 325)
         assert r[0] == 4 and "envelope rc 3 unexpected" in r[1], r
         r = io_capture(lambda: run(d, 3, OTHER))   # a validity of ANOTHER run (stale): stops
-        assert r[0] == 4 and "envelope rc 3 unexpected" in r[1], r
+        assert r[0] == 4 and "the validity is not from this run" in r[1] and "envelope rc 3 unexpected" not in r[1], r
         put_validity(inval)   # a validity without any run id
         r = io_capture(lambda: run(d, 3, RID))
-        assert r[0] == 4 and "envelope rc 3 unexpected" in r[1], r
+        assert r[0] == 4 and "the validity is not from this run (execucao=None" in r[1], r
         r = io_capture(lambda: run(d, 3))   # neither the validity nor the call has a run id: absence never matches absence
         assert r[0] == 4 and "envelope rc 3 unexpected" in r[1], r
         put_validity(vgood0.replace("FIM-VALIDADE\n", f"execucao={RID}\nFIM-VALIDADE\n"))
         r = io_capture(lambda: run(d, 3, RID))
         assert r[0] == 4 and "envelope rc 3 unexpected" in r[1], r   # rc 3 with a VALIDA validity (rc=0), even of this run: not the window's rc
+        # review 325: with the launcher's run id, a validity from ANOTHER run never decides, whatever the envelope rc (0, 5, 6): STOPS THE UNIT
+        put_validity(vgood0.replace("FIM-VALIDADE\n", f"execucao={OTHER}\nFIM-VALIDADE\n"))
+        for erc in (0, 5, 6):
+            r = io_capture(lambda: run(d, erc, RID))
+            assert r[0] == 4 and f"the validity is not from this run (execucao={OTHER}, expected {RID})" in r[1] and "DECISAO" not in r[1], (erc, r)
+        put_validity(vgood0.replace("FIM-VALIDADE\n", f"execucao={RID}\nFIM-VALIDADE\n"))
+        r = io_capture(lambda: run(d, 0, RID))
+        assert r[0] == 0 and "DECISAO: ADOTAVEL" in r[1], r   # the same fixture with the RIGHT run id still decides
         put_validity(vgood0)
         # review 315: fixed precedence (voucher missing > envelope rc > table > statistics)
         tpath, opath = os.path.join(d, "r3ab.requests.tsv"), os.path.join(d, ".preflight-ok")

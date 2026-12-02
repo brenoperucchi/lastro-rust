@@ -461,7 +461,7 @@ for k in LASTRO_ENCADEIA LASTRO_PERFIL_SEG LASTRO_EVENT_PROFILE LASTRO_S3_FUSE L
 grep -qF 'python3 -I "$AQUI/analisa-r3ab.py" --envelope-rc "$rc" --run-id "$EXEC_ID" "$DEST" > "$DEST/analise.txt" 2>&1; arc=$?' "$AQUI/lanca-r3ab.sh" && grep -qxF 'exit $arc' "$AQUI/lanca-r3ab.sh" && ok "lanca-r3ab: roda o analisador depois da janela e sai com o rc do analisador" || ko "lanca-r3ab: analisador"
 grep -q 'echo "requests_sha256=' "$AQUI/janela-r3ab.sh" && grep -q 'echo "origin_criterio_sha256=${ORIG_CRIT:-ausente}"; echo "origin_analisador_sha256=${ORIG_ANALYZER:-ausente}"' "$AQUI/janela-r3ab.sh" && ok "janela-r3ab: a validade leva requests_sha256 e a prova de origem do criterio e do analisador" || ko "janela-r3ab: validade"
 grep -q '^  \[ "\$n" = 1 \] || { echo "FALHA: esperado exatamente um binario \$alvo-<hash>, achei \$n"; exit 3; }$' "$AQUI/compila-r3ab.sh" && grep -q 'LASTRO_EXIGE_TILEIRAS=1' "$AQUI/compila-r3ab.sh" && grep -q '^for alvo in r3_integra encadeia_gpu; do$' "$AQUI/compila-r3ab.sh" && ! grep -q 'r3ab_count_kernel' "$AQUI/compila-r3ab.sh" && grep -q 'cargo test --release --no-run --test r3_integra --test encadeia_gpu' "$AQUI/compila-r3ab.sh" && ok "compila-r3ab: exige o tileiras e um unico binario por alvo (r3_integra e encadeia_gpu, sem o cubin do kernel de contagem)" || ko "compila-r3ab: estrutura"
-grep -qxF 'exige "testes do despacho" 7 7 "" --lib gemv_despacho' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes do rascunho (chave, contagem, copias)" 7 7 "" --lib rascunho_fixo::tests' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes do agrupamento (chave, plano, tabela, contadores)" 13 13 "" --lib experts_grade' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes do moe_gpu" 5 5 "" --lib moe_gpu::tests' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes da copia paralela (chave, fios, faixas, pool)" 10 10 "" --lib cache_copia' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes do encadeia (chave, pre-requisitos, esperas, Pendencia)" 22 22 "" --lib encadeia::tests' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes puros do encadeia_gpu" 22 10 "" --test encadeia_gpu' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes da chave LASTRO_ATTN_CHAIN, contadores de finitude e guardas de fonte da atencao encadeada" 10 10 "" --lib attn_chain::tests' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes do perfil por segmento (chave, contadores, guardas de fonte)" 10 10 "" --lib perfil_seg::tests' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes dos eventos por kernel (chave, amostragem, contadores, fila, guardas de fonte)" 30 30 "" --lib event_profile::tests' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes da chave LASTRO_S3_FUSE e guardas de fonte do caminho fundido" 7 7 "" --lib s3_fuse::tests' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes puros do r3_integra (roteiro, bracos, hash; 1 de GPU ignorado)" 5 4 "" --test r3_integra' "$AQUI/compila-r3ab.sh" && ok "compila-r3ab: as etapas (despacho 7, rascunho 7, agrupamento 13, moe_gpu 5, cache_copia 10, encadeia 22, perfil_seg 10, event_profile 30, encadeia_gpu 10 de 22, s3_fuse 7, r3_integra 4 de 5, attn_chain 10) exigem a contagem exata" || ko "compila-r3ab: etapas"
+grep -qxF 'exige "testes do despacho" 7 7 "" --lib gemv_despacho' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes do rascunho (chave, contagem, copias)" 7 7 "" --lib rascunho_fixo::tests' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes do agrupamento (chave, plano, tabela, contadores)" 13 13 "" --lib experts_grade' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes do moe_gpu" 5 5 "" --lib moe_gpu::tests' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes da copia paralela (chave, fios, faixas, pool)" 10 10 "" --lib cache_copia' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes do encadeia (chave, pre-requisitos, esperas, Pendencia)" 22 22 "" --lib encadeia::tests' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes puros do encadeia_gpu" 22 10 "" --test encadeia_gpu' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes da chave LASTRO_ATTN_CHAIN, contadores de finitude e guardas de fonte da atencao encadeada" 10 10 "" --lib attn_chain::tests' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes do perfil por segmento (chave, contadores, guardas de fonte)" 10 10 "" --lib perfil_seg::tests' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes dos eventos por kernel (chave, amostragem, contadores, fila, guardas de fonte)" 30 30 "" --lib event_profile::tests' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes da chave LASTRO_S3_FUSE e guardas de fonte do caminho fundido" 7 7 "" --lib s3_fuse::tests' "$AQUI/compila-r3ab.sh" && grep -qxF 'exige "testes puros do r3_integra (roteiro, bracos, hash, e os do g4e incluidos por mod; 3 de GPU ignorados)" 16 13 "" --test r3_integra' "$AQUI/compila-r3ab.sh" && ok "compila-r3ab: as etapas (despacho 7, rascunho 7, agrupamento 13, moe_gpu 5, cache_copia 10, encadeia 22, perfil_seg 10, event_profile 30, encadeia_gpu 10 de 22, s3_fuse 7, r3_integra 13 de 16, attn_chain 10) exigem a contagem exata" || ko "compila-r3ab: etapas"
 # acha_binario: exatamente um executavel sem extensao
 mkdir -p "$T/deps0" "$T/deps1" "$T/deps2"
 blk "acha_binario $T/deps0 r3_integra || exit 2"; [ $? = 2 ] && ok "acha_binario: nenhum binario recusa" || ko "acha_binario 0"
@@ -614,14 +614,14 @@ pt_tab() {  # $1 = nome, demais = as 3 linhas de dados (ou menos)
   local n=$1; shift
   printf 'request\tcase\tarm\tdiscarded\tsteps\tms_median\tout_hash\tr3_calls\n' > "$PT/$n.requests.tsv"; local l; for l in "$@"; do printf '%b\n' "$l" >> "$PT/$n.requests.tsv"; done
 }
-PR='1\tp2\tref\t1\t8\t10.0\taaaa\t0'; PB='2\tp2\tB\t1\t8\t9.7\taaaa\t320'
+PR='1\tp2\tref\t1\t8\t10.0\taaaa\t0'; PB='2\tp2\tB\t1\t8\t9.7\taaaa\t720'
 pt_ok() { blk 'NPED_PRETEST=2; PASSOS_PRETEST=8; CAMADAS_POR_PASSO=40; pretest_ok '"$PT/$1"; }
-pt_tab bom "$PR" "$PB"; pt_ok bom; [ $? = 0 ] && ok "pretest_ok: 1 ref + 1 B do p2, 8 passos, 320 passos MoE residentes e o mesmo hash = valido" || ko "pretest_ok bom: $(cat "$T/saida.txt")"
+pt_tab bom "$PR" "$PB"; pt_ok bom; [ $? = 0 ] && ok "pretest_ok: 1 ref + 1 B do p2, 8 passos, 720 passos MoE residentes (multiplo de 40, ao menos 320) e o mesmo hash = valido" || ko "pretest_ok bom: $(cat "$T/saida.txt")"
 bad=0
-for v in "1\tp2\tref\t1\t8\t10.0\taaaa\t1|$PB" "1\tp4\tref\t1\t8\t10.0\taaaa\t0|$PB" "1\tp2\tA\t1\t8\t10.0\taaaa\t0|$PB" "1\tp2\tref\t1\t7\t10.0\taaaa\t0|$PB" "$PR|2\tp2\tB\t1\t8\t9.7\tbbbb\t320" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t319" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t321" "$PR|2\tp2\tA\t1\t8\t9.7\taaaa\t320" "$PR|2\tp4\tB\t1\t8\t9.7\taaaa\t320" "$PR|2\tp2\tB\t1\t7\t9.7\taaaa\t320" "$PR" "$PR|$PB|3\tp2\tB\t1\t8\t9.7\taaaa\t320"; do
+for v in "1\tp2\tref\t1\t8\t10.0\taaaa\t1|$PB" "1\tp4\tref\t1\t8\t10.0\taaaa\t0|$PB" "1\tp2\tA\t1\t8\t10.0\taaaa\t0|$PB" "1\tp2\tref\t1\t7\t10.0\taaaa\t0|$PB" "$PR|2\tp2\tB\t1\t8\t9.7\tbbbb\t720" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t719" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t280" "$PR|2\tp2\tA\t1\t8\t9.7\taaaa\t320" "$PR|2\tp4\tB\t1\t8\t9.7\taaaa\t320" "$PR|2\tp2\tB\t1\t7\t9.7\taaaa\t320" "$PR" "$PR|$PB|3\tp2\tB\t1\t8\t9.7\taaaa\t320"; do
   IFS='|' read -r -a linhas <<< "$v"; pt_tab ruim "${linhas[@]}"; pt_ok ruim; [ $? = 0 ] && { bad=1; echo "pretest_ok aceitou: $v"; }
 done
-[ $bad = 0 ] && ok "pretest_ok recusa: ref com passos MoE, outro prompt, braco trocado, passos errados, hash diferente, 319 e 321 passos MoE, linhas a menos e a mais" || ko "pretest_ok aceitou tabela ruim"
+[ $bad = 0 ] && ok "pretest_ok recusa: ref com passos MoE, outro prompt, braco trocado, passos errados, hash diferente, 719 (nao multiplo) e 280 (abaixo de 320) passos MoE, linhas a menos e a mais" || ko "pretest_ok aceitou tabela ruim"
 # lanca --pretest --dry-run: envelope de 660 s, janela de 600 s e o modo pretest
 : > "$T/ssh2.log"
 TAR_FAKE="$T/pacote2.tar" LOG_FAKE="$T/ssh2.log" PATH="$T/bin:$PATH" R3AB_LOCAL_ENV="$T/local.env" "$AQUI/lanca-r3ab.sh" --pretest --dry-run > "$T/lanca2.out" 2>&1; rcp=$?
@@ -667,7 +667,7 @@ S2b="$T/rem-b-velha"; cp -a "$S2" "$S2b"; sed -i 's/^execucao=.*/execucao=202611
 S2c="$T/rem-b-sem-id"; cp -a "$S2" "$S2c"; sed -i '/^execucao=/d' "$S2c/validade-r3ab.txt"
 for SX in "$S2b" "$S2c"; do
   lanca3 "$SX" 3
-  if [ "$L3RC" = 4 ] && grep -q "STOPS THE UNIT (report to exec): envelope rc 3 unexpected (check remote, collect again)" "$T/l3.out" && ! grep -q "DECISAO" "$T/l3.out"; then ok "lanca: envelope rc 3 com validade de OUTRA execucao ou sem id (${SX##*/}) = STOPS THE UNIT rc 4 sem DECISAO"; else ko "lanca envelope rc 3 validade velha ${SX##*/} (rc=$L3RC): $(tail -n 4 "$T/l3.out")"; fi
+  if [ "$L3RC" = 4 ] && grep -q "STOPS THE UNIT (report to exec): the validity is not from this run" "$T/l3.out" && ! grep -q "DECISAO" "$T/l3.out"; then ok "lanca: envelope rc 3 com validade de OUTRA execucao ou sem id (${SX##*/}) = STOPS THE UNIT rc 4 sem DECISAO (review 325: para pela execucao, nao pelo rc)"; else ko "lanca envelope rc 3 validade velha ${SX##*/} (rc=$L3RC): $(tail -n 4 "$T/l3.out")"; fi
   limpa_dest
 done
 # review 314: janela completa e coerente (tabela de ganho 3%, validade completa, seguranca OK, comprovante): rc 0 do envelope = ADOTAVEL; rc 124 ou 4 = SEM PROVA rc 3 antes da estatistica (rc original no texto)
@@ -812,11 +812,11 @@ case "$LINHA_MEM" in *"$EXP_FIM"*) ok "mutantes: a alocacao do controle de memor
 pt_remoto() {  # $1 = pasta, $2 = modo (ok|truncado|sem-tabela|hash-errado|sem-fim)
   local d=$1 m=$2 tsv="$1/r3ab.requests.tsv" corpo
   mk_remoto "$d" "R3AB-PRETEST v1" validade-pretest-r3ab.txt "estado=VALIDA"
-  { hdr_tab; printf '1\tp2\tref\t1\t8\t10.0\taaaa\t0\n2\tp2\tB\t1\t8\t9.7\taaaa\t320\n'; } > "$tsv"
+  { hdr_tab; printf '1\tp2\tref\t1\t8\t10.0\taaaa\t0\n2\tp2\tB\t1\t8\t9.7\taaaa\t720\n'; } > "$tsv"
   local h; h=$(sha256sum "$tsv" | cut -d' ' -f1); [ "$m" != hash-errado ] || h=$(printf '%064d' 9)
   case $m in
     truncado) ;;   # so a linha estado=VALIDA
-    *) { printf 'R3AB-PRETEST v1\nestado=VALIDA\nrc=0\nveredito=VALIDO\nseguranca=OK\nrequests_sha256=%s\n' "$h"; [ "$m" = sem-fim ] || printf 'FIM-VALIDADE\n'; } > "$d/validade-pretest-r3ab.txt";;
+    *) { printf 'R3AB-PRETEST v1\nestado=VALIDA\nrc=0\nveredito=VALIDO\nseguranca=OK\nrequests_sha256=%s\nexecucao=@EXEC@\n' "$h"; [ "$m" = sem-fim ] || printf 'FIM-VALIDADE\n'; } > "$d/validade-pretest-r3ab.txt";;
   esac
   [ "$m" != sem-tabela ] || { find "$tsv" -delete; }
 }
@@ -865,8 +865,8 @@ echo r3_integra-fake > "$E2E_RODANDO"; sleep 2.2
 p=$LASTRO_R3_SAIDA; n=${E2E_PEDIDOS:-34}
 printf 'request\tcase\tarm\tdiscarded\tsteps\tms_median\tout_hash\tr3_calls\n' > "$p.requests.tsv"
 echo "pretest=${LASTRO_R3_PRETEST-unset}" > "$p.env.txt"
-if [ "${LASTRO_R3_PRETEST:-}" = 1 ]; then   # pretest: 1 ref + 1 B of p2, 8 steps; E2E_PT_FUSE = resident MoE steps of B (320 = 40 x 8), E2E_PT_HASH = hash of B
-  printf '1\tp2\tref\t1\t8\t10.000000\t0123456789abcdef\t0\n2\tp2\tB\t1\t8\t9.700000\t%s\t%s\n' "${E2E_PT_HASH:-0123456789abcdef}" "${E2E_PT_FUSE:-320}" >> "$p.requests.tsv"
+if [ "${LASTRO_R3_PRETEST:-}" = 1 ]; then   # pretest: 1 ref + 1 B of p2, 8 steps; E2E_PT_FUSE = resident MoE steps of B (multiple of 40, at least 320; the fake uses 720), E2E_PT_HASH = hash of B
+  printf '1\tp2\tref\t1\t8\t10.000000\t0123456789abcdef\t0\n2\tp2\tB\t1\t8\t9.700000\t%s\t%s\n' "${E2E_PT_HASH:-0123456789abcdef}" "${E2E_PT_FUSE:-720}" >> "$p.requests.tsv"
   rm -f "$E2E_RODANDO"; echo "VEREDITO: PASSA (falso, pretest)"; exit 0
 fi
 arms=(ref A A B B A B B A A B B A A B B A); k=0
@@ -932,8 +932,8 @@ EON
   VP="$E/saida-pt/validade-pretest-r3ab.txt"
   [ "$(cat "$E/rc-$$.txt")" = 0 ] && grep -q "== PRETEST do A/B do R3" "$JLOG" && grep -q "R3AB veredito: VALIDO" "$JLOG" && head -n 1 "$VP" | grep -qx "R3AB-PRETEST v1" && grep -qx "estado=VALIDA" "$VP" && [ ! -e "$E/saida-pt/validade-r3ab.txt" ] && grep -qx "pretest=1" "$E/saida-pt/r3ab.env.txt" && [ "$(awk 'END {print NR}' "$E/saida-pt/r3ab.requests.tsv")" = 3 ] && ok "janela falsa PRETEST: seguranca + 1 ref + 1 B, validade do pretest VALIDA (cabecalho proprio, sem validade da janela), o harness recebeu LASTRO_R3_PRETEST=1" || ko "janela falsa pretest (rc=$(cat "$E/rc-$$.txt")): $(tail -n 6 "$JLOG")"
   python3 -I "$PQ/analisa-r3ab.py" "$E/saida-pt" > "$T/an-pt.txt" 2>&1; [ $? = 4 ] && grep -q "validity missing or incomplete" "$T/an-pt.txt" && ! grep -q "DECISAO" "$T/an-pt.txt" && ok "o analisador nao decide nada com a pasta do pretest (sem validade completa da janela: STOPS THE UNIT rc 4, sem DECISAO)" || ko "analisador sobre o pretest: $(cat "$T/an-pt.txt")"
-  MODO_J=pretest janela_falsa pf E2E_PT_FUSE=319
-  [ "$(cat "$E/rc-$$.txt")" = 3 ] && grep -q "R3AB pretest: a tabela do pretest nao e 1 ref + 1 B do p2" "$JLOG" && grep -qx "estado=INVALIDA" "$E/saida-pf/validade-pretest-r3ab.txt" && ok "janela falsa PRETEST: 319 passos MoE residentes no B = rc 3 e validade INVALIDA" || ko "janela falsa pretest 319 (rc=$(cat "$E/rc-$$.txt"))"
+  MODO_J=pretest janela_falsa pf E2E_PT_FUSE=719
+  [ "$(cat "$E/rc-$$.txt")" = 3 ] && grep -q "R3AB pretest: a tabela do pretest nao e 1 ref + 1 B do p2" "$JLOG" && grep -qx "estado=INVALIDA" "$E/saida-pf/validade-pretest-r3ab.txt" && ok "janela falsa PRETEST: 719 passos MoE residentes no B (nao multiplo de 40) = rc 3 e validade INVALIDA" || ko "janela falsa pretest 719 (rc=$(cat "$E/rc-$$.txt"))"
   MODO_J=pretest janela_falsa ph E2E_PT_HASH=ffffffffffffffff
   [ "$(cat "$E/rc-$$.txt")" = 3 ] && grep -q "R3AB pretest: a tabela do pretest nao e 1 ref + 1 B do p2" "$JLOG" && ok "janela falsa PRETEST: hash do B diferente do ref = rc 3" || ko "janela falsa pretest hash (rc=$(cat "$E/rc-$$.txt"))"
   MODO_J=pretest janela_falsa pg E2E_SEG_RC=101

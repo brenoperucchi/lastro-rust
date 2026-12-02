@@ -33,7 +33,7 @@ exige "testes do encadeia (chave, pre-requisitos, esperas, Pendencia)" 22 22 "" 
 exige "testes do perfil por segmento (chave, contadores, guardas de fonte)" 10 10 "" --lib perfil_seg::tests
 exige "testes dos eventos por kernel (chave, amostragem, contadores, fila, guardas de fonte)" 30 30 "" --lib event_profile::tests
 exige "testes puros do encadeia_gpu" 22 10 "" --test encadeia_gpu
-exige "testes puros do r3_integra (roteiro, bracos, hash; 1 de GPU ignorado)" 5 4 "" --test r3_integra
+exige "testes puros do r3_integra (roteiro, bracos, hash, e os do g4e incluidos por mod; 3 de GPU ignorados)" 16 13 "" --test r3_integra
 exige "testes da chave LASTRO_S3_FUSE e guardas de fonte do caminho fundido" 7 7 "" --lib s3_fuse::tests
 exige "testes da chave LASTRO_ATTN_CHAIN, contadores de finitude e guardas de fonte da atencao encadeada" 10 10 "" --lib attn_chain::tests
 for alvo in r3_integra encadeia_gpu; do

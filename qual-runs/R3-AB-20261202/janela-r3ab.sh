@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Roteiro da janela do A/B da ATENCAO ENCADEADA (R3AB-ATTN-CHAIN, LASTRO_ATTN_CHAIN off x on, LASTRO_ENCADEIA=on, RTX 5090; adaptado da G16-S3-FUSAO): mede SO ms por passo de decode, sem eventos, sem cronometro por segmento, sem retencao. Criterio: CRITERIO.md ao lado.
+# Roteiro da janela do A/B da RESIDENCIA TOTAL DOS EXPERTS (R3, LASTRO_R3 off x on, com ENCADEIA e ATTN_CHAIN on nos dois bracos, RTX 5090; adaptado da G16-S3-FUSAO): mede SO ms por passo de decode, sem eventos, sem cronometro por segmento, sem retencao. Criterio: CRITERIO.md ao lado.
 # Roda NO computador da 5090, a partir de QUALQUER pasta. Dois modos:
 #   janela-r3ab.sh preflight   conferencia previa SEM GPU (hashes, binario, dumps, sha do GGUF, memoria). Cria R3AB_SAIDA e o marcador .preflight-ok.
 #   janela-r3ab.sh janela      DENTRO do envelope do basalt (janela-gpu-basalt.sh; o envelope ja parou o basalt e confirmou a GPU livre). Repete so o que e barato, mede, nunca religa o basalt.
-#   janela-r3ab.sh pretest     DENTRO do envelope, como a janela, mas SO validade: a etapa de seguranca e 1 ref + 1 B do p2 com 8 passos (CRITERIO.md 6, errata). NUNCA e dado de decisao.
+#   janela-r3ab.sh pretest     DENTRO do envelope, como a janela, mas SO validade: a etapa de seguranca e a paridade R3 bit a bit (gpu_encadeia_r3_x_on_bit_a_bit), depois 1 ref + 1 B do p2 com 8 passos (CRITERIO.md 6, errata). NUNCA e dado de decisao.
 # Ambiente (arquivo R3AB_ENV, local e fora do git, com LASTRO_GPU_UUID e GROOT_GGUF; ver r3ab.env.exemplo):
 #   R3AB_ENV=<arquivo de ambiente>   R3AB_SAIDA=<pasta de saida: NOVA no preflight, existente (do preflight) na janela>
 #   R3AB_TETO=<s> (opcional: teto da etapa, inteiro ate 1000; padrao 1000)
@@ -12,7 +12,7 @@ set -u; set -C
 R3AB_ROTEIRO_REAL=1   # review 315: NOT exported; the functions below (sourced alone by test-janela, where this is unset) honor the watchdog test hook only when this is unset
 MODO=${1:-}; case $MODO in preflight|janela|pretest) ;; *) echo "uso: janela-r3ab.sh preflight|janela|pretest" >&2; exit 2;; esac
 NPED=34   # pedidos do roteiro (CRITERIO.md 1): 2 prompts x (ref + A A B B + 3 blocos A B B A)
-NPED_PRETEST=2; PASSOS_PRETEST=8; CAMADAS_POR_PASSO=40   # o pretest: 1 ref + 1 B do p2; o B tem de contar 40 passos MoE residentes por passo (NCAM)
+NPED_PRETEST=2; PASSOS_PRETEST=8; CAMADAS_POR_PASSO=40   # o pretest: 1 ref + 1 B do p2; o B conta 40*(n+8) passos MoE residentes (prefill incluido); o harness confere o valor exato, aqui: multiplo de 40 e ao menos 40*8
 PRETEST_FLAG=0; [ "$MODO" != pretest ] || PRETEST_FLAG=1
 ENVF=${R3AB_ENV:?defina R3AB_ENV}
 SAIDA=${R3AB_SAIDA:?defina R3AB_SAIDA}
@@ -38,7 +38,7 @@ if [ "$MODO" = pretest ]; then VALIDADE="$SAIDA/validade-pretest-r3ab.txt"; CAB_
 TETO_MAX=1000
 SONDA_PID=; LASTRO_PID=; LASTRO_PGID=; LASTRO_ARVORE=; LASTRO_RC=; PENDENTES=; FIM_REGISTRADO=; LOG_MEU=; RC=0; VEREDITO_FINAL=; SEG_FINAL=
 N_SEG=1; TETO_SEG=300   # testes de GPU de encadeia_gpu selecionados pelo filtro (todos tem de rodar) e teto da etapa de seguranca (s), dentro do teto unico
-FILTRO_SEG=gpu_encadeia_r3_x_on_bit_a_bit; N_FILT_SEG=21   # filtro POSITIVO com --exact: o binario encadeia_gpu tem 22 testes no total (20 puros + 2 do g4e, incluido por #[path]); o filtro exato pega EXATAMENTE 1 (o teste de paridade do R3), entao o numero esperado de testes rodados passa a 1 e os outros 21 do binario saem como filtered out (total do --include-ignored --list = 22, menos 1)
+FILTRO_SEG=gpu_encadeia_r3_x_on_bit_a_bit; N_FILT_SEG=21   # filtro POSITIVO com --exact: 22 testes no binario: 10 puros e 12 ignorados (2 do g4e e 10 gpu_encadeia_*); o filtro exato pega 1 (o teste de paridade do R3), entao o numero esperado de testes rodados passa a 1 e os outros 21 do binario saem como filtered out (total do --include-ignored --list = 22, menos 1)
 
 limpa() { sed -E -e 's/GPU-[0-9a-fA-F-]{8,}/GPU-<uuid>/g' -e 's/[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}/<ip>/g' -e 's#/home/[^/ ]+#/<home>#g' -e 's#/Users/[^/ ]+#/<home>#g' \
   -e "s/$(hostname 2>/dev/null | sed 's/[^A-Za-z0-9_-]//g' | grep . || echo __sem_host__)/<host>/g"; }
@@ -85,10 +85,10 @@ tabelas_ok() {  # $1 = prefixo (a), $2 = numero de pedidos esperado: r3ab.reques
   [ "$(awk 'END {print NR}' "$t")" = $((esp + 1)) ] || return 1
   [ "$(awk -F'\t' -v e="$esp" 'NR>1 && (NF != 8 || $1 != NR-1) {c++} END {print c+0}' "$t")" = 0 ] || return 1
 }
-pretest_ok() {  # $1 = prefixo: a tabela do pretest = 1 ref e 1 B do p2, 8 passos, o B com 40 passos MoE residentes por passo contados, o hash do B igual ao do ref (so validade, nunca dado de decisao)
+pretest_ok() {  # $1 = prefixo: a tabela do pretest = 1 ref e 1 B do p2, 8 passos, o B com r3_calls multiplo de 40 e ao menos 40*8 (o harness ja reprovou se nao for exatamente 40*(n+8)), o hash do B igual ao do ref (so validade, nunca dado de decisao)
   local t="$1.requests.tsv"
   tabelas_ok "$1" "$NPED_PRETEST" || return 1
-  awk -F'\t' -v st="$PASSOS_PRETEST" -v cam="$((CAMADAS_POR_PASSO * PASSOS_PRETEST))" 'NR==2 && ($2 != "p2" || $3 != "ref" || $5 != st || $8 != 0) {bad=1} NR==2 {h=$7} NR==3 && ($2 != "p2" || $3 != "B" || $5 != st || $8 != cam || $7 != h) {bad=1} END {exit bad+0}' "$t"
+  awk -F'\t' -v st="$PASSOS_PRETEST" -v cam="$((CAMADAS_POR_PASSO * PASSOS_PRETEST))" -v cpp="$CAMADAS_POR_PASSO" 'NR==2 && ($2 != "p2" || $3 != "ref" || $5 != st || $8 != 0) {bad=1} NR==2 {h=$7} NR==3 && ($2 != "p2" || $3 != "B" || $5 != st || ($8 % cpp != 0 || $8 < cam) || $7 != h) {bad=1} END {exit bad+0}' "$t"
 }
 gguf_identidade() {  # $1 = arquivo: UMA linha com o caminho canonico, o dispositivo, o inode, o tamanho e o mtime e o ctime em nanossegundos (a substituicao no mesmo caminho, mesmo com mtime preservado, muda o inode e o ctime)
   local real st; real=$(realpath "$1" 2>/dev/null) && [ -f "$real" ] || return 1
@@ -330,7 +330,7 @@ INICIO=$(now); DEADLINE_GLOBAL=$((INICIO + TETO)); DEADLINE=$DEADLINE_GLOBAL
 registra "INICIO $(date +%T)"
 estagio_seguranca() {
   local out rc v sonda rest_seg
-  registra "== SEGURANCA (encadeia_gpu, filtro $FILTRO_SEG: $N_SEG testes de GPU, incluindo o erro dentro do segmento S3), teto da etapa $TETO_SEG s"
+  registra "== SEGURANCA (encadeia_gpu, filtro $FILTRO_SEG: $N_SEG testes de GPU, a paridade R3 off x on bit a bit), teto da etapa $TETO_SEG s"
   espera_vazia 30 || { registra "R3AB: GPU nao ficou vazia: janela encerrada"; exit 4; }
   define_etapa "$TETO_SEG"
   rest_seg=$(remaining); [ "$rest_seg" -ge 60 ] || { registra "R3AB: SEM PROVA, restam $rest_seg s do teto (seguranca)"; RC=3; VEREDITO_FINAL="SEM PROVA"; SEG_FINAL=FALHA; return; }

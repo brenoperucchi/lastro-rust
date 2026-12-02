@@ -18,7 +18,7 @@ Por prompt: `S` = média dos 6 `ms(A)`; `d̄` = média dos 6 `d`; `s` = desvio a
 
 ## 3. Validade (qualquer falha = SEM PROVA)
 
-1. rc do roteiro 0, sem rc 139, `estado=VALIDA` no arquivo de validade, e os hashes da tabela, do binário e da árvore de código batendo com os do comprovante do preflight.
+1. rc do roteiro 0, sem rc 139, `estado=VALIDA` no arquivo de validade, `execucao` igual ao id gerado pelo lançador, e os hashes do critério, do roteiro e dos binários batendo com os do comprovante do preflight; a árvore de código é conferida contra o `CONGELADO.sha256` no preflight e de novo na janela. O hash da tabela nasce depois dos pedidos e é conferido contra o registrado na validade, sobre os mesmos bytes que o analisador interpreta.
 2. O teste `gpu_r3_integra` imprime o marcador final depois das asserções; uma saída com `IGNORADO` ou `SEM PROVA` invalida a janela mesmo com rc 0.
 3. A tabela tem os 34 pedidos, na ordem, com os números esperados por prompt e variante. A tabela do pré-teste nunca vale como amostra.
 4. Saída bit a bit igual à do `ref` do mesmo prompt em TODO pedido, inclusive os descartados.
@@ -26,7 +26,7 @@ Por prompt: `S` = média dos 6 `ms(A)`; `d̄` = média dos 6 `d`; `s` = desvio a
 6. Cópias e acessos do cache de B não mudam entre o fim do `preload_all` e o fim da janela (nenhuma falta com R3 on).
 7. Ruído de A por prompt `<= 1,0%`.
 8. A regra de VRAM de 12 GiB do G4e NÃO se aplica a esta unidade (o R3 a dispensa por decisão de 01/12); a VRAM é registrada só como informação.
-9. basalt: o envelope `janela-gpu-basalt.sh` o para e religa; o `llm-gateway-exec` confirma o HTTP 200 depois. O analisador não decide isso.
+9. basalt: o envelope `janela-gpu-basalt.sh` (cópia do `janela-gpu-strata.sh` com `UNIDADE=basalt.service`, mesmos códigos de saída, conferido por `diff` em 02/12) o para e religa; o `llm-gateway-exec` confirma o HTTP 200 depois. O analisador não decide isso.
 
 ## 4. Decisão (só com validade; sobre os DOIS prompts)
 
