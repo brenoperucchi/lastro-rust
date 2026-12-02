@@ -111,17 +111,22 @@ fn roda(fx: &mut Fixture, chave: ChaveEncadeia) -> Rodada {
 
 /// [`roda`] com a chave da atenção encadeada (G17) também fixada.
 fn roda_com(fx: &mut Fixture, chave: ChaveEncadeia, chain: AttnChainKey) -> Rodada {
+    let mut cache = cache_frio(fx);
+    run_with_cache(fx, chave, chain, &mut cache)
+}
+
+/// O corpo de [`roda_com`] sobre um cache dado (o braço R3 usa o cache em residência total).
+fn run_with_cache(fx: &mut Fixture, chave: ChaveEncadeia, chain: AttnChainKey, cache: &mut CacheExperts<DispositivoCuda>) -> Rodada {
     encadeia::define_chave(chave);
     attn_chain::set_key(chain);
-    let mut cache = cache_frio(fx);
     fx.modelo.reset(&fx.s).unwrap_or_else(|e| reprova(&format!("erro de GPU: reset: {e}")));
-    let mut ultimo = fx.modelo.prefill(&fx.s, &mut cache, &fx.prompt).unwrap_or_else(|e| reprova(&format!("erro de GPU: prefill ({}): {e}", chave.nome())));
+    let mut ultimo = fx.modelo.prefill(&fx.s, cache, &fx.prompt).unwrap_or_else(|e| reprova(&format!("erro de GPU: prefill ({}): {e}", chave.nome())));
     let logits0 = ultimo.pop().and_then(|t| t.logits).unwrap_or_else(|| reprova("prefill sem logits no último token"));
     let mut ids = vec![argmax_de(&logits0).0];
     let mut hashes = vec![hash_f32(&logits0)];
     let mut proximo = fx.argmax0;
     for passo in 1..=DECODE {
-        let saida = fx.modelo.decode(&fx.s, &mut cache, proximo).unwrap_or_else(|e| reprova(&format!("erro de GPU: decode passo {passo} ({}): {e}", chave.nome())));
+        let saida = fx.modelo.decode(&fx.s, cache, proximo).unwrap_or_else(|e| reprova(&format!("erro de GPU: decode passo {passo} ({}): {e}", chave.nome())));
         let lg = saida.logits.unwrap_or_else(|| reprova("decode sem logits"));
         ids.push(argmax_de(&lg).0);
         hashes.push(hash_f32(&lg));
@@ -389,41 +394,69 @@ fn hash_muda_com_um_bit_e_rodada_compara_todos_os_campos() {
     assert_ne!(r, Rodada { hashes: vec![1], ids: vec![2], copias: 3, misses: 5 });
 }
 
-// TAREFA-07 (R3): o mesmo `gpu_encadeia_ref_x_on_bit_a_bit` com os DOIS braços encadeados (`LASTRO_ENCADEIA=on`): o primeiro
-// SEM `LASTRO_R3` (o cache frio de sempre), o segundo COM R3 (orçamento de todos os experts, `preload_all`, tabela por camada).
-// O braço sem R3 roda antes (depois do R3 o rascunho fica com os kernels ligados e a chave `off` não desfaz).
-// As comparações bit a bit entre os braços são as do teste original.
+/// Devolve `LASTRO_R3` a `off` mesmo se o teste entrar em pânico (a chave é de processo).
+struct ResidentOffOnDrop;
+
+impl Drop for ResidentOffOnDrop {
+    fn drop(&mut self) {
+        moe_rt::resident::set_key(moe_rt::resident::ResidentKey::Off);
+    }
+}
+
+// TAREFA-07/08 (R3): dois braços encadeados (`LASTRO_ENCADEIA=on`). Sem R3: cache frio novo a cada execução (`a`, `c`).
+// Com R3: UM cache com o orçamento de todos os experts, `preload_all` e `enable_resident` (`b`, `d`). O braço sem R3 roda
+// primeiro porque `enable_resident` não tem volta. Entre os braços compara-se só a saída (hashes dos logits e ids): as cópias
+// e faltas diferem por construção. O braço R3 prova que nunca pede ao cache: cópias e faltas do `cache_r3` não mudam depois
+// do `preload_all`.
 #[test]
 #[ignore = "GPU: só com LASTRO_GPU_TESTES=1 e GROOT_GGUF"]
 fn gpu_encadeia_r3_x_on_bit_a_bit() {
+    use moe_rt::resident::{calls, set_key, ResidentKey};
     let Some(mut fx) = monta() else { return };
+    let _off = ResidentOffOnDrop;
     let (_, on0) = encadeia::contadores();
-    // braço on SEM R3: encadeia=on, LASTRO_R3=off, o cache frio de sempre
-    encadeia::define_chave(ChaveEncadeia::On);
-    moe_rt::resident::set_key(moe_rt::resident::ResidentKey::Off);
-    let r3_base = moe_rt::resident::calls();
+
+    // a: on SEM R3
+    set_key(ResidentKey::Off);
+    let base_a = calls();
     let a = roda(&mut fx, ChaveEncadeia::On);
     let (_, on1) = encadeia::contadores();
     assert!(on1 > on0, "on sem R3 não rodou (contador de passos em on parado)");
-    assert_eq!(moe_rt::resident::calls(), r3_base, "o braço sem R3 passou pelo R3");
-    // braço on COM R3: encadeia=on, LASTRO_R3=on, cache com o orçamento de TODOS os experts e carregado inteiro
-    encadeia::define_chave(ChaveEncadeia::On);
-    moe_rt::resident::set_key(moe_rt::resident::ResidentKey::On);
+    assert_eq!(calls(), base_a, "o braço a (sem R3) passou pelo R3");
+
+    // cache em residência total
     let dev = DispositivoCuda::novo(fx.s.clone(), STAGING).unwrap_or_else(|e| reprova(&format!("erro de GPU: dispositivo: {e}")));
     let cfg = ConfigCache { orcamento_bytes: fx.f.total_expert_bytes(), pouso_bytes: POUSO, politica: PoliticaCache::SemDespejoNoPrefill, registrar_eventos: false };
     let mut cache_r3 = CacheExperts::novo(fx.f.clone(), cfg, dev).unwrap_or_else(|e| reprova(&format!("erro de GPU: cache R3: {e}")));
     cache_r3.preload_all().unwrap_or_else(|e| reprova(&format!("erro de GPU: preload_all: {e}")));
     fx.modelo.enable_resident(&fx.s, &cache_r3).unwrap_or_else(|e| reprova(&format!("erro de GPU: enable_resident: {e}")));
-    let r3_antes = moe_rt::resident::calls();
-    let b = roda(&mut fx, ChaveEncadeia::On);
+    let copias_r3 = cache_r3.dispositivo().copias;
+    let misses_r3 = cache_r3.metricas().misses;
+
+    // b: on COM R3
+    set_key(ResidentKey::On);
+    let base_b = calls();
+    let b = run_with_cache(&mut fx, ChaveEncadeia::On, AttnChainKey::Off, &mut cache_r3);
     let (_, on2) = encadeia::contadores();
     assert!(on2 > on1, "on com R3 não rodou (contador de passos em on parado)");
-    let r3_delta = moe_rt::resident::calls() - r3_antes;
-    assert!(r3_delta > 0 && r3_delta % NCAM as u64 == 0, "R3 não passou por todas as camadas: {r3_delta}");
+    let delta_b = calls() - base_b;
+    assert!(delta_b > 0 && delta_b % NCAM as u64 == 0, "b: R3 não passou por todas as camadas: {delta_b}");
+    assert_eq!((b.copias, b.misses), (copias_r3, misses_r3), "b: o braço R3 pediu ao cache (cópias ou faltas mudaram)");
+
+    // c: on SEM R3 de novo, cache frio novo
+    set_key(ResidentKey::Off);
+    let base_c = calls();
     let c = roda(&mut fx, ChaveEncadeia::On);
-    let d = roda(&mut fx, ChaveEncadeia::On);
+    assert_eq!(calls(), base_c, "o braço c (sem R3) passou pelo R3");
+
+    // d: on COM R3 de novo, o mesmo cache_r3
+    set_key(ResidentKey::On);
+    let base_d = calls();
+    let d = run_with_cache(&mut fx, ChaveEncadeia::On, AttnChainKey::Off, &mut cache_r3);
+    assert_eq!(calls() - base_d, delta_b, "d: número de passagens pelo R3 diferente de b");
+    assert_eq!((d.copias, d.misses), (copias_r3, misses_r3), "d: o braço R3 pediu ao cache (cópias ou faltas mudaram)");
+
     assert_eq!(a, c, "duas execuções on sem R3 divergiram");
-    assert_eq!(a, b, "on com R3 difere de on sem R3 (hashes dos logits, ids, cópias ou faltas)");
     assert_eq!(b, d, "duas execuções on com R3 divergiram");
-    moe_rt::resident::set_key(moe_rt::resident::ResidentKey::Off);
+    assert_eq!((&a.hashes, &a.ids), (&b.hashes, &b.ids), "on com R3 difere de on sem R3 (hashes dos logits ou ids)");
 }
