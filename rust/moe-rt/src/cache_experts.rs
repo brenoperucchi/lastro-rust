@@ -725,6 +725,11 @@ impl<D: Dispositivo> CacheExperts<D> {
         self.onde.iter().all(|o| o.is_some())
     }
 
+    /// Identidade desta instância (a mesma que os lotes e as entradas carregam): o R3 a usa para conferir que a tabela de endereços é deste cache.
+    pub fn instance_id(&self) -> u64 {
+        self.id_cache
+    }
+
     /// Tabela expert→endereço para os kernels (R3). Índice `camada * n_experts + expert`; valor = endereço no device do início do
     /// expert (gate, up e down seguem em sequência, nos tamanhos de [`FonteExperts::bytes_matrizes`]). `None` se algum expert não
     /// está residente. Depois de [`CacheExperts::preload_all`] a tabela não muda: sem falta não há despejo.

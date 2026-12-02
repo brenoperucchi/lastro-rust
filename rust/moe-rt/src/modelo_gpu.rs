@@ -375,6 +375,17 @@ impl ModeloGpu {
         })
     }
 
+    /// R3 (`LASTRO_R3=on`): liga a tabela expert→endereço em todas as camadas e os kernels no rascunho. Exige o cache em residência total
+    /// (`CacheExperts::preload_all`); chame de novo se trocar de cache.
+    pub fn enable_resident(&mut self, s: &Arc<Stream>, cache: &CacheExperts<DispositivoCuda>) -> Result<(), ErroModeloGpu> {
+        let addresses = cache.address_table().ok_or_else(|| forma("R3: o cache não está em residência total (chame preload_all)"))?;
+        for (il, c) in self.camadas.iter_mut().enumerate() {
+            c.enable_resident(s, &addresses, cache.instance_id()).map_err(|erro| ErroModeloGpu::Camada { il, erro })?;
+        }
+        self.rasc.enable_resident(s).map_err(|erro| forma(format!("rascunho: {erro}")))?;
+        Ok(())
+    }
+
     pub fn dims(&self) -> DimsModelo {
         self.d
     }

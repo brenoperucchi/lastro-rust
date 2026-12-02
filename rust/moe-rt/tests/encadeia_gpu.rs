@@ -388,3 +388,42 @@ fn hash_muda_com_um_bit_e_rodada_compara_todos_os_campos() {
     assert_eq!(r, Rodada { hashes: vec![1], ids: vec![2], copias: 3, misses: 4 });
     assert_ne!(r, Rodada { hashes: vec![1], ids: vec![2], copias: 3, misses: 5 });
 }
+
+// TAREFA-07 (R3): o mesmo `gpu_encadeia_ref_x_on_bit_a_bit` com os DOIS braços encadeados (`LASTRO_ENCADEIA=on`): o primeiro
+// SEM `LASTRO_R3` (o cache frio de sempre), o segundo COM R3 (orçamento de todos os experts, `preload_all`, tabela por camada).
+// O braço sem R3 roda antes (depois do R3 o rascunho fica com os kernels ligados e a chave `off` não desfaz).
+// As comparações bit a bit entre os braços são as do teste original.
+#[test]
+#[ignore = "GPU: só com LASTRO_GPU_TESTES=1 e GROOT_GGUF"]
+fn gpu_encadeia_r3_x_on_bit_a_bit() {
+    let Some(mut fx) = monta() else { return };
+    let (_, on0) = encadeia::contadores();
+    // braço on SEM R3: encadeia=on, LASTRO_R3=off, o cache frio de sempre
+    encadeia::define_chave(ChaveEncadeia::On);
+    moe_rt::resident::set_key(moe_rt::resident::ResidentKey::Off);
+    let r3_base = moe_rt::resident::calls();
+    let a = roda(&mut fx, ChaveEncadeia::On);
+    let (_, on1) = encadeia::contadores();
+    assert!(on1 > on0, "on sem R3 não rodou (contador de passos em on parado)");
+    assert_eq!(moe_rt::resident::calls(), r3_base, "o braço sem R3 passou pelo R3");
+    // braço on COM R3: encadeia=on, LASTRO_R3=on, cache com o orçamento de TODOS os experts e carregado inteiro
+    encadeia::define_chave(ChaveEncadeia::On);
+    moe_rt::resident::set_key(moe_rt::resident::ResidentKey::On);
+    let dev = DispositivoCuda::novo(fx.s.clone(), STAGING).unwrap_or_else(|e| reprova(&format!("erro de GPU: dispositivo: {e}")));
+    let cfg = ConfigCache { orcamento_bytes: fx.f.total_expert_bytes(), pouso_bytes: POUSO, politica: PoliticaCache::SemDespejoNoPrefill, registrar_eventos: false };
+    let mut cache_r3 = CacheExperts::novo(fx.f.clone(), cfg, dev).unwrap_or_else(|e| reprova(&format!("erro de GPU: cache R3: {e}")));
+    cache_r3.preload_all().unwrap_or_else(|e| reprova(&format!("erro de GPU: preload_all: {e}")));
+    fx.modelo.enable_resident(&fx.s, &cache_r3).unwrap_or_else(|e| reprova(&format!("erro de GPU: enable_resident: {e}")));
+    let r3_antes = moe_rt::resident::calls();
+    let b = roda(&mut fx, ChaveEncadeia::On);
+    let (_, on2) = encadeia::contadores();
+    assert!(on2 > on1, "on com R3 não rodou (contador de passos em on parado)");
+    let r3_delta = moe_rt::resident::calls() - r3_antes;
+    assert!(r3_delta > 0 && r3_delta % NCAM as u64 == 0, "R3 não passou por todas as camadas: {r3_delta}");
+    let c = roda(&mut fx, ChaveEncadeia::On);
+    let d = roda(&mut fx, ChaveEncadeia::On);
+    assert_eq!(a, c, "duas execuções on sem R3 divergiram");
+    assert_eq!(a, b, "on com R3 difere de on sem R3 (hashes dos logits, ids, cópias ou faltas)");
+    assert_eq!(b, d, "duas execuções on com R3 divergiram");
+    moe_rt::resident::set_key(moe_rt::resident::ResidentKey::Off);
+}

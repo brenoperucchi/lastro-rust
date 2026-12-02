@@ -5,6 +5,7 @@ use crate::q8_gpu::{LayoutExpert, Mat};
 use cuda_core::{sys, Stream};
 use cutile::tensor::Tensor;
 use std::ffi::{c_void, CString};
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
 
 /// Tabela da camada `layer` para o `gather_addrs`: `3 * n_experts` entradas, índice `m * n_experts + e` (m = 0 gate, 1 up, 2 down), valor = endereço do
@@ -153,6 +154,88 @@ impl Drop for GatherKernel {
     }
 }
 
+// SAFETY: CUmodule e CUfunction são handles do contexto, válidos em qualquer thread com o contexto corrente; o motor os usa de uma thread por vez.
+unsafe impl Send for GatherKernel {}
+
 fn len<T: cutile::DType>(t: &Tensor<T>) -> usize {
     t.shape().iter().map(|&v| v as usize).product()
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Chave LASTRO_R3 (ausente = off; inválida = erro, nunca vira outra chave em silêncio)
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResidentKey {
+    Off,
+    On,
+}
+
+/// `off` ou `on` (exatamente, minúsculas). Qualquer outro texto é erro.
+pub fn parse_key(text: &str) -> Result<ResidentKey, String> {
+    match text {
+        "off" => Ok(ResidentKey::Off),
+        "on" => Ok(ResidentKey::On),
+        other => Err(format!("LASTRO_R3 inválida '{other}' (use off ou on)")),
+    }
+}
+
+/// A chave de um texto opcional: ausente = `off`; presente = [`parse_key`].
+pub fn key_from_text(text: Option<&str>) -> Result<ResidentKey, String> {
+    match text {
+        None => Ok(ResidentKey::Off),
+        Some(t) => parse_key(t),
+    }
+}
+
+static STATE: AtomicU8 = AtomicU8::new(0);
+static CALLS: AtomicU64 = AtomicU64::new(0);
+
+fn encode(k: ResidentKey) -> u8 {
+    match k {
+        ResidentKey::Off => 1,
+        ResidentKey::On => 2,
+    }
+}
+
+fn decode(v: u8) -> Option<ResidentKey> {
+    match v {
+        1 => Some(ResidentKey::Off),
+        2 => Some(ResidentKey::On),
+        _ => None,
+    }
+}
+
+/// Fixa a chave no processo (só o harness; o motor lê o ambiente).
+pub fn set_key(k: ResidentKey) {
+    STATE.store(encode(k), Ordering::SeqCst);
+}
+
+fn initial_from_env() -> Result<ResidentKey, String> {
+    match std::env::var("LASTRO_R3") {
+        Ok(t) => key_from_text(Some(&t)),
+        Err(std::env::VarError::NotPresent) => key_from_text(None),
+        Err(e) => Err(format!("LASTRO_R3 ilegível: {e}")),
+    }
+}
+
+/// A chave vigente: a de [`set_key`] ou, na primeira chamada sem ela, `LASTRO_R3` (ausente = `off`). Inválida = erro (nunca publicada).
+pub fn key() -> Result<ResidentKey, String> {
+    if let Some(k) = decode(STATE.load(Ordering::SeqCst)) {
+        return Ok(k);
+    }
+    let k = initial_from_env()?;
+    match STATE.compare_exchange(0, encode(k), Ordering::SeqCst, Ordering::SeqCst) {
+        Ok(_) => Ok(k),
+        Err(now) => decode(now).ok_or_else(|| "LASTRO_R3: estado interno inválido".to_string()),
+    }
+}
+
+/// Conta um MoE de camada que passou pelo caminho R3 (para o harness conferir o caminho).
+pub fn count_call() {
+    CALLS.fetch_add(1, Ordering::SeqCst);
+}
+
+/// MoEs de camada que passaram pelo caminho R3 desde o início do processo.
+pub fn calls() -> u64 {
+    CALLS.load(Ordering::SeqCst)
 }

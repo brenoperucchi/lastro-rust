@@ -394,6 +394,17 @@ pub struct SaidasMoe {
     pub ffn_out: Vec<f32>,
 }
 
+/// R3: os kernels do roteamento na GPU e os buffers que eles escrevem (um por motor, no rascunho compartilhado).
+struct R3Scratch {
+    route: crate::route_gpu::RouteKernel,
+    gather: crate::resident::GatherKernel,
+    probs: Tensor<f32>,
+    ids: Tensor<u32>,
+    weights: Tensor<f32>,
+    bad_route: Tensor<u32>,
+    bad_gather: Tensor<u32>,
+}
+
 /// Rascunho dos lançamentos (um por motor, compartilhável entre as camadas: cada passo o usa e termina antes do próximo). Campos privados.
 pub struct MoeRascunho {
     x: Tensor<f32>,
@@ -419,6 +430,7 @@ pub struct MoeRascunho {
     /// Unidade A (`LASTRO_RASCUNHO=fixo`): a tabela de endereços dos 8 experts (24 `i64`, 192 bytes) fixa no device e o espelho no host que a alimenta.
     tab_d: Tensor<i64>,
     tab_h: [i64; 3 * crate::experts_grade::N_EXPERTS_GRADE],
+    r3: Option<R3Scratch>,
     d: DimsMoe,
 }
 
@@ -448,8 +460,30 @@ impl MoeRascunho {
             out: zeros(s, e)?,
             tab_d: api::zeros::<i64>(&[3 * crate::experts_grade::N_EXPERTS_GRADE]).sync_op(s, OpPerfil::Aloca).map_err(cuda)?,
             tab_h: [0; 3 * crate::experts_grade::N_EXPERTS_GRADE],
+            r3: None,
             d,
         })
+    }
+}
+
+impl MoeRascunho {
+    /// R3: carrega `route_topk` e `gather_addrs` e aloca os buffers do roteamento na GPU. Idempotente.
+    pub fn enable_resident(&mut self, s: &Arc<Stream>) -> Result<(), ErroMoeGpu> {
+        if self.r3.is_some() {
+            return Ok(());
+        }
+        let k = crate::experts_grade::N_EXPERTS_GRADE;
+        let zu = |n: usize| api::zeros::<u32>(&[n]).sync_op(s, OpPerfil::Aloca).map_err(cuda);
+        self.r3 = Some(R3Scratch {
+            route: crate::route_gpu::RouteKernel::load().map_err(ErroMoeGpu::Cuda)?,
+            gather: crate::resident::GatherKernel::load().map_err(ErroMoeGpu::Cuda)?,
+            probs: zeros(s, self.d.n_expert)?,
+            ids: zu(k)?,
+            weights: zeros(s, k)?,
+            bad_route: zu(1)?,
+            bad_gather: zu(1)?,
+        });
+        Ok(())
     }
 }
 
@@ -462,6 +496,8 @@ pub struct MoeGpu {
     gate_sh: Tensor<u8>,
     up_sh: Tensor<u8>,
     down_sh: Tensor<u8>,
+    /// R3: (id do cache, tabela desta camada de `layer_table`), de `enable_resident`.
+    res: Option<(u64, Tensor<i64>)>,
 }
 
 impl MoeGpu {
@@ -490,6 +526,7 @@ impl MoeGpu {
             gate_sh: bytes(w.gate_shexp)?,
             up_sh: bytes(w.up_shexp)?,
             down_sh: bytes(w.down_shexp)?,
+            res: None,
         })
     }
 
@@ -499,6 +536,14 @@ impl MoeGpu {
 
     pub fn camada(&self) -> usize {
         self.camada
+    }
+
+    /// R3: sobe a tabela desta camada, montada de `CacheExperts::address_table` (`addresses`). `cache_id` = `CacheExperts::instance_id` desse cache.
+    pub fn enable_resident(&mut self, s: &Arc<Stream>, addresses: &[u64], cache_id: u64) -> Result<(), ErroMoeGpu> {
+        let t = crate::resident::layer_table(addresses, self.camada, self.d.n_expert, self.d.layout()).map_err(ErroMoeGpu::Cuda)?;
+        let td = api::copy_host_vec_to_device(&Arc::new(t)).sync_op(s, OpPerfil::Sobe).map_err(cuda)?;
+        self.res = Some((cache_id, td));
+        Ok(())
     }
 
     fn confere_x(&self, scr: &MoeRascunho, xn: &[f32]) -> Result<(), ErroMoeGpu> {
@@ -696,10 +741,91 @@ impl MoeGpu {
     pub fn passo_l(&self, s: &Arc<Stream>, lanc: Lanc, scr: &mut MoeRascunho, cache: &mut CacheExperts<DispositivoCuda>, xn: &[f32], fase: Fase, geracao: u64) -> Result<(Roteamento, SaidasMoe), ErroMoeGpu> {
         let chave = crate::rascunho_fixo::chave().map_err(ErroMoeGpu::Cuda)?;
         crate::rascunho_fixo::conta(chave);
+        if crate::resident::key().map_err(ErroMoeGpu::Cuda)? == crate::resident::ResidentKey::On {
+            if lanc != Lanc::Async {
+                return Err(forma("LASTRO_R3=on exige LASTRO_ENCADEIA=on"));
+            }
+            return self.passo_resident(s, scr, cache, xn);
+        }
         let rot = self.roteia_l(s, lanc, scr, xn)?;
         crate::perfil_seg::marca(crate::perfil_seg::Seg::TopK);
         let out = self.bloco_com(s, scr, cache, xn, &rot, fase, geracao, true, lanc)?;
         Ok((rot, out))
+    }
+
+    /// R3 (`LASTRO_R3=on`, só no passo encadeado): roteador, `route_topk`, `gather_addrs`, experts com os pesos do device, shared e soma, tudo enfileirado
+    /// na stream, e UMA espera no fim (a descida das saídas, das probabilidades, dos pesos, dos ids e dos dois `bad`). O host não lê os logits nem pede lote
+    /// ao cache: a tabela da camada (de `enable_resident`) vale porque o cache está em residência total (sem falta não há despejo), conferido pelo id.
+    fn passo_resident(&self, s: &Arc<Stream>, scr: &mut MoeRascunho, cache: &CacheExperts<DispositivoCuda>, xn: &[f32]) -> Result<(Roteamento, SaidasMoe), ErroMoeGpu> {
+        use crate::experts_grade as g;
+        self.confere_x(scr, xn)?;
+        let d = self.d;
+        let n = d.n_embd;
+        let Some((cache_id, table)) = &self.res else {
+            return Err(forma("LASTRO_R3=on sem enable_resident nesta camada"));
+        };
+        if *cache_id != cache.instance_id() {
+            return Err(forma("LASTRO_R3=on: a tabela desta camada é de outro cache"));
+        }
+        if scr.r3.is_none() {
+            return Err(forma("LASTRO_R3=on sem enable_resident no rascunho"));
+        }
+        if !fixo_ativo()? || !self.usa_grade()? || d.n_usados != g::N_EXPERTS_GRADE {
+            return Err(forma("LASTRO_R3=on exige LASTRO_RASCUNHO=fixo, o caminho dos experts grade e 8 experts"));
+        }
+        let fuse = crate::s3_fuse::decide_segment().map_err(ErroMoeGpu::Cuda)?;
+        let lay = d.layout();
+        let gen = vec![ROUTER_BM.to_string(), ROUTER_BK.to_string(), (n / ROUTER_BK).to_string()];
+        // declarada ANTES do primeiro lançamento: um `?` daqui até a descida espera a stream no Drop
+        let mut pend = Pendencia::nova(EsperaStream(s));
+        pend.lancou();
+        // SAFETY (todos os lançamentos até a descida): `xn` (parâmetro), os campos do rascunho e a tabela em `self` vivem até a descida no fim, que espera a
+        // stream (ou até o Drop da pendência, num erro); formas fixadas na construção e conferidas por cada lançador; `table` vem de `layer_table` sobre o
+        // `address_table` de um cache em residência total (conferido pelo id), então os 24 endereços escritos pelo `gather_addrs` são de slots que não mudam.
+        unsafe {
+            crate::rascunho_fixo::enfileira_em(s, &mut scr.x, xn).map_err(ErroMoeGpu::Cuda)?;
+            moe_kernels::moe_router((&mut scr.logits).partition([ROUTER_BM]), &self.router, &scr.x).generics(gen).lanca(s, Lanc::Async, OpPerfil::Kernel).map_err(cuda)?;
+            let r3 = scr.r3.as_mut().ok_or_else(|| forma("LASTRO_R3=on sem enable_resident no rascunho"))?;
+            r3.route.launch(s, &scr.logits, g::N_EXPERTS_GRADE, &mut r3.probs, &mut r3.ids, &mut r3.weights, &mut r3.bad_route).map_err(ErroMoeGpu::Cuda)?;
+            r3.gather.launch(s, table, &r3.ids, d.n_expert, &mut scr.tab_d, &mut r3.bad_gather).map_err(ErroMoeGpu::Cuda)?;
+            g::lanca_experts_to_down(s, Lanc::Async, lay, &scr.tab_d, &scr.x, &mut scr.gu8, &mut scr.h8, &mut scr.dn8).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+        }
+        self.shared(s, scr, Lanc::Async, fuse)?;
+        // SAFETY: idem; `weights` vive no rascunho até a descida.
+        unsafe {
+            let r3 = scr.r3.as_ref().ok_or_else(|| forma("LASTRO_R3=on sem enable_resident no rascunho"))?;
+            if fuse {
+                g::tail_fused_dev(s, Lanc::Async, &mut scr.acc_a, &mut scr.shg, &mut scr.out, &scr.zero, &scr.dn8, &scr.shd, &scr.porta, &r3.weights, n).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+                crate::s3_fuse::count_call();
+            } else {
+                g::acc_grade_dev(s, Lanc::Async, &mut scr.acc_a, &scr.zero, &scr.dn8, &r3.weights, n).map_err(|e| ErroMoeGpu::Cuda(e.to_string()))?;
+                moe_kernels::moe_soma((&mut scr.out).partition([n]), &scr.acc_a, &scr.shg).generics(vec![n.to_string()]).lanca(s, Lanc::Async, OpPerfil::Kernel).map_err(cuda)?;
+            }
+        }
+        let r3 = scr.r3.as_ref().ok_or_else(|| forma("LASTRO_R3=on sem enable_resident no rascunho"))?;
+        let (fv, uv) = crate::rascunho_fixo::baixa_f32_u32(
+            s,
+            &[(&scr.acc_a, n), (&scr.shg, n), (&scr.out, n), (&r3.probs, d.n_expert), (&r3.weights, g::N_EXPERTS_GRADE)],
+            &[(&r3.ids, g::N_EXPERTS_GRADE), (&r3.bad_route, 1), (&r3.bad_gather, 1)],
+        )
+        .map_err(ErroMoeGpu::Cuda)?;
+        pend.esperou();
+        crate::resident::count_call();
+        let mut fv = fv.into_iter();
+        let (Some(moe_out), Some(shexp_gated), Some(ffn_out), Some(probs), Some(pesos)) = (fv.next(), fv.next(), fv.next(), fv.next(), fv.next()) else {
+            return Err(forma("R3: descida incompleta (f32)"));
+        };
+        let [ids_u, bad_r, bad_g] = &uv[..] else {
+            return Err(forma("R3: descida incompleta (u32)"));
+        };
+        if bad_r[0] != 0 {
+            return Err(forma("R3: logit não finito no roteador (route_topk)"));
+        }
+        if bad_g[0] != 0 {
+            return Err(forma("R3: id fora do intervalo no gather_addrs"));
+        }
+        let ids: Vec<usize> = ids_u.iter().map(|&i| i as usize).collect();
+        Ok((Roteamento { probs, ids, pesos }, SaidasMoe { moe_out, shexp_gated, ffn_out }))
     }
 
     /// O caminho efetivo dos experts é o `grade`? (pré-requisito de `LASTRO_ENCADEIA=on`; chave inválida é erro).

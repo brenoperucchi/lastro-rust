@@ -425,6 +425,11 @@ impl CamadaRascunho {
             dims_moe: moe,
         })
     }
+
+    /// R3: os kernels e buffers do roteamento na GPU (ver `MoeRascunho::enable_resident`).
+    pub fn enable_resident(&mut self, s: &Arc<Stream>) -> Result<(), ErroCamadaGpu> {
+        self.moe.enable_resident(s).map_err(ErroCamadaGpu::Moe)
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -673,6 +678,11 @@ impl CamadaGpu {
             experts_grade: self.moe.usa_grade().map_err(|e| e.to_string())?,
             perfil_desligado: crate::perfil_g6::modo() == crate::perfil_g6::Modo::Desligado,
         })
+    }
+
+    /// R3: sobe a tabela de endereços desta camada (ver `MoeGpu::enable_resident`).
+    pub fn enable_resident(&mut self, s: &Arc<Stream>, addresses: &[u64], cache_id: u64) -> Result<(), ErroCamadaGpu> {
+        self.moe.enable_resident(s, addresses, cache_id).map_err(ErroCamadaGpu::Moe)
     }
 
     fn passo_interno(&mut self, s: &Arc<Stream>, scr: &mut CamadaRascunho, cache: &mut CacheExperts<DispositivoCuda>, x: &[f32], fase: Fase, geracao: u64) -> Result<SaidasCamada, ErroCamadaGpu> {

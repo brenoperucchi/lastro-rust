@@ -73,6 +73,9 @@ impl Drop for RouteKernel {
     }
 }
 
+// SAFETY: CUmodule e CUfunction são handles do contexto, válidos em qualquer thread com o contexto corrente; o motor os usa de uma thread por vez.
+unsafe impl Send for RouteKernel {}
+
 fn len<T: cutile::DType>(t: &Tensor<T>) -> usize {
     t.shape().iter().map(|&v| v as usize).product()
 }
