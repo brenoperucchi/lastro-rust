@@ -1,0 +1,48 @@
+modo: pretest (34 pedidos); teto 600 s
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: 5c08a8e9d8c9e9e0bed44ba5a554b95b93f8e15802aee200b5b5195d07b7c890
+roteiro sha256: 6e02ba7c3976a3218503ee04fc5970b5b2a6b71c58419e468c4703aac9c1414b
+binario g17_integra sha256: ac296414e2186b2d9509430523bf8f9b4344c5ed40ba32fa10e5b1134d0577c1
+binario encadeia_gpu sha256: 0cb68aa995096170d9c14b1800d23596d3cb8602cf040f428120d526da93a967
+placa: GPU-<uuid>, NVIDIA GeForce RTX 5090, 12.0, 32607 (MiB)
+limite de potencia (so registrado): 600.00 W
+ocupacao: 0 processo(s) de computacao
+base G17 (memoria usada sem processo de computacao): 14 MiB
+INICIO 20:24:35
+== SEGURANCA (encadeia_gpu, filtro gpu_encadeia_: 9 testes de GPU, incluindo o erro dentro do segmento S3), teto da etapa 300 s
+
+running 9 tests
+test gpu_encadeia_attn_chain_count_kernel_matches_the_cpu_mirror ... ok
+test gpu_encadeia_attn_chain_nonfinite_is_detected_on_the_device_and_reset_recovers ... ok
+test gpu_encadeia_attn_chain_off_x_on_bit_a_bit ... ok
+test gpu_encadeia_attn_chain_on_without_chained_launch_is_an_explicit_error ... ok
+test gpu_encadeia_erro_dentro_do_segmento_s3_espera_antes_de_liberar_e_o_reset_recupera ... ok
+test gpu_encadeia_erro_injetado_em_on_deixa_o_cache_sem_lote_e_o_reset_recupera ... ok
+test gpu_encadeia_fusao_cauda_bit_a_bit_n2048 ... ok
+test gpu_encadeia_on_sem_prerequisito_e_erro_explicito ... ok
+test gpu_encadeia_ref_x_on_bit_a_bit ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 21.69s
+
+G17 seguranca: teste rc=0
+I6 seguranca: processo encadeia_gpu apareceu na lista de processos de computacao da placa
+G17 seguranca veredito: OK
+== PRETEST da atencao encadeada (1 ref + 1 B do p2, 8 passos; so validade, NUNCA dado de decisao; teste gpu_g17_integra), teto da etapa 600 s
+
+running 1 test
+test gpu_g17_integra ... ORCAMENTO: vram_total=12870221824 kv=1342177280 estado_gdn=65863680 workspace=104146944 folga=1073741824 pouso=268435456 residente=5490602496 sobra_cache=7379619328 base_outros=14680064 ctx=32768
+CARGA: modelo na GPU em 1.0 s, pesos medidos 2636237312 bytes
+CACHE: orcamento 7379619328 bytes, alocado 7643922432 bytes
+REQUEST 1 (p2 ref, discarded): median 25.3698 ms/step over 8 steps, chained attention layers 0, output hash c4f2e0ba0354d2e2
+REQUEST 2 (p2 B, discarded): median 9.1442 ms/step over 8 steps, chained attention layers 80, output hash c4f2e0ba0354d2e2
+CACHE-DIAGNOSTICO: Diagnostico { pools: [DiagPool { classe_bytes_por_item: 3342336, orcamento_do_pool_bytes: 7379619328, slots: 2207, ocupados: 2207, bytes_alocados: 7376535552 }], pouso_slots: 80, pouso_ocupados: 0, lotes_abertos: 0, pinos: 0 }
+VRAM: base_outros=14680064 u0=544473088 u1=4610850816 u2=12257067008 pico=12257067008 pico_processo=12242386944 sobrecusto_real=554186240 aux_do_modelo=22099456
+VEREDITO: PASSA (2 requests recorded; output bit for bit equal to the ref in every request; the decision is the analyzer's)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 9.26s
+
+G17: teste rc=0
+I6 G17: processo g17_integra apareceu na lista de processos de computacao da placa
+G17 veredito: VALIDO
+FIM 20:25:09 (34 s desde o inicio) rc=0

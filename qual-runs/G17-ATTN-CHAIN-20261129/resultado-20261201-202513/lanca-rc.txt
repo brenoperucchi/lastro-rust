@@ -1,0 +1,1 @@
+analyzer rc=3 window rc=0

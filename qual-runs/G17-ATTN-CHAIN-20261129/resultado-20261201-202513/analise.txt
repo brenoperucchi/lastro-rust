@@ -1,0 +1,1 @@
+DECISAO: SEM PROVA (the noise of A is above the fixed limit in at least one prompt)

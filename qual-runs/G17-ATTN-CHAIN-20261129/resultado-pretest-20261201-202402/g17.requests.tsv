@@ -1,0 +1,3 @@
+request	case	arm	discarded	steps	ms_median	out_hash	chain_layers
+1	p2	ref	1	8	25.369848	c4f2e0ba0354d2e2	0
+2	p2	B	1	8	9.144159	c4f2e0ba0354d2e2	80

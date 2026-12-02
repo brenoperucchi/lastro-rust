@@ -82,7 +82,7 @@ f2cbcc21cc8190c70fb398ceea4c8349ca5189aa26394205cdf22377942f6ea1  rust/moe-rt/sr
 014d31a52ca128434880f3b8ca6422a035e92c84a3ae49aa433329a6d1999993  rust/moe-rt/src/s3_fuse.rs
 50f192112f2a7ccc9f0be9bec7fc2ab20cfbbd48145e0881bb0502927b51d721  rust/moe-rt/src/attn_chain.rs
 1141039ba87d9b5503fca39912b79d59b6010e473f5a30f6d93feef4ed7c4066  rust/moe-rt/src/perfil_g6.rs
-9c2d0751a74a29abf0707a5634fdaa727729b1b624cc0e7425881926dbe6836f  rust/moe-rt/src/perfil_seg.rs
+e173eef445e5076efb382d7742b906272d15b8c0a2a4799e2a035b0abb466fd8  rust/moe-rt/src/perfil_seg.rs
 658d86578ffc0fd53b771b10a5f047020d0e3bf848b9cdb247faf131f6738ca2  rust/moe-rt/src/pool.rs
 e872367d8347057be764dd26a966acbc642bba42de68c7b74daa1394e06a1e88  rust/moe-rt/src/primeira_palavra_regra.rs
 a0f8aa0d95b3b56c9fa98a76421edc34b2423b91bd21fa0fc7dbf125503a0b69  rust/moe-rt/src/q8_gpu_expert_v2.rs
