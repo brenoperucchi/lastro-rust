@@ -5,12 +5,12 @@ cdc07d77705f5d0c20bdb49bbb29960ce8b31a99d8ae95456fdcc72ec830eca1  qual-runs/G4D2
 e153f4bd111947ad4b2bf383a05e0a84bf942a98d8f8a5b4b0286853263fab98  qual-runs/R3-AB-20261202/CRITERIO.md
 ae734b7afb8f6fe43eed22bbc8ba640848d77a090974a567b3475d73d4d9f5b6  qual-runs/R3-AB-20261202/analisa-r3ab.py
 31cefe79eeb2340dd62b4a8160ffa1ef4bc820efe4cd94c5796b3c8db51fb046  qual-runs/R3-AB-20261202/compila-r3ab.sh
-d4b5a50b32471bd21bd17b59dacec32db4b11d05573782c8d38a56e4e1019144  qual-runs/R3-AB-20261202/janela-r3ab.sh
+94a099192c681329c78397f07d22d97eda2df8e3c67d319705d7fa3b107c8876  qual-runs/R3-AB-20261202/janela-r3ab.sh
 3e8c8c3cfe7355b9654363ab2fcf98dd5486aa110999a6c226e1dcb7ed2c5847  qual-runs/R3-AB-20261202/lanca-r3ab.sh
 3de66c0a08a4273be95df6a11042c203bc53443818e8817f12e7796c4e443290  qual-runs/R3-AB-20261202/mutantes-r3ab.sh
 24f1f0c4f6572453a932682caef4e7a7675e2ce6e5bc11546cbf0d3cb30ef3eb  qual-runs/R3-AB-20261202/r3ab-local.env.exemplo
 b2814b81e167bf20732c9d20d9062d376bbcb049f3358c93391cfeb207a17440  qual-runs/R3-AB-20261202/r3ab.env.exemplo
-19ade645de84e99a63ddbdb35d5c4fe4e6c1d2aaf394c3b67a7eb3b64fa02a0e  qual-runs/R3-AB-20261202/test-janela-r3ab.sh
+eb5208f3506d37cd14ef295b8148e9e77779f9282f99024e67392e6fe99e15b5  qual-runs/R3-AB-20261202/test-janela-r3ab.sh
 9e50cddf3b7b41e69f0326fdcd0cd0d16d4ba8b5189d558146d014d69a3b913c  rust/moe-monitor/Cargo.lock
 3570e01b98fe27f25c9e8ea9d7f89da1dbeb27bae961179a1aeadc2187817c62  rust/moe-monitor/Cargo.toml
 b4ea3c94c934d96a2772b7878c12ccbf3e486313d0988a9c960e0bd87bafc8fe  rust/moe-monitor/rust-toolchain.toml
