@@ -414,7 +414,7 @@ fn the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_ha
     pos("references.insert(case, hash);");
     pos("times_ms.push(t.elapsed().as_secs_f64() * 1000.0);");
     pos("let med = mediana(&times_ms).unwrap_or(f64::NAN);");
-    pos("{hash:016x}\t{r3_calls}\n");
+    pos("{hash:016x}\\t{r3_calls}\\n");
     pos("\"LASTRO_ATTN_CHAIN\", \"LASTRO_R3\"].iter().any");
 }
 

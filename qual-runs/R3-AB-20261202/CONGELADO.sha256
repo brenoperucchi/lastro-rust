@@ -191,7 +191,7 @@ b9071ad01251f92ce050f6f2ed1f6bd8ad42df59064204e22f0a7b506c41c123  rust/moe-rt/te
 ea3325f4e32a6288a57530bd46fbe89210c7c591469b207cf87e35b91b898dfd  rust/moe-rt/tests/qwen35_final.rs
 5b188c5c868b650ef8b29976f275a30d8d18005acc846849d2416e2cc4650c9c  rust/moe-rt/tests/qwen35_modelo.rs
 679fcccfbaf3aff8130098ade2a7b3f875e50a4aa67b3fe02faf7e67fb0d7d48  rust/moe-rt/tests/r3_gpu.rs
-e460aaec0855dcd2b3066128b120f1aeabc6c3b4900720c1e04346e0b314a089  rust/moe-rt/tests/r3_integra.rs
+e3b1813e099a0a4f9991cde8ad53f82b3e47c81184d6d2ad0d5fcc9dad889978  rust/moe-rt/tests/r3_integra.rs
 88d32ee93ca88736318d42ac13453cc2d8ca15a64dabf53b887d0441964ab2a3  rust/moe-rt/tests/r3_key.rs
 995c641cd254560cf3f516ccd4601975658ea4131539ba8b30470aeb51767e1e  rust/moe-rt/tests/r3_resident.rs
 618356f7d1c39ceee723ddd091ff61ab8d982246d7eb1d085c89d6a1beb4e410  rust/moe-rt/tests/r3_weights_cubin.rs
