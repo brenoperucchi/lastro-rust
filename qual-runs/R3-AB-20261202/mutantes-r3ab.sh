@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Os 21 mutantes que tinham perdido o alvo foram atualizados ou removidos na TAREFA-16; os demais ainda sao os da G17 (atencao encadeada) e nao cobrem o R3. So os controles sao usados pelo test-janela-r3ab.sh.
 shopt -s extglob
-# Prova por MUTANTES (sem GPU) da unidade R3AB-ATTN-CHAIN (atencao encadeada, LASTRO_ATTN_CHAIN): cada sabotagem do Rust (attn_chain.rs, camada_gpu.rs, atn_gpu.rs, r3_integra.rs, r3ab_count_kernel.rs), de janela-r3ab.sh, lanca-r3ab.sh, compila-r3ab.sh e analisa-r3ab.py tem de fazer a verificacao correspondente FALHAR no texto certo (contagens dos testes: nas linhas `exige` de compila-r3ab.sh).
+# Prova por MUTANTES (sem GPU) da unidade R3AB-ATTN-CHAIN (atencao encadeada, LASTRO_ATTN_CHAIN): cada sabotagem do Rust (attn_chain.rs, camada_gpu.rs, atn_gpu.rs, r3_integra.rs, g17_count_kernel.rs), de janela-r3ab.sh, lanca-r3ab.sh, compila-r3ab.sh e analisa-r3ab.py tem de fazer a verificacao correspondente FALHAR no texto certo (contagens dos testes: nas linhas `exige` de compila-r3ab.sh).
 # Trabalha numa copia em <repositorio>/tmp/mut-r3ab (pasta de nome literal; recusa se ja existir) e a remove no fim (nome literal, dentro de tmp). Nao toca a GPU. TMPDIR dos autotestes = <copia>/tmp (nunca /tmp).
 # A copia leva TODAS as entradas do CONGELADO e o manifesto da copia e refeito DEPOIS da sabotagem: so o que foi sabotado difere. Os mutantes de Rust compilam e rodam os testes puros (so no Debian, com CARGO_TARGET_DIR proprio fora de /tmp).
 # Oraculos estreitos: cada mutante espera o TEXTO da verificacao que prova a causa (a mensagem do ok/ko ou da asserção), nao so um codigo de saida. R3AB_MUT_SO e um glob do nome (extglob ligado: aceita @(a|b)).
@@ -89,7 +89,7 @@ A="python3 -I analisa-r3ab.py autoteste"
 CG="cd ../../rust/moe-rt && CARGO_TARGET_DIR=$CT CARGO_BUILD_JOBS=6 CUDA_VISIBLE_DEVICES= PATH=\"\$HOME/.cargo/bin:/usr/local/cuda/bin:\$PATH\" LD_LIBRARY_PATH=/usr/local/cuda/lib64 LASTRO_EXIGE_TILEIRAS=1 cargo test --release --offline"   # so no Debian
 RA="$CG --lib attn_chain::tests"    # testes da chave LASTRO_ATTN_CHAIN, contadores de finitude e guardas de fonte da atencao encadeada (10)
 RI="$CG --test r3_integra"     # testes puros do harness r3_integra (so no Debian)
-RC="$CG --test r3ab_count_kernel -- --nocapture"   # o kernel de contagem de nao finitos ate o cubin (IR)
+RC="$CG --test g17_count_kernel -- --nocapture"   # o kernel de contagem de nao finitos ate o cubin (IR)
 lista() {
 roda placa-sem-memoria janela-r3ab.sh '[ "${1##*, }" -ge 30000 ]' 'true' "$J" 'FALHA placa mem'
 roda placa-sem-capacidade janela-r3ab.sh 'RTX 5090, 12\.0, [0-9]+$' 'RTX 5090, [0-9.]+, [0-9]+$' "$J" 'FALHA placa cc'
@@ -145,7 +145,7 @@ roda seguranca-sem-checar-filtrados janela-r3ab.sh '; 0 measured; $4 filtered ou
 roda seguranca-lista-sem-filtro janela-r3ab.sh 'N_LISTA_SEG=$(lista_seguranca "$BINS" "$FILTRO_SEG")' 'N_LISTA_SEG=$(lista_seguranca "$BINS" "")' "$J" 'FALHA janela falsa a'
 roda seguranca-funcao-ignora-filtro janela-r3ab.sh '  "$1" $2 --exact --ignored --list 2>/dev/null' '  "$1" --ignored --list 2>/dev/null' "$J" 'FALHA janela falsa a'
 roda seguranca-exec-sem-filtro janela-r3ab.sh 'lanca_lastro_teste STAGE "$BINS" "$FILTRO_SEG" "$BRUTO/seguranca"' 'lanca_lastro_teste STAGE "$BINS" "~$FILTRO_SEG" "$BRUTO/seguranca"' "$J" 'FALHA janela falsa a'
-roda seguranca-exec-filtro-exato janela-r3ab.sh 'case "$3" in "~"?*) filtro=("${3#\~}");; esac' 'case "$3" in "~"?*) filtro=("${3#\~}" --exact);; esac' "$J" 'FALHA janela falsa a'
+roda seguranca-exec-filtro-exato janela-r3ab.sh 'case "$3" in "~"?*) filtro=("${3#\~}");; esac' 'case "$3" in "~"?*) filtro=("${3#\~}" --exact);; esac' "$J" 'FALHA argumentos do filtro til'
 roda seguranca-rc-nao-lido janela-r3ab.sh '  v=$(veredito_seguranca "$out" "$rc" "$N_SEG" "$N_FILT_SEG")' '  v=$(veredito_seguranca "$out" 0 "$N_SEG" "$N_FILT_SEG")' "$J" 'FALHA janela falsa m (rc='
 roda validade-cabecalho-do-ab janela-r3ab.sh 'echo "${CAB_VALIDADE:-R3AB-VALIDADE v1}"' 'echo "AB-VALIDADE v1"' "$J" 'FALHA validade a: AB-VALIDADE v1'
 roda fim-interrompida-nao-registra janela-r3ab.sh '[ -n "${FIM_REGISTRADO:-}" ] || registra "FIM (interrompida) rc=$rc"' 'true' "$J" 'FALHA saneamento (fim-interrompida)'
