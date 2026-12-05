@@ -7,7 +7,7 @@ e153f4bd111947ad4b2bf383a05e0a84bf942a98d8f8a5b4b0286853263fab98  qual-runs/R3-A
 31cefe79eeb2340dd62b4a8160ffa1ef4bc820efe4cd94c5796b3c8db51fb046  qual-runs/R3-AB-20261202/compila-r3ab.sh
 7515843836372ae661f2d124fec9712e1fca1b283b891874094875f6be9fa249  qual-runs/R3-AB-20261202/janela-r3ab.sh
 3e8c8c3cfe7355b9654363ab2fcf98dd5486aa110999a6c226e1dcb7ed2c5847  qual-runs/R3-AB-20261202/lanca-r3ab.sh
-2ea40a15a091be6976db3ff79bc737efc9046d8c2a533026cbe1bea34531ee13  qual-runs/R3-AB-20261202/mutantes-r3ab.sh
+7fcb9e56e6d3931876702f980c7aacfdb0f738a2fd4c1a632f6dc0e630ac8cb0  qual-runs/R3-AB-20261202/mutantes-r3ab.sh
 24f1f0c4f6572453a932682caef4e7a7675e2ce6e5bc11546cbf0d3cb30ef3eb  qual-runs/R3-AB-20261202/r3ab-local.env.exemplo
 b2814b81e167bf20732c9d20d9062d376bbcb049f3358c93391cfeb207a17440  qual-runs/R3-AB-20261202/r3ab.env.exemplo
 b2280be847cb2c7203bfd01dee7ea0d7fa8a4c45c30185bf4f57e99570112b71  qual-runs/R3-AB-20261202/test-janela-r3ab.sh
@@ -191,7 +191,7 @@ b9071ad01251f92ce050f6f2ed1f6bd8ad42df59064204e22f0a7b506c41c123  rust/moe-rt/te
 ea3325f4e32a6288a57530bd46fbe89210c7c591469b207cf87e35b91b898dfd  rust/moe-rt/tests/qwen35_final.rs
 5b188c5c868b650ef8b29976f275a30d8d18005acc846849d2416e2cc4650c9c  rust/moe-rt/tests/qwen35_modelo.rs
 679fcccfbaf3aff8130098ade2a7b3f875e50a4aa67b3fe02faf7e67fb0d7d48  rust/moe-rt/tests/r3_gpu.rs
-050ec9a3a001b349bb334f25baa2c0b9fe1630dc28f442f41ac9fc0c95c3d03d  rust/moe-rt/tests/r3_integra.rs
+e460aaec0855dcd2b3066128b120f1aeabc6c3b4900720c1e04346e0b314a089  rust/moe-rt/tests/r3_integra.rs
 88d32ee93ca88736318d42ac13453cc2d8ca15a64dabf53b887d0441964ab2a3  rust/moe-rt/tests/r3_key.rs
 995c641cd254560cf3f516ccd4601975658ea4131539ba8b30470aeb51767e1e  rust/moe-rt/tests/r3_resident.rs
 618356f7d1c39ceee723ddd091ff61ab8d982246d7eb1d085c89d6a1beb4e410  rust/moe-rt/tests/r3_weights_cubin.rs

@@ -348,34 +348,34 @@ roda rust-harness-prompts-sem-p4 ../../rust/moe-rt/tests/r3_integra.rs 'const CA
 roda rust-harness-braco-b-sem-atencao-encadeada ../../rust/moe-rt/tests/r3_integra.rs '        let cache_do_braco: &mut CacheExperts<DispositivoCuda> = if req.arm == Arm::B { &mut cache_r3 } else { &mut cache };' '        let cache_do_braco: &mut CacheExperts<DispositivoCuda> = if req.arm == Arm::A { &mut cache_r3 } else { &mut cache };' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
 roda rust-harness-braco-ref-encadeado ../../rust/moe-rt/tests/r3_integra.rs '        if self == Arm::Ref {
             ChaveEncadeia::Ref' '        if false {
-            ChaveEncadeia::Ref' "$RI" 'the_arms_only_change_the_chain_and_the_attention_keys ... FAILED'
+            ChaveEncadeia::Ref' "$RI" 'the_arms_differ_only_in_the_resident_key_between_a_and_b ... FAILED'
 roda rust-harness-hash-sem-ids ../../rust/moe-rt/tests/r3_integra.rs '        h ^= u64::from(*i);' '        h ^= 0;' "$RI" 'the_output_hash_changes_with_one_bit_in_any_step_with_the_step_order_and_with_the_ids ... FAILED'
 roda rust-harness-hash-sem-ordem ../../rust/moe-rt/tests/r3_integra.rs '        h ^= hash_f32(v);
         h = h.wrapping_mul(0x100000001b3);' '        h ^= hash_f32(v);' "$RI" 'the_output_hash_changes_with_one_bit_in_any_step_with_the_step_order_and_with_the_ids ... FAILED'
 roda rust-harness-chave-nao-fixada ../../rust/moe-rt/tests/r3_integra.rs '        attn_chain::set_key(req.arm.attn());
-' '' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
+' '' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
 roda rust-harness-fusao-nao-fixada-em-off ../../rust/moe-rt/tests/r3_integra.rs '        s3_fuse::set_key(S3FuseKey::Off);
 ' '        // moved below
-' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
+' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
 roda rust-harness-contador-nao-zerado ../../rust/moe-rt/tests/r3_integra.rs '        let r3_antes = resident::calls();
 ' '        let r3_antes = 0;
 ' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
 roda rust-harness-contador-lido-antes ../../rust/moe-rt/tests/r3_integra.rs '        let r3_calls = resident::calls() - r3_antes;
 ' '        let r3_calls = r3_antes - r3_antes;
 ' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
-roda rust-harness-hash-nao-comparado ../../rust/moe-rt/tests/r3_integra.rs '        } else if references.get(case) != Some(&hash) {' '        } else if false {' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
+roda rust-harness-hash-nao-comparado ../../rust/moe-rt/tests/r3_integra.rs '        } else if references.get(case) != Some(&hash) {' '        } else if false {' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
 roda rust-harness-ref-nao-guardada ../../rust/moe-rt/tests/r3_integra.rs '            references.insert(case, hash);
-' '' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
+' '' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
 roda rust-harness-perfil-seg-ligado ../../rust/moe-rt/tests/r3_integra.rs '        perfil_seg::define_chave(ChavePerfilSeg::Desligado);
 ' '        perfil_seg::define_chave(ChavePerfilSeg::Ligado);
-' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
+' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
 roda rust-harness-eventos-ligados ../../rust/moe-rt/tests/r3_integra.rs '        event_profile::set_key(EventProfileKey::Off);
 ' '        event_profile::set_key(EventProfileKey::On);
-' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
-roda rust-harness-tempo-total ../../rust/moe-rt/tests/r3_integra.rs '        times_ms.push(t.elapsed().as_secs_f64() * 1000.0);' '        times_ms.push(1.0);' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
-roda rust-harness-media-no-lugar-da-mediana ../../rust/moe-rt/tests/r3_integra.rs '        let med = mediana(&times_ms).unwrap_or(f64::NAN);' '        let med = times_ms.iter().sum::<f64>() / times_ms.len() as f64;' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
+' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
+roda rust-harness-tempo-total ../../rust/moe-rt/tests/r3_integra.rs '        times_ms.push(t.elapsed().as_secs_f64() * 1000.0);' '        times_ms.push(1.0);' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
+roda rust-harness-media-no-lugar-da-mediana ../../rust/moe-rt/tests/r3_integra.rs '        let med = mediana(&times_ms).unwrap_or(f64::NAN);' '        let med = times_ms.iter().sum::<f64>() / times_ms.len() as f64;' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
 roda rust-harness-ambiente-fusao-herdado-aceito ../../rust/moe-rt/tests/r3_integra.rs '"LASTRO_ATTN_CHAIN", "LASTRO_R3"].iter().any' '"LASTRO_ATTN_CHAIN"].iter().any' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
-roda rust-harness-linha-da-tabela-sem-camadas ../../rust/moe-rt/tests/r3_integra.rs '{hash:016x}\t{r3_calls}\n", req.discarded as u8));' '{hash:016x}\t0\n", req.discarded as u8));' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
+roda rust-harness-linha-da-tabela-sem-camadas ../../rust/moe-rt/tests/r3_integra.rs '{hash:016x}\t{r3_calls}\n", req.discarded as u8));' '{hash:016x}\t0\n", req.discarded as u8));' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
 roda analisador-sem-veredito-valido analisa-r3ab.py 'if validity.get("veredito") != "VALIDO":' 'if False:' "$A" 'assert dec(build(b_ms=gain_case(3)), v)\[0\] == ("STOP" if k == "seguranca" else "SEM PROVA"'
 roda analisador-sem-hash-do-integra analisa-r3ab.py 'for k in ("bin_integra_sha256", "bin_encadeia_sha256"):' 'for k in ("bin_encadeia_sha256",):' "$A" 'assert dec(build(b_ms=gain_case(3)), v)\[0\] == ("STOP" if k == "seguranca" else "SEM PROVA"'
 roda analisador-sem-hash-do-encadeia analisa-r3ab.py 'for k in ("bin_integra_sha256", "bin_encadeia_sha256"):' 'for k in ("bin_integra_sha256",):' "$A" 'assert dec(build(b_ms=gain_case(3)), v)\[0\] == ("STOP" if k == "seguranca" else "SEM PROVA"'
