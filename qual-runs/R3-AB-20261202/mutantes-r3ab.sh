@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Os mutantes ainda sao os da G17 (atencao encadeada); nao cobrem o R3. So os controles sao usados pelo test-janela-r3ab.sh.
+# Os 21 mutantes que tinham perdido o alvo foram atualizados ou removidos na TAREFA-16; os demais ainda sao os da G17 (atencao encadeada) e nao cobrem o R3. So os controles sao usados pelo test-janela-r3ab.sh.
 shopt -s extglob
 # Prova por MUTANTES (sem GPU) da unidade R3AB-ATTN-CHAIN (atencao encadeada, LASTRO_ATTN_CHAIN): cada sabotagem do Rust (attn_chain.rs, camada_gpu.rs, atn_gpu.rs, r3_integra.rs, r3ab_count_kernel.rs), de janela-r3ab.sh, lanca-r3ab.sh, compila-r3ab.sh e analisa-r3ab.py tem de fazer a verificacao correspondente FALHAR no texto certo (contagens dos testes: nas linhas `exige` de compila-r3ab.sh).
 # Trabalha numa copia em <repositorio>/tmp/mut-r3ab (pasta de nome literal; recusa se ja existir) e a remove no fim (nome literal, dentro de tmp). Nao toca a GPU. TMPDIR dos autotestes = <copia>/tmp (nunca /tmp).
@@ -135,16 +135,16 @@ roda seguranca-veredito-ignora-rc janela-r3ab.sh 'if [ "$2" = 0 ] && grep -Eqx "
 roda seguranca-veredito-aceita-ignorado janela-r3ab.sh '; 0 ignored; 0 measured; $4 filtered out" "$1" && !' '; [0-9]* ignored; 0 measured; $4 filtered out" "$1" && !' "$J" 'FALHA seguranca ignorado'
 roda seguranca-veredito-aceita-texto-ignorado janela-r3ab.sh ''"'"'IGNORADO|SEM PROVA|VRAM-VIOLACAO'"'"' "$1"; then echo OK' ''"'"'SEM PROVA|VRAM-VIOLACAO'"'"' "$1"; then echo OK' "$J" 'FALHA seguranca IGNORADO texto'
 roda seguranca-veredito-n-nao-numerico janela-r3ab.sh '[[ "$n" =~ ^[1-9][0-9]*$ ]] || { echo FALHA; return; }' '' "$J" 'FALHA seguranca esperado 0'
-roda seguranca-n-errado janela-r3ab.sh 'N_SEG=9; TETO_SEG=300' 'N_SEG=5; TETO_SEG=300' "$J" 'FALHA janela-r3ab: N_SEG/TETO_SEG'
-roda seguranca-teto-maior janela-r3ab.sh 'N_SEG=9; TETO_SEG=300' 'N_SEG=9; TETO_SEG=840' "$J" 'FALHA janela-r3ab: N_SEG/TETO_SEG'
+roda seguranca-n-errado janela-r3ab.sh 'N_SEG=1; TETO_SEG=300' 'N_SEG=5; TETO_SEG=300' "$J" 'FALHA janela-r3ab: N_SEG/FILTRO_SEG/TETO_SEG'
+roda seguranca-teto-maior janela-r3ab.sh 'N_SEG=1; TETO_SEG=300' 'N_SEG=1; TETO_SEG=840' "$J" 'FALHA janela-r3ab: N_SEG/FILTRO_SEG/TETO_SEG'
 roda seguranca-lista-nao-confere janela-r3ab.sh '[ "$N_LISTA_SEG" = "$N_SEG" ] || recusa' 'true || recusa' "$J" 'FALHA janela falsa g (rc='
 roda seguranca-i6-nao-invalida janela-r3ab.sh 'NAO apareceu na lista da placa"; v=FALHA; fi
   registra "R3AB seguranca veredito' 'NAO apareceu na lista da placa"; fi
   registra "R3AB seguranca veredito' "$J" 'FALHA janela falsa n (rc='
 roda seguranca-sem-checar-filtrados janela-r3ab.sh '; 0 measured; $4 filtered out" "$1"' '; 0 measured; [0-9]* filtered out" "$1"' "$J" 'FALHA seguranca filtrados'
 roda seguranca-lista-sem-filtro janela-r3ab.sh 'N_LISTA_SEG=$(lista_seguranca "$BINS" "$FILTRO_SEG")' 'N_LISTA_SEG=$(lista_seguranca "$BINS" "")' "$J" 'FALHA janela falsa a'
-roda seguranca-funcao-ignora-filtro janela-r3ab.sh '  "$1" $2 --ignored --list 2>/dev/null' '  "$1" --ignored --list 2>/dev/null' "$J" 'FALHA janela falsa a'
-roda seguranca-exec-sem-filtro janela-r3ab.sh '"$BINS" "~$FILTRO_SEG" "$BRUTO/seguranca"' '"$BINS" "-" "$BRUTO/seguranca"' "$J" 'FALHA janela falsa a'
+roda seguranca-funcao-ignora-filtro janela-r3ab.sh '  "$1" $2 --exact --ignored --list 2>/dev/null' '  "$1" --ignored --list 2>/dev/null' "$J" 'FALHA janela falsa a'
+roda seguranca-exec-sem-filtro janela-r3ab.sh 'lanca_lastro_teste STAGE "$BINS" "$FILTRO_SEG" "$BRUTO/seguranca"' 'lanca_lastro_teste STAGE "$BINS" "~$FILTRO_SEG" "$BRUTO/seguranca"' "$J" 'FALHA janela falsa a'
 roda seguranca-exec-filtro-exato janela-r3ab.sh 'case "$3" in "~"?*) filtro=("${3#\~}");; esac' 'case "$3" in "~"?*) filtro=("${3#\~}" --exact);; esac' "$J" 'FALHA janela falsa a'
 roda seguranca-rc-nao-lido janela-r3ab.sh '  v=$(veredito_seguranca "$out" "$rc" "$N_SEG" "$N_FILT_SEG")' '  v=$(veredito_seguranca "$out" 0 "$N_SEG" "$N_FILT_SEG")' "$J" 'FALHA janela falsa m (rc='
 roda validade-cabecalho-do-ab janela-r3ab.sh 'echo "${CAB_VALIDADE:-R3AB-VALIDADE v1}"' 'echo "AB-VALIDADE v1"' "$J" 'FALHA validade a: AB-VALIDADE v1'
@@ -158,7 +158,7 @@ roda i6-nao-invalida janela-r3ab.sh '[ "$v" != VALIDO ] || v="SEM PROVA"; fi' 't
 roda estagio-falho-nao-rc3 janela-r3ab.sh '  [ "$v" = VALIDO ] || RC=3' '  true' "$J" 'FALHA janela falsa b'
 roda nao-mata-descendente janela-r3ab.sh 'if ! mata_lista $LASTRO_ARVORE; then' 'if false; then' "$J" 'FALHA descendente em sessao propria'
 roda compila-contagem-errada compila-r3ab.sh '(chave, pre-requisitos, esperas, Pendencia)" 22 22' '(chave, pre-requisitos, esperas, Pendencia)" 21 22' "$J" 'FALHA compila-r3ab: etapas'
-roda compila-sem-puros-do-encadeia-gpu compila-r3ab.sh 'exige "testes puros do encadeia_gpu" 21 10 "" --test encadeia_gpu
+roda compila-sem-puros-do-encadeia-gpu compila-r3ab.sh 'exige "testes puros do encadeia_gpu" 22 10 "" --test encadeia_gpu
 ' '' "$J" 'FALHA compila-r3ab: etapas'
 roda compila-sem-tileiras compila-r3ab.sh 'LASTRO_EXIGE_TILEIRAS=1 timeout' 'timeout' "$J" 'FALHA compila-r3ab: estrutura'
 roda compila-aceita-zero-testes compila-r3ab.sh '"^test result: ok\. $np passed; 0 failed"' '"^test result: ok\. "' "$J" 'FALHA exige: zero passando'
@@ -195,7 +195,7 @@ roda analisador-limite-ruido-2 analisa-r3ab.py 'NOISE_MAX = Fraction(1) ' 'NOISE
 roda analisador-t-normal analisa-r3ab.py 'T95_DF5 = Fraction(25706, 10000)' 'T95_DF5 = Fraction(19600, 10000)' "$A" 'assert (T95_DF5, GAIN_ADOPT, NOISE_MAX) == (Fraction(25706, 10000), 1, 1)'
 roda analisador-passos-63 analisa-r3ab.py 'STEPS = 64 ' 'STEPS = 63 ' "$A" 'assert (STEPS, WARMUP_PER_ARM, BLOCKS, PAIRS, LAYERS) == (64, 2, 3, 6, 10)'
 roda analisador-blocos-2 analisa-r3ab.py 'BLOCKS = 3 ' 'BLOCKS = 2 ' "$A" 'assert (STEPS, WARMUP_PER_ARM, BLOCKS, PAIRS, LAYERS) == (64, 2, 3, 6, 10)'
-roda analisador-camadas-9 analisa-r3ab.py 'LAYERS = 10 ' 'LAYERS = 9 ' "$A" 'assert (STEPS, WARMUP_PER_ARM, BLOCKS, PAIRS, LAYERS) == (64, 2, 3, 6, 10)'
+roda analisador-camadas-9 analisa-r3ab.py 'NCAM = 40 ' 'NCAM = 9 ' "$A" 'assert (STEPS, WARMUP_PER_ARM, BLOCKS, PAIRS, NCAM) == (64, 2, 3, 6, 40)'
 roda analisador-aquecimento-1 analisa-r3ab.py 'WARMUP_PER_ARM = 2 ' 'WARMUP_PER_ARM = 1 ' "$A" 'assert (STEPS, WARMUP_PER_ARM, BLOCKS, PAIRS, LAYERS) == (64, 2, 3, 6, 10)'
 roda analisador-adota-estrito analisa-r3ab.py 'if all(g >= GAIN_ADOPT for g in gains) and' 'if all(g > GAIN_ADOPT for g in gains) and' "$A" 'assert dec(build(b_ms=gain_case(1)))\[0\]\.startswith("ADOTAVEL")'
 roda analisador-adota-qualquer analisa-r3ab.py 'if all(g >= GAIN_ADOPT for g in gains) and' 'if any(g >= GAIN_ADOPT for g in gains) and' "$A" 'assert dec(build(b_ms=mixed))\[0\]\.startswith("NENHUM")'
@@ -218,8 +218,8 @@ roda analisador-pares-embaralhados analisa-r3ab.py 'd = [bb - aa for aa, bb in z
 roda analisador-hash-nao-comparado analisa-r3ab.py '        elif h != ref_hash.get(case):' '        elif False:' "$A" 'assert r\[0\] == "SEM PROVA" and "bit for bit" in r\[1\], (k, r)'
 roda analisador-hash-so-medidos analisa-r3ab.py '        elif h != ref_hash.get(case):' '        elif not disc and h != ref_hash.get(case):' "$A" 'assert r\[0\] == "SEM PROVA" and "bit for bit" in r\[1\], (k, r)'
 roda analisador-hash-so-braco-b analisa-r3ab.py '        elif h != ref_hash.get(case):' '        elif arm == "B" and h != ref_hash.get(case):' "$A" 'assert r\[0\] == "SEM PROVA" and "bit for bit" in r\[1\], (k, r)'
-roda analisador-camadas-b-minimo-1 analisa-r3ab.py 'if int(fl) < STEPS * LAYERS:' 'if int(fl) < 1:' "$A" 'assert r\[0\] == "SEM PROVA" and "chained attention layers" in r\[1\], (k, r)'
-roda analisador-camadas-b-sem-minimo analisa-r3ab.py 'if int(fl) < STEPS * LAYERS:' 'if False:' "$A" 'assert r\[0\] == "SEM PROVA" and "chained attention layers" in r\[1\], (k, r)'
+roda analisador-camadas-b-sem-minimo analisa-r3ab.py 'int(fl) < STEPS * NCAM or ' '' "$A" 'assert r\[0\] == "SEM PROVA" and "resident MoE steps" in r\[1\], (k, r)'
+roda analyzer-b-calls-without-multiple-check analisa-r3ab.py ' or int(fl) % NCAM != 0' '' "$A" 'assert r\[0\] == "SEM PROVA" and "resident MoE steps" in r\[1\], (k, r)'
 roda analisador-camadas-a-aceita analisa-r3ab.py '        elif int(fl) != 0:' '        elif False:' "$A" 'assert r\[0\] == "SEM PROVA" and "chained attention layers" in r\[1\], (k, r)'
 roda analisador-ordem-do-braco analisa-r3ab.py 'row["arm"] != arm or ' '' "$A" 'assert dec(build(b_ms=gain_case(3), tweak=lambda kk, row: row\.update(arm="B") if kk == 2 e'
 roda analisador-ordem-do-prompt analisa-r3ab.py 'row["case"] != case or ' '' "$A" 'assert r\[0\] == "SEM PROVA", (k, r)'
@@ -251,7 +251,7 @@ roda analisador-sem-prova-rc0 analisa-r3ab.py 'print(f"DECISAO: SEM PROVA ({e})"
         return 3' 'print(f"DECISAO: SEM PROVA ({e})")
         return 0' "$A" 'assert r\[0\] == 3 and '
 roda analisador-erro-interno-nao-capturado analisa-r3ab.py '    except Exception as e:   # fail closed: nothing unexpected becomes a decision' '    except ZeroDivisionError as e:   # fail closed: nothing unexpected becomes a decision' "$A" 'r = io_capture(lambda: run(d))'
-roda analisador-hash-do-criterio-do-arquivo-errado analisa-r3ab.py 'sha256_file(os.path.join(here, "CRITERIO.md")), sha256_file(os.path.abspath(__file__)), sha256_file(table), voucher)' 'sha256_file(os.path.abspath(__file__)), sha256_file(os.path.abspath(__file__)), sha256_file(table), voucher)' "$A" 'assert buf\[0\] == 0 and "DECISAO: ADOTAVEL" in buf\[1\], buf'
+roda analisador-hash-do-criterio-do-arquivo-errado analisa-r3ab.py 'sha256_file(os.path.join(here, "CRITERIO.md")), sha256_file(os.path.abspath(__file__)), table_sha, voucher)' 'sha256_file(os.path.abspath(__file__)), sha256_file(os.path.abspath(__file__)), table_sha, voucher)' "$A" 'assert buf\[0\] == 0 and "DECISAO: ADOTAVEL" in buf\[1\], buf'
 roda analisador-script-sem-ref-descartado analisa-r3ab.py '        s.append((c, "ref", 1))' '        s.append((c, "ref", 0))' "$A" 'assert len(script) == 34 and script\[0\] == ("p2", "ref", 1) and script\[17\] == ("p4", "ref",'
 roda analisador-bloco-nao-palindromico analisa-r3ab.py '            s += [(c, "A", 0), (c, "B", 0), (c, "B", 0), (c, "A", 0)]' '            s += [(c, "A", 0), (c, "B", 0), (c, "A", 0), (c, "B", 0)]' "$A" 'assert \[x\[1\] for x in script\[1:17\]\] == \["A", "A", "B", "B"\] + \["A", "B", "B", "A"\] \* 3 and'
 roda tabelas-requests-sem-cabecalho janela-r3ab.sh '"$(printf '"'"'request\tcase\tarm\tdiscarded\tsteps\tms_median\tout_hash\tr3_calls'"'"')" ] || return 1' '"$(printf '"'"'request\tcase\tarm\tdiscarded\tsteps\tms_median\tout_hash\tr3_calls'"'"')" ] || true' "$J" 'FALHA tabelas_ok cabecalho'
@@ -280,14 +280,12 @@ roda lanca-teto-do-envelope-maior lanca-r3ab.sh 'ENVELOPE_TETO=1060;' 'ENVELOPE_
 roda compila-sem-testes-da-fusao compila-r3ab.sh 'exige "testes da chave LASTRO_S3_FUSE e guardas de fonte do caminho fundido" 7 7 "" --lib s3_fuse::tests
 ' '' "$J" 'FALHA compila-r3ab: etapas'
 roda compila-contagem-da-fusao-errada compila-r3ab.sh 'caminho fundido" 7 7 ""' 'caminho fundido" 6 7 ""' "$J" 'FALHA compila-r3ab: etapas'
-roda compila-sem-puros-do-r3ab compila-r3ab.sh 'exige "testes puros do r3_integra (roteiro, bracos, hash; 3 de GPU ignorados)" 16 13 "" --test r3_integra
+roda compila-sem-puros-do-r3ab compila-r3ab.sh 'exige "testes puros do r3_integra (roteiro, bracos, hash, e os do g4e incluidos por mod; 3 de GPU ignorados)" 16 13 "" --test r3_integra
 ' '' "$J" 'FALHA compila-r3ab: etapas'
 roda compila-contagem-puros-r3ab-errada compila-r3ab.sh 'ignorados)" 16 13 ""' 'ignorados)" 16 12 ""' "$J" 'FALHA compila-r3ab: etapas'
 roda compila-sem-testes-da-atencao-encadeada compila-r3ab.sh 'exige "testes da chave LASTRO_ATTN_CHAIN, contadores de finitude e guardas de fonte da atencao encadeada" 10 10 "" --lib attn_chain::tests
 ' '' "$J" 'FALHA compila-r3ab: etapas'
 roda compila-contagem-da-atencao-encadeada-errada compila-r3ab.sh 'atencao encadeada" 10 10 ""' 'atencao encadeada" 9 10 ""' "$J" 'FALHA compila-r3ab: etapas'
-roda compila-sem-cubin-da-contagem compila-r3ab.sh 'exige "o kernel de contagem de nao finitos ate o cubin sm_120 (IR com as comparacoes, os selects e a reducao)" 1 1 "cubin ok: 3 " --test r3ab_count_kernel -- --nocapture
-' '' "$J" 'FALHA compila-r3ab: estrutura'
 roda compila-sem-binario-unico-do-encadeia-gpu compila-r3ab.sh 'for alvo in r3_integra encadeia_gpu; do' 'for alvo in r3_integra; do' "$J" 'FALHA compila-r3ab: estrutura'
 roda rust-chain-chave-padrao-on ../../rust/moe-rt/src/attn_chain.rs '        None => Ok(AttnChainKey::Off),' '        None => Ok(AttnChainKey::On),' "$RA" 'attn_chain::tests::the_key_accepts_only_off_and_on_and_the_default_is_off ... FAILED'
 roda rust-chain-chave-aceita-maiuscula ../../rust/moe-rt/src/attn_chain.rs '        "on" => Ok(AttnChainKey::On),' '        "on" | "ON" => Ok(AttnChainKey::On),' "$RA" 'attn_chain::tests::the_key_accepts_only_off_and_on_and_the_default_is_off ... FAILED'
@@ -347,9 +345,7 @@ roda rust-harness-aquecimento-1 ../../rust/moe-rt/tests/r3_integra.rs 'const WAR
 roda rust-harness-blocos-2 ../../rust/moe-rt/tests/r3_integra.rs 'const BLOCKS: usize = 3;' 'const BLOCKS: usize = 2;' "$RI" 'the_script_is_two_prompts_of_seventeen_requests_ref_first_then_a_a_b_b_then_three_palindromic_blocks ... FAILED'
 roda rust-harness-passos-63 ../../rust/moe-rt/tests/r3_integra.rs 'const STEPS: usize = 64;' 'const STEPS: usize = 63;' "$RI" 'the_script_is_two_prompts_of_seventeen_requests_ref_first_then_a_a_b_b_then_three_palindromic_blocks ... FAILED'
 roda rust-harness-prompts-sem-p4 ../../rust/moe-rt/tests/r3_integra.rs 'const CASES: [&str; 2] = ["p2", "p4"];' 'const CASES: [&str; 2] = ["p2", "p2"];' "$RI" 'the_script_is_two_prompts_of_seventeen_requests_ref_first_then_a_a_b_b_then_three_palindromic_blocks ... FAILED'
-roda rust-harness-braco-b-sem-atencao-encadeada ../../rust/moe-rt/tests/r3_integra.rs '        if self == Arm::B {
-            AttnChainKey::On' '        if self == Arm::A {
-            AttnChainKey::On' "$RI" 'the_arms_only_change_the_chain_and_the_attention_keys ... FAILED'
+roda rust-harness-braco-b-sem-atencao-encadeada ../../rust/moe-rt/tests/r3_integra.rs '        let cache_do_braco: &mut CacheExperts<DispositivoCuda> = if req.arm == Arm::B { &mut cache_r3 } else { &mut cache };' '        let cache_do_braco: &mut CacheExperts<DispositivoCuda> = if req.arm == Arm::A { &mut cache_r3 } else { &mut cache };' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
 roda rust-harness-braco-ref-encadeado ../../rust/moe-rt/tests/r3_integra.rs '        if self == Arm::Ref {
             ChaveEncadeia::Ref' '        if false {
             ChaveEncadeia::Ref' "$RI" 'the_arms_only_change_the_chain_and_the_attention_keys ... FAILED'
@@ -361,12 +357,12 @@ roda rust-harness-chave-nao-fixada ../../rust/moe-rt/tests/r3_integra.rs '      
 roda rust-harness-fusao-nao-fixada-em-off ../../rust/moe-rt/tests/r3_integra.rs '        s3_fuse::set_key(S3FuseKey::Off);
 ' '        // moved below
 ' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
-roda rust-harness-contador-nao-zerado ../../rust/moe-rt/tests/r3_integra.rs '        attn_chain::reset_calls();
-' '        let _ = 0;
-' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
-roda rust-harness-contador-lido-antes ../../rust/moe-rt/tests/r3_integra.rs '        let r3_calls = attn_chain::calls();
-' '        let r3_calls = 0;
-' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
+roda rust-harness-contador-nao-zerado ../../rust/moe-rt/tests/r3_integra.rs '        let r3_antes = resident::calls();
+' '        let r3_antes = 0;
+' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
+roda rust-harness-contador-lido-antes ../../rust/moe-rt/tests/r3_integra.rs '        let r3_calls = resident::calls() - r3_antes;
+' '        let r3_calls = r3_antes - r3_antes;
+' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
 roda rust-harness-hash-nao-comparado ../../rust/moe-rt/tests/r3_integra.rs '        } else if references.get(case) != Some(&hash) {' '        } else if false {' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
 roda rust-harness-ref-nao-guardada ../../rust/moe-rt/tests/r3_integra.rs '            references.insert(case, hash);
 ' '' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
@@ -378,7 +374,7 @@ roda rust-harness-eventos-ligados ../../rust/moe-rt/tests/r3_integra.rs '       
 ' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
 roda rust-harness-tempo-total ../../rust/moe-rt/tests/r3_integra.rs '        times_ms.push(t.elapsed().as_secs_f64() * 1000.0);' '        times_ms.push(1.0);' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
 roda rust-harness-media-no-lugar-da-mediana ../../rust/moe-rt/tests/r3_integra.rs '        let med = mediana(&times_ms).unwrap_or(f64::NAN);' '        let med = times_ms.iter().sum::<f64>() / times_ms.len() as f64;' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
-roda rust-harness-ambiente-fusao-herdado-aceito ../../rust/moe-rt/tests/r3_integra.rs '"LASTRO_ENCADEIA", "LASTRO_PERFIL_SEG", "LASTRO_EVENT_PROFILE", "LASTRO_EVENT_PROFILE_STRIDE", "LASTRO_S3_FUSE", "LASTRO_ATTN_CHAIN"]' '"LASTRO_ENCADEIA", "LASTRO_PERFIL_SEG", "LASTRO_EVENT_PROFILE", "LASTRO_EVENT_PROFILE_STRIDE", "LASTRO_S3_FUSE"]' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
+roda rust-harness-ambiente-fusao-herdado-aceito ../../rust/moe-rt/tests/r3_integra.rs '"LASTRO_ATTN_CHAIN", "LASTRO_R3"].iter().any' '"LASTRO_ATTN_CHAIN"].iter().any' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
 roda rust-harness-linha-da-tabela-sem-camadas ../../rust/moe-rt/tests/r3_integra.rs '{hash:016x}\t{r3_calls}\n", req.discarded as u8));' '{hash:016x}\t0\n", req.discarded as u8));' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
 roda analisador-sem-veredito-valido analisa-r3ab.py 'if validity.get("veredito") != "VALIDO":' 'if False:' "$A" 'assert dec(build(b_ms=gain_case(3)), v)\[0\] == ("STOP" if k == "seguranca" else "SEM PROVA"'
 roda analisador-sem-hash-do-integra analisa-r3ab.py 'for k in ("bin_integra_sha256", "bin_encadeia_sha256"):' 'for k in ("bin_encadeia_sha256",):' "$A" 'assert dec(build(b_ms=gain_case(3)), v)\[0\] == ("STOP" if k == "seguranca" else "SEM PROVA"'
@@ -386,8 +382,9 @@ roda analisador-sem-hash-do-encadeia analisa-r3ab.py 'for k in ("bin_integra_sha
 roda analisador-hash-da-validade-nao-compara analisa-r3ab.py 'if validity.get(k) != want:' 'if False:' "$A" 'assert dec(build(b_ms=gain_case(3)), v)\[0\] == ("STOP" if k == "seguranca" else "SEM PROVA"'
 roda analisador-voucher-sem-formato-sha analisa-r3ab.py 'if len(want) != 64 or any(ch not in "0123456789abcdef" for ch in want):' 'if False:' "$A" 'assert r\[0\] == "SEM PROVA" and "not a sha256" in r\[1\], (k, bad_voucher, r)'
 roda analisador-voucher-sem-criterio analisa-r3ab.py 'if voucher.get("criterio_sha256") != crit_sha:' 'if False:' "$A" 'assert dec(ok_rows, None, {\*\*good_voucher, "criterio_sha256": "X"})\[0\] == "SEM PROVA"'
-roda rust-harness-sem-julgar-a-vram ../../rust/moe-rt/tests/r3_integra.rs 'println!("VRAM-VIOLACAO: {v}");' 'println!("VRAM: {v}");' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
-roda rust-harness-pretest-sem-conferir-camadas ../../rust/moe-rt/tests/r3_integra.rs 'if pretest && req.arm == Arm::B && r3_calls != CHAIN_LAYERS_PER_STEP * steps as u64 {' 'if false && req.arm == Arm::B && r3_calls != CHAIN_LAYERS_PER_STEP * steps as u64 {' "$RI" 'the_run_sets_the_keys_per_request_counts_the_chained_layers_around_the_decode_and_compares_every_hash ... FAILED'
+roda rust-harness-pretest-sem-conferir-camadas ../../rust/moe-rt/tests/r3_integra.rs '        if r3_calls != esperado {
+' '        if false {
+' "$RI" 'the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_hash ... FAILED'
 roda rust-harness-pretest-passos ../../rust/moe-rt/tests/r3_integra.rs 'const PRETEST_STEPS: usize = 8;' 'const PRETEST_STEPS: usize = 9;' "$RI" 'the_script_is_two_prompts_of_seventeen_requests_ref_first_then_a_a_b_b_then_three_palindromic_blocks ... FAILED'
 roda janela-gguf-identidade-so-o-caminho janela-r3ab.sh "st=\$(stat -c '%d %i %s %.9Y %.9Z' \"\$real\" 2>/dev/null) || return 1" 'st=x' "$J" 'FALHA marcador_texto'
 roda janela-gguf-sem-mtime-e-ctime janela-r3ab.sh "stat -c '%d %i %s %.9Y %.9Z'" "stat -c '%d %i %s'" "$J" 'FALHA marcador_texto'
@@ -403,14 +400,13 @@ roda janela-pai-erro-de-enumeracao-vira-vazio janela-r3ab.sh 'if [ "$rc" -ge 2 ]
 roda janela-mata-grupo-ignora-erro-de-enumeracao janela-r3ab.sh '  grupo_ler "$g" || return 1
   [ -n "$GRUPO_LISTA" ] || return 0' '  grupo_ler "$g"
   [ -n "$GRUPO_LISTA" ] || return 0' "$J" 'FALHA espera_lastro com pgrep rc 2'
-roda janela-seguranca-com-8-testes janela-r3ab.sh 'N_SEG=9; TETO_SEG=300' 'N_SEG=8; TETO_SEG=300' "$J" 'FALHA janela-r3ab: N_SEG'
 roda janela-pretest-sempre-ligado janela-r3ab.sh 'LASTRO_R3_PRETEST="${PRETEST_FLAG:-0}"' 'LASTRO_R3_PRETEST=1' "$J" 'FALHA janela falsa'
-roda janela-pretest-sem-camadas janela-r3ab.sh '$8 != cam' '$8 < 0' "$J" 'FALHA pretest_ok'
-roda janela-pretest-sem-hash janela-r3ab.sh ' || $8 != cam || $7 != h)' ' || $8 != cam)' "$J" 'FALHA pretest_ok'
+roda janela-pretest-sem-camadas janela-r3ab.sh 'decimal_remainder($8, cpp) != 0 || ' '' "$J" 'FALHA pretest_ok'
+roda janela-pretest-sem-hash janela-r3ab.sh ' || $7 != h)' ')' "$J" 'FALHA pretest_ok'
 roda janela-pretest-grava-a-validade-da-janela janela-r3ab.sh 'VALIDADE="$SAIDA/validade-pretest-r3ab.txt"; CAB_VALIDADE="R3AB-PRETEST v1"' 'VALIDADE="$SAIDA/validade-r3ab.txt"; CAB_VALIDADE="R3AB-VALIDADE v1"' "$J" 'FALHA janela falsa pretest'
 roda janela-pretest-sem-conferir-a-tabela janela-r3ab.sh 'if [ "$v" = VALIDO ] && [ "$MODO" = pretest ] && ! pretest_ok "$pref"; then' 'if false; then' "$J" 'FALHA janela falsa pretest'
 roda lanca-pretest-teto-da-janela lanca-r3ab.sh 'ENVELOPE_TETO=660; TETO_JANELA=600' 'ENVELOPE_TETO=1060; TETO_JANELA=' "$J" 'FALHA lanca pretest'
-roda compila-encadeia-gpu-20 compila-r3ab.sh '"testes puros do encadeia_gpu" 21 10' '"testes puros do encadeia_gpu" 20 10' "$J" 'FALHA compila-r3ab'
+roda compila-encadeia-gpu-20 compila-r3ab.sh '"testes puros do encadeia_gpu" 22 10' '"testes puros do encadeia_gpu" 20 10' "$J" 'FALHA compila-r3ab'
 roda janela-etapa-sem-vigia janela-r3ab.sh 'if ! kill -0 "$rot" 2>/dev/null; then limpa || infra "o roteiro morreu; o comando ainda rodava"; exit 143; fi' 'if false; then limpa || infra "o roteiro morreu; o comando ainda rodava"; exit 143; fi' "$J" 'FALHA KILL direto no grupo do roteiro'
 roda janela-vigia-sem-trap-de-term janela-r3ab.sh 'limpa() { local i p; trap : TERM;' 'limpa() { local i p;' "$J" 'FALHA KILL direto no grupo do roteiro com descendente que IGNORA TERM'
 roda janela-vigia-sai-sem-esperar-o-grupo janela-r3ab.sh 'if [ -n "$(membros)" ]; then limpa || infra "rc do comando $r (nao confirmado: o grupo nao esvaziou)"; fi' 'true' "$J" 'FALHA vigia da etapa so sai com o grupo vazio'

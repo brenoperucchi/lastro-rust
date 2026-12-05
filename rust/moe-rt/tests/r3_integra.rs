@@ -401,6 +401,7 @@ fn the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_ha
     assert!(preload < enable && enable < loop_, "the resident cache is loaded and bound once, before the requests");
     assert!(loop_ < keys && keys < pick && pick < before && before < prefill && prefill < after && after < row, "keys, cache, count, prefill and decode, count, row in this order");
     pos("references.get(case) != Some(&hash)");
+    pos("if r3_calls != esperado {");
     pos("\"LASTRO_ATTN_CHAIN\", \"LASTRO_R3\"].iter().any");
 }
 
