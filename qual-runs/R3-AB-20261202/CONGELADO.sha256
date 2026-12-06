@@ -3,14 +3,14 @@ c06f20adab50618d337a2d7f07eb4f2ad54d769f33ea09bfbdc17e6a56b13494  qual-runs/AB-J
 8bb565caf0c1bac0f7e1aa9c344bf2253293e78860ee6a270d65725fe782dc11  qual-runs/G1C-ORACULO-Q8-20261114/fixture-linha-groot.bin
 cdc07d77705f5d0c20bdb49bbb29960ce8b31a99d8ae95456fdcc72ec830eca1  qual-runs/G4D2-MODELO-GPU-20261115/calib-g4d2-p1p2.tsv
 e153f4bd111947ad4b2bf383a05e0a84bf942a98d8f8a5b4b0286853263fab98  qual-runs/R3-AB-20261202/CRITERIO.md
-ae734b7afb8f6fe43eed22bbc8ba640848d77a090974a567b3475d73d4d9f5b6  qual-runs/R3-AB-20261202/analisa-r3ab.py
+92c6450ad2a420b880dbd43458a66ef42b2e9fa4b77c713039ce7c65629c7ddf  qual-runs/R3-AB-20261202/analisa-r3ab.py
 31cefe79eeb2340dd62b4a8160ffa1ef4bc820efe4cd94c5796b3c8db51fb046  qual-runs/R3-AB-20261202/compila-r3ab.sh
-d4b5a50b32471bd21bd17b59dacec32db4b11d05573782c8d38a56e4e1019144  qual-runs/R3-AB-20261202/janela-r3ab.sh
+7515843836372ae661f2d124fec9712e1fca1b283b891874094875f6be9fa249  qual-runs/R3-AB-20261202/janela-r3ab.sh
 3e8c8c3cfe7355b9654363ab2fcf98dd5486aa110999a6c226e1dcb7ed2c5847  qual-runs/R3-AB-20261202/lanca-r3ab.sh
-3de66c0a08a4273be95df6a11042c203bc53443818e8817f12e7796c4e443290  qual-runs/R3-AB-20261202/mutantes-r3ab.sh
+bc6d307dde4d9f79332902a124301d6dee33e48b2d7a62679559895094a01076  qual-runs/R3-AB-20261202/mutantes-r3ab.sh
 24f1f0c4f6572453a932682caef4e7a7675e2ce6e5bc11546cbf0d3cb30ef3eb  qual-runs/R3-AB-20261202/r3ab-local.env.exemplo
 b2814b81e167bf20732c9d20d9062d376bbcb049f3358c93391cfeb207a17440  qual-runs/R3-AB-20261202/r3ab.env.exemplo
-19ade645de84e99a63ddbdb35d5c4fe4e6c1d2aaf394c3b67a7eb3b64fa02a0e  qual-runs/R3-AB-20261202/test-janela-r3ab.sh
+d9b4357bdb5f1e1d442cfb9a500255df0d183f8b87e09f3f0420cb766d9003de  qual-runs/R3-AB-20261202/test-janela-r3ab.sh
 9e50cddf3b7b41e69f0326fdcd0cd0d16d4ba8b5189d558146d014d69a3b913c  rust/moe-monitor/Cargo.lock
 3570e01b98fe27f25c9e8ea9d7f89da1dbeb27bae961179a1aeadc2187817c62  rust/moe-monitor/Cargo.toml
 b4ea3c94c934d96a2772b7878c12ccbf3e486313d0988a9c960e0bd87bafc8fe  rust/moe-monitor/rust-toolchain.toml
@@ -191,7 +191,7 @@ b9071ad01251f92ce050f6f2ed1f6bd8ad42df59064204e22f0a7b506c41c123  rust/moe-rt/te
 ea3325f4e32a6288a57530bd46fbe89210c7c591469b207cf87e35b91b898dfd  rust/moe-rt/tests/qwen35_final.rs
 5b188c5c868b650ef8b29976f275a30d8d18005acc846849d2416e2cc4650c9c  rust/moe-rt/tests/qwen35_modelo.rs
 679fcccfbaf3aff8130098ade2a7b3f875e50a4aa67b3fe02faf7e67fb0d7d48  rust/moe-rt/tests/r3_gpu.rs
-93e895da8a8cdca750c409682cd34f88084c790edb4b0bbe9382618c321f382f  rust/moe-rt/tests/r3_integra.rs
+e3b1813e099a0a4f9991cde8ad53f82b3e47c81184d6d2ad0d5fcc9dad889978  rust/moe-rt/tests/r3_integra.rs
 88d32ee93ca88736318d42ac13453cc2d8ca15a64dabf53b887d0441964ab2a3  rust/moe-rt/tests/r3_key.rs
 995c641cd254560cf3f516ccd4601975658ea4131539ba8b30470aeb51767e1e  rust/moe-rt/tests/r3_resident.rs
 618356f7d1c39ceee723ddd091ff61ab8d982246d7eb1d085c89d6a1beb4e410  rust/moe-rt/tests/r3_weights_cubin.rs

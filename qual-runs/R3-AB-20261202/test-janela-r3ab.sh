@@ -54,7 +54,7 @@ SOK=$'running 1 test\ntest a ... ok\ntest result: ok. 1 passed; 0 failed; 0 igno
 [ "$(vs "$SOK" 101 1)" = FALHA ] && ok "seguranca: rc diferente de 0 = FALHA" || ko "seguranca rc"
 [ "$(vs "${SOK/21 filtered out/0 filtered out}" 0 1)" = FALHA ] && ok "seguranca: filtered out diferente de 21 (filtro errado) = FALHA" || ko "seguranca filtrados"
 [ "$(vs "$SOK" 0 2)" = FALHA ] && ok "seguranca: numero esperado diferente do executado = FALHA" || ko "seguranca n"
-[ "$(vs $'running 0 tests\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out' 0 1)" = FALHA ] && ok "seguranca: esperado 0 com zero testes executados = FALHA (zero testes nunca vale)" || ko "seguranca esperado 0"
+[ "$(vs $'running 0 tests\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out' 0 0)" = FALHA ] && ok "seguranca: esperado 0 com zero testes executados = FALHA (zero testes nunca vale)" || ko "seguranca esperado 0"
 [ "$(vs "$SOK" 0 x)" = FALHA ] && ok "seguranca: esperado nao numerico = FALHA" || ko "seguranca esperado x"
 [ "$(vs $'running 0 tests\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out' 0 1)" = FALHA ] && ok "seguranca: zero testes executados = FALHA" || ko "seguranca zero"
 [ "$(vs $'running 1 test\ntest result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 21 filtered out' 0 1)" = FALHA ] && [ "$(vs $'running 2 tests\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out' 0 1)" = FALHA ] && ok "seguranca: teste ignorado = FALHA" || ko "seguranca ignorado"
@@ -304,6 +304,13 @@ mkdir -p "$T/dumps-custom" "$T/home-vazia"
 )
 [ "$(cat "$T/env-visto.txt" 2>/dev/null)" = "TD=$T/dumps-custom G1P2=removido CTX=removido GEMV=removido GEMVE=removido GRADE=removido RAS=removido CAC=removido CACF=removido ENC=removido PSEG=removido PEVT=removido PSTR=removido S3F=removido ATC=removido ARG=gpu_r3_integra BASE=3145728" ] && ok "teste recebe a pasta de dumps conferida; G1_DUMP_P2, CTX, LASTRO_GEMV, LASTRO_GEMV_EXPERT, LASTRO_EXPERTS_GRADE, LASTRO_RASCUNHO, LASTRO_CACHE, LASTRO_CACHE_FIOS, LASTRO_ENCADEIA, LASTRO_PERFIL_SEG e LASTRO_EVENT_PROFILE herdados removidos; LASTRO_EVENT_PROFILE_STRIDE herdada some, e LASTRO_S3_FUSE e LASTRO_ATTN_CHAIN herdadas tambem saem (o teste fixa as chaves por pedido)" || ko "ambiente do teste: $(cat "$T/env-visto.txt" 2>/dev/null)"
 [ "$(cat "$T/env-visto.txt.2" 2>/dev/null)" = "S=$T/pref G4ES=removido G6S=removido ARGS=gpu_r3_integra --exact --ignored --nocapture --test-threads=1" ] && ok "teste recebe LASTRO_R3_SAIDA, --exact e --ignored; saidas herdadas removidas" || ko "saida/argumentos do teste: $(cat "$T/env-visto.txt.2" 2>/dev/null)"
+(
+  export ENVF="$T/env-til.txt"
+  source "$T/limpa.sh"; registra() { :; }; recusa() { exit 2; }; source "$T/funcs.sh"
+  UUID=x; GROOT=g; CALIB=c; BASE_MIB=3; DUMPS="$T/dumps-custom"
+  lanca_lastro_teste 10 "$T/fake-env.sh" "~gpu_r3" "$T/pref-til"; espera_lastro
+)
+[ "$(sed -n 's/.* ARGS=//p' "$T/env-til.txt.2" 2>/dev/null)" = "gpu_r3 --ignored --nocapture --test-threads=1" ] && ok "filtro ~texto de lanca_lastro_teste: substring positiva, sem --exact" || ko "argumentos do filtro til: $(cat "$T/env-til.txt.2" 2>/dev/null)"
 mkdir -p "$T/fcargo"; printf '#!/bin/sh\ncat "$FAKE_SAIDA"; exit ${FAKE_RC:-0}\n' > "$T/fcargo/cargo"; chmod +x "$T/fcargo/cargo"
 sed -n '/^exige() {/,/^}/p' "$AQUI/compila-r3ab.sh" > "$T/exige.sh"
 exige_com() {  # $1 = saida falsa, $2 = rc falso, $3 = esperados (n np extra); devolve o rc de exige
@@ -617,11 +624,13 @@ pt_tab() {  # $1 = nome, demais = as 3 linhas de dados (ou menos)
 PR='1\tp2\tref\t1\t8\t10.0\taaaa\t0'; PB='2\tp2\tB\t1\t8\t9.7\taaaa\t720'
 pt_ok() { blk 'NPED_PRETEST=2; PASSOS_PRETEST=8; CAMADAS_POR_PASSO=40; pretest_ok '"$PT/$1"; }
 pt_tab bom "$PR" "$PB"; pt_ok bom; [ $? = 0 ] && ok "pretest_ok: 1 ref + 1 B do p2, 8 passos, 720 passos MoE residentes (multiplo de 40, ao menos 320) e o mesmo hash = valido" || ko "pretest_ok bom: $(cat "$T/saida.txt")"
+pt_tab piso "$PR" "2\tp2\tB\t1\t8\t9.7\taaaa\t320"; pt_ok piso; [ $? = 0 ] && ok "pretest_ok: r3_calls igual ao piso (320) = valido" || ko "pretest_ok piso: $(cat "$T/saida.txt")"
+pt_tab grande "$PR" "2\tp2\tB\t1\t8\t9.7\taaaa\t100000000000000000"; pt_ok grande; [ $? = 0 ] && ok "pretest_ok: r3_calls inteiro grande multiplo de 40 (100000000000000000) = valido (resto exato, sem ponto flutuante)" || ko "pretest_ok grande: $(cat "$T/saida.txt")"
 bad=0
-for v in "1\tp2\tref\t1\t8\t10.0\taaaa\t1|$PB" "1\tp4\tref\t1\t8\t10.0\taaaa\t0|$PB" "1\tp2\tA\t1\t8\t10.0\taaaa\t0|$PB" "1\tp2\tref\t1\t7\t10.0\taaaa\t0|$PB" "$PR|2\tp2\tB\t1\t8\t9.7\tbbbb\t720" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t719" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t280" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\tx" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t720abc" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t1e3" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t720.0" "1\tp2\tref\t1\t8\t10.0\taaaa\t0.0|$PB" "$PR|2\tp2\tA\t1\t8\t9.7\taaaa\t320" "$PR|2\tp4\tB\t1\t8\t9.7\taaaa\t320" "$PR|2\tp2\tB\t1\t7\t9.7\taaaa\t320" "$PR" "$PR|$PB|3\tp2\tB\t1\t8\t9.7\taaaa\t320"; do
+for v in "1\tp2\tref\t1\t8\t10.0\taaaa\t1|$PB" "1\tp4\tref\t1\t8\t10.0\taaaa\t0|$PB" "1\tp2\tA\t1\t8\t10.0\taaaa\t0|$PB" "1\tp2\tref\t1\t7\t10.0\taaaa\t0|$PB" "$PR|2\tp2\tB\t1\t8\t9.7\tbbbb\t720" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t719" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t280" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\tx" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t720abc" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t1e3" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t720.0" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t100000000000000001" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t0320" "$PR|2\tp2\tB\t1\t8\t9.7\taaaa\t-320" "1\tp2\tref\t1\t8.0\t10.0\taaaa\t0|$PB" "$PR|2\tp2\tB\t1\t08\t9.7\taaaa\t720" "$PR|2\tp2\tB\t1\t8e0\t9.7\taaaa\t720" "1.0\tp2\tref\t1\t8\t10.0\taaaa\t0|$PB" "1\tp2\tref\t1\t8\t10.0\taaaa\t0.0|$PB" "$PR|2\tp2\tA\t1\t8\t9.7\taaaa\t320" "$PR|2\tp4\tB\t1\t8\t9.7\taaaa\t320" "$PR|2\tp2\tB\t1\t7\t9.7\taaaa\t320" "$PR" "$PR|$PB|3\tp2\tB\t1\t8\t9.7\taaaa\t320"; do
   IFS='|' read -r -a linhas <<< "$v"; pt_tab ruim "${linhas[@]}"; pt_ok ruim; [ $? = 0 ] && { bad=1; echo "pretest_ok aceitou: $v"; }
 done
-[ $bad = 0 ] && ok "pretest_ok recusa: ref com passos MoE, outro prompt, braco trocado, passos errados, hash diferente, 719 (nao multiplo) e 280 (abaixo de 320) passos MoE, B com x / 720abc / 1e3 / 720.0, ref com 0.0, linhas a menos e a mais" || ko "pretest_ok aceitou tabela ruim"
+[ $bad = 0 ] && ok "pretest_ok recusa: ref com passos MoE, outro prompt, braco trocado, passos errados, hash diferente, 719 (nao multiplo) e 280 (abaixo de 320) passos MoE, B com x / 720abc / 1e3 / 720.0 / 100000000000000001 (resto 1, inteiro grande) / 0320 / -320, passos 8.0 (ref) / 08 / 8e0 (B), pedido 1.0, ref com 0.0, linhas a menos e a mais" || ko "pretest_ok aceitou tabela ruim"
 # lanca --pretest --dry-run: envelope de 660 s, janela de 600 s e o modo pretest
 : > "$T/ssh2.log"
 TAR_FAKE="$T/pacote2.tar" LOG_FAKE="$T/ssh2.log" PATH="$T/bin:$PATH" R3AB_LOCAL_ENV="$T/local.env" "$AQUI/lanca-r3ab.sh" --pretest --dry-run > "$T/lanca2.out" 2>&1; rcp=$?

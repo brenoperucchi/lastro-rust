@@ -353,6 +353,7 @@ fn the_script_is_two_prompts_of_seventeen_requests_ref_first_then_a_a_b_b_then_t
     }
     assert_eq!(s.iter().filter(|r| !r.discarded).count(), 24);
     assert_eq!(STEPS, 64);
+    assert_eq!(PRETEST_STEPS, 8, "the pretest decodes 8 steps");
     let p = pretest_script();
     assert_eq!(p.iter().map(|r| (r.case, r.arm)).collect::<Vec<_>>(), [("p2", Arm::Ref), ("p2", Arm::B)], "the pretest is one ref and one B of p2");
     assert!(p.iter().all(|r| r.discarded), "the pretest measures nothing");
@@ -401,6 +402,19 @@ fn the_run_picks_the_cache_by_arm_counts_the_resident_path_and_compares_every_ha
     assert!(preload < enable && enable < loop_, "the resident cache is loaded and bound once, before the requests");
     assert!(loop_ < keys && keys < pick && pick < before && before < prefill && prefill < after && after < row, "keys, cache, count, prefill and decode, count, row in this order");
     pos("references.get(case) != Some(&hash)");
+    pos("if r3_calls != esperado {");
+    let (chain_key, seg_key, event_key, attn_key, fuse_key) = (
+        pos("encadeia::define_chave(req.arm.chain());"),
+        pos("perfil_seg::define_chave(ChavePerfilSeg::Desligado);"),
+        pos("event_profile::set_key(EventProfileKey::Off);"),
+        pos("attn_chain::set_key(req.arm.attn());"),
+        pos("s3_fuse::set_key(S3FuseKey::Off);"),
+    );
+    assert!(loop_ < chain_key && chain_key < seg_key && seg_key < event_key && event_key < attn_key && attn_key < fuse_key && fuse_key < keys, "the other keys are fixed per request, in this order, before the resident key");
+    pos("references.insert(case, hash);");
+    pos("times_ms.push(t.elapsed().as_secs_f64() * 1000.0);");
+    pos("let med = mediana(&times_ms).unwrap_or(f64::NAN);");
+    pos("{hash:016x}\\t{r3_calls}\\n");
     pos("\"LASTRO_ATTN_CHAIN\", \"LASTRO_R3\"].iter().any");
 }
 

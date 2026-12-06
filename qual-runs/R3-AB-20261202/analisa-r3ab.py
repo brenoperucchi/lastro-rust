@@ -424,6 +424,9 @@ def autoteste():
     for k in (5, 7):   # B rows that are a multiple of 40 but below 40 x 64
         r = dec(build(b_ms=gain_case(3), tweak=lambda kk, row, k=k: row.update(r3_calls="2520") if kk == k else None))
         assert r[0] == "SEM PROVA" and "resident MoE steps" in r[1], (k, r)
+    for bad in ("2520", "2961"):   # every B row of p2 with the same bad count: the consistency between B rows does not catch it, only the floor (2520) or the multiple check (2961)
+        r = dec(build(b_ms=gain_case(3), tweak=lambda kk, row, bad=bad: row.update(r3_calls=bad) if row["arm"] == "B" and row["case"] == "p2" else None))
+        assert r[0] == "SEM PROVA" and "expected a multiple of" in r[1], (bad, r)
     for k in (2, 6):   # A rows with resident MoE steps
         r = dec(build(b_ms=gain_case(3), tweak=lambda kk, row, k=k: row.update(r3_calls="2960") if kk == k else None))
         assert r[0] == "SEM PROVA" and "resident MoE steps" in r[1], (k, r)
