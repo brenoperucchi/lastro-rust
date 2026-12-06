@@ -60,6 +60,11 @@ pub mod reset_regra;
 pub mod route;
 pub mod tokenizador;
 pub mod velocidade_regra;
+pub mod portable_exp;
+pub mod portable_route;
+pub mod route_ptx;
+pub mod route_gpu;
+pub mod resident;
 pub mod weights;
 
 /// Os testes de unidade que usam a GPU rodam em threads do mesmo processo; os dois testes de portão do núcleo fecham uma

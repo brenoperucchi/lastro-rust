@@ -1,0 +1,74 @@
+modo: janela (34 pedidos); teto 1000 s
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: e153f4bd111947ad4b2bf383a05e0a84bf942a98d8f8a5b4b0286853263fab98
+roteiro sha256: d4b5a50b32471bd21bd17b59dacec32db4b11d05573782c8d38a56e4e1019144
+binario r3_integra sha256: 03ab84aefcbac13a9fca079655caf6b045925333f273c3b3eff7fe6a8f353400
+binario encadeia_gpu sha256: 14720df9b8ff46abf7cf4ea9267fa23cbb9742cd8392721e1e05bf9e6a633d75
+placa: GPU-<uuid>, NVIDIA GeForce RTX 5090, 12.0, 32607 (MiB)
+limite de potencia (so registrado): 500.00 W
+ocupacao: 0 processo(s) de computacao
+base R3AB (memoria usada sem processo de computacao): 2 MiB
+INICIO 13:03:09
+== SEGURANCA (encadeia_gpu, filtro gpu_encadeia_r3_x_on_bit_a_bit: 1 testes de GPU, a paridade R3 off x on bit a bit), teto da etapa 300 s
+
+running 1 test
+test gpu_encadeia_r3_x_on_bit_a_bit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out; finished in 8.97s
+
+R3AB seguranca: teste rc=0
+I6 seguranca: processo encadeia_gpu apareceu na lista de processos de computacao da placa
+R3AB seguranca veredito: OK
+== A/B do R3 (LASTRO_ENCADEIA=on, LASTRO_R3 off x on, vias ref, A e B, teste gpu_r3_integra), teto da etapa 1000 s
+
+running 1 test
+test gpu_r3_integra ... ORCAMENTO: vram_total=12882804736 kv=1342177280 estado_gdn=65863680 workspace=104146944 folga=1073741824 pouso=268435456 residente=5490602496 sobra_cache=7392202240 base_outros=2097152 ctx=32768
+CARGA: modelo na GPU em 1.0 s, pesos medidos 2636237312 bytes
+CACHE-A: orcamento 7392202240 bytes, alocado 7657291776 bytes
+CACHE-B: residencia total 17112760320 bytes, alocado 17380147200 bytes, carga em 1.1 s
+REQUEST 1 (p2 ref, discarded): median 23.7444 ms/step over 64 steps, resident MoE steps 0, output hash 0d479b789284caa2
+REQUEST 2 (p2 A, discarded): median 18.2328 ms/step over 64 steps, resident MoE steps 0, output hash 0d479b789284caa2
+REQUEST 3 (p2 A, discarded): median 18.2956 ms/step over 64 steps, resident MoE steps 0, output hash 0d479b789284caa2
+REQUEST 4 (p2 B, discarded): median 17.3319 ms/step over 64 steps, resident MoE steps 4680, output hash 0d479b789284caa2
+REQUEST 5 (p2 B, discarded): median 17.3647 ms/step over 64 steps, resident MoE steps 4680, output hash 0d479b789284caa2
+REQUEST 6 (p2 A): median 18.0860 ms/step over 64 steps, resident MoE steps 0, output hash 0d479b789284caa2
+REQUEST 7 (p2 B): median 17.3355 ms/step over 64 steps, resident MoE steps 4680, output hash 0d479b789284caa2
+REQUEST 8 (p2 B): median 17.3647 ms/step over 64 steps, resident MoE steps 4680, output hash 0d479b789284caa2
+REQUEST 9 (p2 A): median 18.3295 ms/step over 64 steps, resident MoE steps 0, output hash 0d479b789284caa2
+REQUEST 10 (p2 A): median 18.2041 ms/step over 64 steps, resident MoE steps 0, output hash 0d479b789284caa2
+REQUEST 11 (p2 B): median 17.3843 ms/step over 64 steps, resident MoE steps 4680, output hash 0d479b789284caa2
+REQUEST 12 (p2 B): median 17.3643 ms/step over 64 steps, resident MoE steps 4680, output hash 0d479b789284caa2
+REQUEST 13 (p2 A): median 18.0281 ms/step over 64 steps, resident MoE steps 0, output hash 0d479b789284caa2
+REQUEST 14 (p2 A): median 18.4503 ms/step over 64 steps, resident MoE steps 0, output hash 0d479b789284caa2
+REQUEST 15 (p2 B): median 17.3407 ms/step over 64 steps, resident MoE steps 4680, output hash 0d479b789284caa2
+REQUEST 16 (p2 B): median 17.3532 ms/step over 64 steps, resident MoE steps 4680, output hash 0d479b789284caa2
+REQUEST 17 (p2 A): median 18.0545 ms/step over 64 steps, resident MoE steps 0, output hash 0d479b789284caa2
+REQUEST 18 (p4 ref, discarded): median 23.7134 ms/step over 64 steps, resident MoE steps 0, output hash 938b3ecefd5eb127
+REQUEST 19 (p4 A, discarded): median 17.7549 ms/step over 64 steps, resident MoE steps 0, output hash 938b3ecefd5eb127
+REQUEST 20 (p4 A, discarded): median 17.3939 ms/step over 64 steps, resident MoE steps 0, output hash 938b3ecefd5eb127
+REQUEST 21 (p4 B, discarded): median 17.3549 ms/step over 64 steps, resident MoE steps 4040, output hash 938b3ecefd5eb127
+REQUEST 22 (p4 B, discarded): median 17.3534 ms/step over 64 steps, resident MoE steps 4040, output hash 938b3ecefd5eb127
+REQUEST 23 (p4 A): median 17.4168 ms/step over 64 steps, resident MoE steps 0, output hash 938b3ecefd5eb127
+REQUEST 24 (p4 B): median 17.3630 ms/step over 64 steps, resident MoE steps 4040, output hash 938b3ecefd5eb127
+REQUEST 25 (p4 B): median 17.3755 ms/step over 64 steps, resident MoE steps 4040, output hash 938b3ecefd5eb127
+REQUEST 26 (p4 A): median 17.6899 ms/step over 64 steps, resident MoE steps 0, output hash 938b3ecefd5eb127
+REQUEST 27 (p4 A): median 17.4003 ms/step over 64 steps, resident MoE steps 0, output hash 938b3ecefd5eb127
+REQUEST 28 (p4 B): median 17.4203 ms/step over 64 steps, resident MoE steps 4040, output hash 938b3ecefd5eb127
+REQUEST 29 (p4 B): median 17.3674 ms/step over 64 steps, resident MoE steps 4040, output hash 938b3ecefd5eb127
+REQUEST 30 (p4 A): median 17.4116 ms/step over 64 steps, resident MoE steps 0, output hash 938b3ecefd5eb127
+REQUEST 31 (p4 A): median 17.4934 ms/step over 64 steps, resident MoE steps 0, output hash 938b3ecefd5eb127
+REQUEST 32 (p4 B): median 17.3574 ms/step over 64 steps, resident MoE steps 4040, output hash 938b3ecefd5eb127
+REQUEST 33 (p4 B): median 17.4185 ms/step over 64 steps, resident MoE steps 4040, output hash 938b3ecefd5eb127
+REQUEST 34 (p4 A): median 17.5492 ms/step over 64 steps, resident MoE steps 0, output hash 938b3ecefd5eb127
+CACHE-DIAGNOSTICO-A: Diagnostico { pools: [DiagPool { classe_bytes_por_item: 3342336, orcamento_do_pool_bytes: 7392202240, slots: 2211, ocupados: 2211, bytes_alocados: 7389904896 }], pouso_slots: 80, pouso_ocupados: 0, lotes_abertos: 0, pinos: 0 }
+CACHE-DIAGNOSTICO-B: Diagnostico { pools: [DiagPool { classe_bytes_por_item: 3342336, orcamento_do_pool_bytes: 17112760320, slots: 5120, ocupados: 5120, bytes_alocados: 17112760320 }], pouso_slots: 80, pouso_ocupados: 0, lotes_abertos: 0, pinos: 0 }
+VRAM: base_outros=2097152 u0=531890176 u1=4598267904 u2=12257067008 u3=29638262784 pico=29638262784 (informativo: a regra de 12 GiB do G4e nao vale com o R3)
+VEREDITO: PASSA (34 requests recorded; output bit for bit equal to the ref in every request; the decision is the analyzer's)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 82.27s
+
+R3AB: teste rc=0
+I6 R3AB: processo r3_integra apareceu na lista de processos de computacao da placa
+R3AB veredito: VALIDO
+FIM 13:04:44 (95 s desde o inicio) rc=0

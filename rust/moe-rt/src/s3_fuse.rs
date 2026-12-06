@@ -223,7 +223,11 @@ mod tests {
         let moe: String = include_str!("moe_gpu.rs").lines().take_while(|l| !l.contains("#[cfg(test)]")).collect::<Vec<_>>().join("\n");
         assert_eq!(moe.matches("lanc == Lanc::Async && fuse").count(), 2, "experts and shared branches: chained launch AND the decision of the segment");
         assert_eq!(moe.matches("crate::s3_fuse::fused()").count(), 0, "the key is not read in moe_gpu.rs, only through decide_segment");
-        assert_eq!(moe.matches("crate::s3_fuse::decide_segment()").count(), 1, "ONE decision per segment");
+        assert_eq!(moe.matches("crate::s3_fuse::decide_segment()").count(), 2, "ONE decision per segment: segmento_experts and passo_resident (R3)");
+        let resident = function_text(&moe, "fn passo_resident(");
+        let (rd, rl, rc) = (resident.find("let fuse = crate::s3_fuse::decide_segment()"), resident.find("g::tail_fused_dev(s, Lanc::Async,"), resident.find("crate::s3_fuse::count_call();"));
+        assert!(rd.is_some() && rl.is_some() && rc.is_some() && rd < rl && rl < rc, "R3: decide once at the start, launch the fused tail, then count");
+        assert_eq!(resident.matches("crate::s3_fuse::decide_segment()").count(), 1, "R3: one decision in passo_resident");
         let segment = function_text(&moe, "fn segmento_experts(");
         let (d, e, h, t) = (segment.find("let fuse = crate::s3_fuse::decide_segment()"), segment.find("self.experts(s, scr, lote, rot, lay, Lanc::Async, fuse)?;"), segment.find("self.shared(s, scr, Lanc::Async, fuse)?;"), segment.find("self.tail_fused(s, scr, rot, n)?;"));
         assert!(d.is_some() && e.is_some() && h.is_some() && t.is_some() && d < e && e < h && h < t, "decide first, then the three phases with the same decision");
@@ -242,7 +246,7 @@ mod tests {
         let tail = function_text(&moe, "fn tail_fused(&self");
         let (l, c) = (tail.find("experts_grade::tail_fused(s, Lanc::Async,"), tail.find("crate::s3_fuse::count_call();"));
         assert!(l.is_some() && c.is_some() && l < c, "launch, then count");
-        assert_eq!(moe.matches("crate::s3_fuse::count_call();").count(), 1, "one count per fused tail launch, in one place only");
+        assert_eq!(moe.matches("crate::s3_fuse::count_call();").count(), 2, "one count per fused tail launch: tail_fused and passo_resident (R3)");
         assert!(tail.contains("rot.pesos.len() != crate::experts_grade::N_EXPERTS_GRADE"), "exactly 8 weights");
         // the safety-stage GPU test (review 311): fused tail vs the 3 separate kernels, acc/shg/out bit by bit, N = 2048
         let gt = include_str!("../tests/encadeia_gpu.rs");

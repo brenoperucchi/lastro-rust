@@ -664,7 +664,7 @@ mod tests {
     #[test]
     fn bloco_com_so_desvia_para_o_encadeado_em_async_e_antes_do_caminho_ref() {
         let moe = codigo_de(include_str!("moe_gpu.rs"));
-        let t = trecho(&moe, "fn bloco_com", "fn bloco_encadeado");
+        let t = trecho(&moe, "fn bloco_com", "pub fn passo_l("); // R3: passo_l and passo_resident sit between bloco_com and bloco_encadeado
         assert!(pos(t, "if lanc == Lanc::Async {") < pos(t, "return self.bloco_encadeado("), "o desvio só em Async");
         assert!(pos(t, "return self.bloco_encadeado(") < pos(t, "perfil_g6::escopo(crate::perfil_g6::Comp::Experts)"), "o caminho ref (perfil, lote, soma Sync) fica depois do desvio");
         let ref_ = &t[pos(t, "perfil_g6::escopo(crate::perfil_g6::Comp::Experts)")..];

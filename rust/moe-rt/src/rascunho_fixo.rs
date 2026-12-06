@@ -193,6 +193,42 @@ pub fn baixa_varias<T: DType + Copy + Default>(s: &Arc<Stream>, itens: &[(&Tenso
     }
 }
 
+/// [`baixa_varias`] com tensores `f32` e `u32` na MESMA espera (R3: saídas, probabilidades e pesos, mais os ids e os dois `bad`). Conta como UMA operação `baixa`.
+pub fn baixa_f32_u32(s: &Arc<Stream>, f: &[(&Tensor<f32>, usize)], u: &[(&Tensor<u32>, usize)]) -> Result<(Vec<Vec<f32>>, Vec<Vec<u32>>), String> {
+    for (t, n) in f {
+        if *n == 0 || *n > n_elementos(t) {
+            return Err(format!("leitura de {n} elementos de um tensor de {}", n_elementos(t)));
+        }
+    }
+    for (t, n) in u {
+        if *n == 0 || *n > n_elementos(t) {
+            return Err(format!("leitura de {n} elementos de um tensor de {}", n_elementos(t)));
+        }
+    }
+    let _m = crate::perfil_g6::mede(OpPerfil::Baixa);
+    let mut sf: Vec<Vec<f32>> = f.iter().map(|(_, n)| vec![0f32; *n]).collect();
+    let mut su: Vec<Vec<u32>> = u.iter().map(|(_, n)| vec![0u32; *n]).collect();
+    let mut r: Result<(), cuda_core::DriverError> = Ok(());
+    for ((t, n), v) in f.iter().zip(sf.iter_mut()) {
+        // SAFETY: como em `baixa_varias`; todas as cópias são esperadas pela `synchronize` abaixo antes de qualquer `Vec` ser devolvido.
+        r = r.and_then(|_| unsafe { cuda_core::memcpy_dtoh_async::<f32>(v.as_mut_ptr(), t.device_pointer().cu_deviceptr(), *n, s) });
+    }
+    for ((t, n), v) in u.iter().zip(su.iter_mut()) {
+        // SAFETY: idem.
+        r = r.and_then(|_| unsafe { cuda_core::memcpy_dtoh_async::<u32>(v.as_mut_ptr(), t.device_pointer().cu_deviceptr(), *n, s) });
+    }
+    // SAFETY: só espera a stream.
+    let r = r.and_then(|_| unsafe { s.synchronize() });
+    match r {
+        Ok(()) => Ok((sf, su)),
+        Err(e) => {
+            sf.into_iter().for_each(std::mem::forget);
+            su.into_iter().for_each(std::mem::forget);
+            Err(format!("{e:?}"))
+        }
+    }
+}
+
 /// Copia `v` para o início de `dst` (o tensor já existente do rascunho) e espera a stream. `v.len()` tem de ser o tamanho EXATO de `dst`. Registra uma `sobe`.
 pub fn sobe_em<T: DType + Copy>(s: &Arc<Stream>, dst: &mut Tensor<T>, v: &[T]) -> Result<(), String> {
     confere_tamanho(n_elementos(dst), v.len())?;

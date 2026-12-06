@@ -1,0 +1,3 @@
+request	case	arm	discarded	steps	ms_median	out_hash	r3_calls
+1	p2	ref	1	8	24.816562	c4f2e0ba0354d2e2	0
+2	p2	B	1	8	17.167649	c4f2e0ba0354d2e2	2440

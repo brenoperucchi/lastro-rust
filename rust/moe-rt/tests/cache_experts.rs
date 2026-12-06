@@ -1037,3 +1037,104 @@ fn gpu_cache_acerto_bytes_e_produto() {
     assert_eq!((dg.lotes_abertos, dg.pinos, dg.pouso_ocupados), (0, 0, 0));
     println!("OK GPU: 8 acertos com bytes bit a bit e 3 experts x 3 matrizes pelo kernel G1g (pior erro / soma|termos| {pior:.2e})");
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// R3: residência total e tabela expert→endereço
+
+#[test]
+fn r3_preload_all_makes_every_expert_resident_and_the_table_never_moves() {
+    let d = TmpDir::novo("r3-total");
+    let p = gguf_sintetico(&d.0);
+    let cj = ConjuntoGguf::abrir(&p).unwrap();
+    let f = abre(&p, 3);
+    let total = f.total_expert_bytes();
+    assert_eq!(total, 2 * E as u64 * A + E as u64 * B);
+    let mut c = cache(&f, total, B, PoliticaCache::Lru);
+    assert!(c.address_table().is_none(), "sem a carga não há tabela");
+    assert!(!c.is_fully_resident());
+    c.preload_all().unwrap();
+    assert!(c.is_fully_resident());
+    assert_eq!(c.dispositivo().copias, 3 * E, "uma cópia por expert");
+    let m = c.metricas().clone();
+    assert_eq!((m.acessos, m.misses, m.despejos, m.bypass), (0, 0, 0, 0), "a carga não entra nas métricas");
+    assert!(c.eventos().is_empty());
+    let t = c.address_table().unwrap();
+    assert_eq!(t.len(), 3 * E);
+    for l in 0..3 {
+        for e in 0..E {
+            let esperado = le_por_pread(&cj, &f, l, e);
+            let mut got = vec![0u8; esperado.len()];
+            c.dispositivo().ler_device(t[l * E + e], &mut got).unwrap();
+            assert!(got == esperado, "camada {l} expert {e}: bytes do device diferem do arquivo");
+        }
+    }
+    // depois da carga: só acertos, nenhuma cópia, os mesmos endereços (prefill e decode)
+    let mut st = 7u64;
+    for g in 1..200u64 {
+        let l = (lcg(&mut st) % 3) as usize;
+        let mut ex = BTreeSet::new();
+        while ex.len() < 4 {
+            ex.insert((lcg(&mut st) % E as u64) as usize);
+        }
+        let ex: Vec<usize> = ex.into_iter().collect();
+        let fase = if g % 2 == 0 { Fase::Prefill } else { Fase::Decode };
+        let lote = c.pedir(l, &ex, fase, g).unwrap();
+        for en in lote.entradas() {
+            assert!(en.acerto(), "camada {l} expert {}: falta depois da carga total", en.expert());
+            assert_eq!(en.addr(), t[l * E + en.expert()], "o endereço do lote difere da tabela");
+        }
+        c.liberar(lote).unwrap();
+    }
+    assert_eq!(c.dispositivo().copias, 3 * E, "nenhuma cópia depois da carga");
+    let m = c.metricas().clone();
+    assert_eq!((m.hits, m.misses, m.despejos, m.bypass), (m.acessos, 0, 0, 0));
+    assert_eq!(c.address_table().unwrap(), t, "a tabela não muda");
+}
+
+#[test]
+fn r3_preload_all_refuses_before_copying_when_a_pool_is_short() {
+    let d = TmpDir::novo("r3-curto");
+    let p = gguf_sintetico(&d.0);
+    let f = abre(&p, 3);
+    // um byte a menos: a classe A fica com 15 slots para 16 experts
+    let mut c = cache(&f, f.total_expert_bytes() - 1, B, PoliticaCache::Lru);
+    assert!(matches!(c.preload_all(), Err(ErroCache::NaoCabe(_))));
+    assert_eq!(c.dispositivo().copias, 0, "a recusa vem antes de qualquer cópia");
+    assert!(!c.residente(0, 0) && !c.is_fully_resident() && c.address_table().is_none());
+}
+
+#[test]
+fn r3_preload_all_refuses_an_open_batch_and_keeps_what_is_already_resident() {
+    let d = TmpDir::novo("r3-aberto");
+    let p = gguf_sintetico(&d.0);
+    let f = abre(&p, 3);
+    let mut c = cache(&f, f.total_expert_bytes(), B, PoliticaCache::Lru);
+    let l = c.pedir(0, &[1], Fase::Decode, 1).unwrap();
+    assert!(matches!(c.preload_all(), Err(ErroCache::Pedido(_))));
+    assert_eq!(c.dispositivo().copias, 1, "a recusa não copia nada");
+    c.liberar(l).unwrap();
+    c.preload_all().unwrap(); // o expert 1 da camada 0 já residente vira acerto; os outros 23 são copiados
+    assert!(c.is_fully_resident());
+    assert_eq!(c.dispositivo().copias, 3 * E);
+    let dg = c.diagnostico();
+    assert_eq!((dg.lotes_abertos, dg.pinos, dg.pouso_ocupados), (0, 0, 0));
+}
+
+#[test]
+fn r3_copy_failure_rolls_back_the_current_layer_and_a_second_call_completes() {
+    let d = TmpDir::novo("r3-falha");
+    let p = gguf_sintetico(&d.0);
+    let f = abre(&p, 3);
+    let dev = Falso { falha_na_copia: Some(E + 3), ..Falso::novo(u64::MAX, 1 << 20) };
+    let mut c = CacheExperts::novo(f.clone(), cfg(f.total_expert_bytes(), B, PoliticaCache::Lru), dev).unwrap();
+    assert!(matches!(c.preload_all(), Err(ErroCache::Dispositivo(_))));
+    assert!((0..E).all(|e| c.residente(0, e)), "a camada 0 terminou antes da falha e fica");
+    assert!((0..E).all(|e| !c.residente(1, e)), "a camada 1 volta atrás inteira");
+    assert!(!c.is_fully_resident() && c.address_table().is_none());
+    let dg = c.diagnostico();
+    assert_eq!((dg.lotes_abertos, dg.pinos, dg.pouso_ocupados), (0, 0, 0));
+    c.dispositivo().falha_na_copia = None;
+    c.preload_all().unwrap();
+    assert!(c.is_fully_resident());
+    assert_eq!(c.address_table().unwrap().len(), 3 * E);
+}

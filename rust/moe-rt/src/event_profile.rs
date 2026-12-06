@@ -1953,9 +1953,10 @@ mod tests {
 
     /// Hashes do código de produção de ANTES desta instrumentação (HEAD 649cd69, que já tem as marcas de `perfil_seg`; normalização acima), congelados no CRITERIO.md.
     // G16-S3-FUSAO (F2): moe_gpu.rs and experts_grade.rs changed ON PURPOSE (the fused tail behind `LASTRO_S3_FUSE`); the values before it were 0x2f055ed0f548eb83 (moe) and 0x64ace98bd3db91b0 (grid); moe re-hashed in round 311 (one decision per segment, `fuse` parameter; was 0x7f19b4c28ecf1d9c)
-    const ORIGINAL_MOE_HASH: u64 = 0x10a5dff52ab5bb39;
-    const ORIGINAL_MODEL_HASH: u64 = 0xa890628eafebf365;
-    const ORIGINAL_GRID_HASH: u64 = 0x909dd5b55a7508e;
+    // R3 (TAREFA-07): moe_gpu.rs and modelo_gpu.rs changed ON PURPOSE (the resident path behind `LASTRO_R3`); was 0x10a5dff52ab5bb39 (moe) and 0xa890628eafebf365 (model); grid changed in 23070f5 (TAREFA-04: moe_acc_grade_dev and moe_tail_fused_dev), was 0x909dd5b55a7508e
+    const ORIGINAL_MOE_HASH: u64 = 0x65879b336e5a2740;
+    const ORIGINAL_MODEL_HASH: u64 = 0x6ad1c4ad2877c020;
+    const ORIGINAL_GRID_HASH: u64 = 0x8874b4950f04b54a;
 
     #[test]
     fn without_the_mark_lines_moe_model_and_grid_are_the_pre_instrumentation_code() {

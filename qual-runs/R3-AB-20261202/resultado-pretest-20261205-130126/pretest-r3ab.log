@@ -1,0 +1,42 @@
+modo: pretest (34 pedidos); teto 600 s
+git HEAD (copia do repositorio): sem .git; conferido por CONGELADO.sha256
+criterio sha256: e153f4bd111947ad4b2bf383a05e0a84bf942a98d8f8a5b4b0286853263fab98
+roteiro sha256: d4b5a50b32471bd21bd17b59dacec32db4b11d05573782c8d38a56e4e1019144
+binario r3_integra sha256: 03ab84aefcbac13a9fca079655caf6b045925333f273c3b3eff7fe6a8f353400
+binario encadeia_gpu sha256: 14720df9b8ff46abf7cf4ea9267fa23cbb9742cd8392721e1e05bf9e6a633d75
+placa: GPU-<uuid>, NVIDIA GeForce RTX 5090, 12.0, 32607 (MiB)
+limite de potencia (so registrado): 500.00 W
+ocupacao: 0 processo(s) de computacao
+base R3AB (memoria usada sem processo de computacao): 2 MiB
+INICIO 13:02:03
+== SEGURANCA (encadeia_gpu, filtro gpu_encadeia_r3_x_on_bit_a_bit: 1 testes de GPU, a paridade R3 off x on bit a bit), teto da etapa 300 s
+
+running 1 test
+test gpu_encadeia_r3_x_on_bit_a_bit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out; finished in 9.29s
+
+R3AB seguranca: teste rc=0
+I6 seguranca: processo encadeia_gpu apareceu na lista de processos de computacao da placa
+R3AB seguranca veredito: OK
+== PRETEST do A/B do R3 (1 ref + 1 B do p2, 8 passos; so validade, NUNCA dado de decisao; teste gpu_r3_integra), teto da etapa 600 s
+
+running 1 test
+test gpu_r3_integra ... ORCAMENTO: vram_total=12882804736 kv=1342177280 estado_gdn=65863680 workspace=104146944 folga=1073741824 pouso=268435456 residente=5490602496 sobra_cache=7392202240 base_outros=2097152 ctx=32768
+CARGA: modelo na GPU em 1.1 s, pesos medidos 2636237312 bytes
+CACHE-A: orcamento 7392202240 bytes, alocado 7657291776 bytes
+CACHE-B: residencia total 17112760320 bytes, alocado 17380147200 bytes, carga em 1.1 s
+REQUEST 1 (p2 ref, discarded): median 24.8166 ms/step over 8 steps, resident MoE steps 0, output hash c4f2e0ba0354d2e2
+REQUEST 2 (p2 B, discarded): median 17.1676 ms/step over 8 steps, resident MoE steps 2440, output hash c4f2e0ba0354d2e2
+CACHE-DIAGNOSTICO-A: Diagnostico { pools: [DiagPool { classe_bytes_por_item: 3342336, orcamento_do_pool_bytes: 7392202240, slots: 2211, ocupados: 2211, bytes_alocados: 7389904896 }], pouso_slots: 80, pouso_ocupados: 0, lotes_abertos: 0, pinos: 0 }
+CACHE-DIAGNOSTICO-B: Diagnostico { pools: [DiagPool { classe_bytes_por_item: 3342336, orcamento_do_pool_bytes: 17112760320, slots: 5120, ocupados: 5120, bytes_alocados: 17112760320 }], pouso_slots: 80, pouso_ocupados: 0, lotes_abertos: 0, pinos: 0 }
+VRAM: base_outros=2097152 u0=531890176 u1=4598267904 u2=12257067008 u3=29638262784 pico=29638262784 (informativo: a regra de 12 GiB do G4e nao vale com o R3)
+VEREDITO: PASSA (2 requests recorded; output bit for bit equal to the ref in every request; the decision is the analyzer's)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 10.72s
+
+R3AB: teste rc=0
+I6 R3AB: processo r3_integra apareceu na lista de processos de computacao da placa
+R3AB veredito: VALIDO
+FIM 13:02:26 (23 s desde o inicio) rc=0

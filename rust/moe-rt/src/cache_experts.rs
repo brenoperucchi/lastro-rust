@@ -251,6 +251,10 @@ impl FonteExperts {
     pub fn bytes_expert(&self, camada: usize) -> u64 {
         self.camadas[camada].t.iter().map(|t| t.bytes_por_expert).sum()
     }
+    /// Soma dos bytes de todos os experts de todas as camadas: o orçamento mínimo da residência total (R3).
+    pub fn total_expert_bytes(&self) -> u64 {
+        (0..self.n_camadas()).map(|l| self.bytes_expert(l) * self.n_experts() as u64).sum()
+    }
     /// Bytes de cada uma das três matrizes de um expert da camada, na ordem gate, up, down.
     pub fn bytes_matrizes(&self, camada: usize) -> [u64; 3] {
         let t = &self.camadas[camada].t;
@@ -715,6 +719,59 @@ impl<D: Dispositivo> CacheExperts<D> {
     }
     pub fn residente(&self, camada: usize, expert: usize) -> bool {
         self.onde[self.fonte.item(camada, expert) as usize].is_some()
+    }
+    /// Todos os experts de todas as camadas estão num slot de pool (residência total, R3)?
+    pub fn is_fully_resident(&self) -> bool {
+        self.onde.iter().all(|o| o.is_some())
+    }
+
+    /// Identidade desta instância (a mesma que os lotes e as entradas carregam): o R3 a usa para conferir que a tabela de endereços é deste cache.
+    pub fn instance_id(&self) -> u64 {
+        self.id_cache
+    }
+
+    /// Tabela expert→endereço para os kernels (R3). Índice `camada * n_experts + expert`; valor = endereço no device do início do
+    /// expert (gate, up e down seguem em sequência, nos tamanhos de [`FonteExperts::bytes_matrizes`]). `None` se algum expert não
+    /// está residente. Depois de [`CacheExperts::preload_all`] a tabela não muda: sem falta não há despejo.
+    pub fn address_table(&self) -> Option<Vec<u64>> {
+        let nl = self.fonte.n_camadas();
+        let ne = self.fonte.n_experts();
+        let mut t = Vec::with_capacity(nl * ne);
+        for l in 0..nl {
+            for e in 0..ne {
+                let (p, s) = self.onde[self.fonte.item(l, e) as usize]?;
+                let pool = &self.pools[p];
+                t.push(pool.base + s as u64 * pool.item_bytes);
+            }
+        }
+        Some(t)
+    }
+
+    /// Residência total (R3): põe todos os experts de todas as camadas nos pools, uma camada por vez, e zera métricas, eventos e a
+    /// numeração dos lotes. Recusa ANTES de copiar qualquer coisa se houver lote aberto (`Pedido`) ou se algum pool não tiver um slot
+    /// por expert da sua classe (`NaoCabe`). Numa falha de cópia, a camada em curso volta atrás (regra de `pedir`) e as anteriores
+    /// ficam residentes; chamar de novo completa o que falta.
+    pub fn preload_all(&mut self) -> Result<(), ErroCache> {
+        if !self.abertos.is_empty() {
+            return Err(ErroCache::Pedido(format!("{} lote(s) aberto(s): a carga total exige o cache sem lote aberto", self.abertos.len())));
+        }
+        let nl = self.fonte.n_camadas();
+        let ne = self.fonte.n_experts();
+        for (p, pool) in self.pools.iter().enumerate() {
+            let need = (0..nl).filter(|&l| self.pool_da_camada[l] == p).count() * ne;
+            if pool.slots < need {
+                return Err(ErroCache::NaoCabe(format!("o pool de {} bytes por expert tem {} slots e a residência total pede {need}", pool.item_bytes, pool.slots)));
+            }
+        }
+        let all: Vec<usize> = (0..ne).collect();
+        for l in 0..nl {
+            let lote = self.pedir(l, &all, Fase::Decode, 0)?;
+            self.liberar(lote).map_err(|(e, _)| e)?;
+        }
+        self.met = Metricas::default();
+        self.eventos.clear();
+        self.n_lotes_pedidos = 0;
+        Ok(())
     }
     pub fn diagnostico(&self) -> Diagnostico {
         let nl = self.fonte.n_camadas();
